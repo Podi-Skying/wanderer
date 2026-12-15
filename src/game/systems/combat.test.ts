@@ -7,6 +7,7 @@ import {
   tickCombat,
   type Card,
 } from './combat';
+import { ENCOUNTERS } from '../data/enemies';
 
 const attack: Card = {
   id: 'test-fire-arrow', name: '火焰箭', kind: 'attack', cost: 2,
@@ -98,5 +99,44 @@ describe('real-time card combat rules', () => {
     const next = playCard(state, attack.id);
     expect(next.result).toBe('victory');
     expect(tickCombat(next, 30_000)).toBe(next);
+  });
+
+  it('makes the mist hound deal 16 damage on every third strike', () => {
+    const initial = createCombatState([], 101, ENCOUNTERS[2]);
+    const afterTwo = tickCombat(initial, 8_000);
+    expect(afterTwo.enemyAttackCount).toBe(2);
+    expect(afterTwo.enemyAttackDamage).toBe(16);
+    const afterThree = tickCombat(afterTwo, 4_000);
+    expect(afterThree.enemyAttackCount).toBe(3);
+    expect(afterThree.playerHealth).toBe(100 - 8 - 8 - 16);
+    expect(afterThree.enemyAttackDamage).toBe(8);
+  });
+
+  it('enrages the ancient guardian below half health and telegraphs its charged attack', () => {
+    const strongAttack: Card = {
+      ...attack, id: 'threshold-hit', effects: [{ type: 'damage', amount: 6 }],
+    };
+    const initial = {
+      ...createCombatState([strongAttack], 101, ENCOUNTERS[4]),
+      enemyHealth: 95,
+      hand: [strongAttack],
+      drawPile: [],
+    };
+    const enraged = playCard(initial, strongAttack.id);
+    expect(enraged.enemyIsEnraged).toBe(true);
+    expect(enraged.enemyHealth).toBe(89);
+    expect(enraged.enemyAttackCountdownMs).toBe(4_000);
+
+    const afterTwoNormalHits = tickCombat(enraged, 8_000);
+    expect(afterTwoNormalHits.enemyAttackCount).toBe(2);
+    expect(afterTwoNormalHits.enemyAttackKind).toBe('special');
+    expect(afterTwoNormalHits.enemyAttackDamage).toBe(20);
+    expect(afterTwoNormalHits.enemyAttackCountdownMs).toBe(2_000);
+
+    const afterSpecial = tickCombat(afterTwoNormalHits, 2_000);
+    expect(afterSpecial.enemyAttackCount).toBe(3);
+    expect(afterSpecial.enemyAttackKind).toBe('normal');
+    expect(afterSpecial.enemyAttackDamage).toBe(12);
+    expect(afterSpecial.playerHealth).toBe(100 - 12 - 12 - 20);
   });
 });

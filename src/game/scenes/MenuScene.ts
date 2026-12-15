@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { GAME_HEIGHT, GAME_WIDTH } from '../config';
+import { createAdventureRun, loadAdventureProfile } from '../systems/adventure';
 import { addButton, addText, COLORS, drawPanel, SERIF } from '../ui/draw';
 
 export class MenuScene extends Phaser.Scene {
@@ -8,6 +9,8 @@ export class MenuScene extends Phaser.Scene {
   }
 
   create() {
+    const profile = loadAdventureProfile();
+    this.registry.set('adventureProfile', profile);
     const backdrop = this.textures.exists('forest-passage')
       ? this.add.image(GAME_WIDTH / 2, GAME_HEIGHT / 2, 'forest-passage').setDisplaySize(1_440, 810)
       : this.add.rectangle(GAME_WIDTH / 2, GAME_HEIGHT / 2, GAME_WIDTH, GAME_HEIGHT, COLORS.ink);
@@ -57,16 +60,21 @@ export class MenuScene extends Phaser.Scene {
       fontFamily: SERIF,
     });
 
-    const button = addButton(this, 111, 498, 240, 58, '進入夜之書', () => {
+    addText(this, 114, 459, `夜行幣 ${profile.currency}　・　本機保存`, 14, '#d2b77d', { fontFamily: SERIF });
+
+    const startAdventure = () => {
+      this.registry.set('adventureRun', createAdventureRun());
       this.cameras.main.fadeOut(280, 12, 18, 22);
       this.time.delayedCall(280, () => this.scene.start('BattleScene'));
-    }, true);
+    };
+
+    const button = addButton(this, 111, 498, 240, 58, '踏上五夜旅程', startAdventure, true);
     button.container.setDepth(5);
     button.hitArea.setDepth(6);
 
     drawPanel(this, 108, 592, 420, 67, 0x17242a, 0.76, 13);
-    addText(this, 128, 607, '即時卡牌　・　單人旅程', 16, '#e7d9bc', { fontFamily: SERIF });
-    addText(this, 128, 631, '點擊卡牌施放｜戰鬥時間不會停下', 13, '#b8ad9a', { fontFamily: SERIF });
+    addText(this, 128, 607, '五場即時卡牌戰鬥　・　單人旅程', 16, '#e7d9bc', { fontFamily: SERIF });
+    addText(this, 128, 631, '勝利可獲夜行幣與卡牌選擇｜貨幣只存在此瀏覽器', 13, '#b8ad9a', { fontFamily: SERIF });
 
     addText(this, 1_155, 663, '第一章　霧林之門', 15, '#dfd0b1', {
       fontFamily: SERIF,
@@ -77,8 +85,8 @@ export class MenuScene extends Phaser.Scene {
       align: 'center',
     }).setOrigin(0.5).setAlpha(0.72);
 
-    this.input.keyboard?.once('keydown-ENTER', () => this.scene.start('BattleScene'));
-    this.input.keyboard?.once('keydown-SPACE', () => this.scene.start('BattleScene'));
+    this.input.keyboard?.once('keydown-ENTER', startAdventure);
+    this.input.keyboard?.once('keydown-SPACE', startAdventure);
     this.cameras.main.fadeIn(450, 8, 13, 17);
   }
 }

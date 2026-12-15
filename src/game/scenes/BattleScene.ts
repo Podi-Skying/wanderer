@@ -1,5 +1,14 @@
 import Phaser from 'phaser';
 import { GAME_HEIGHT, GAME_WIDTH } from '../config';
+import { ENCOUNTERS } from '../data/enemies';
+import {
+  createAdventureRun,
+  recordAdventureDefeat,
+  recordEncounterVictory,
+  saveAdventureProfile,
+  type AdventureProfile,
+  type AdventureRun,
+} from '../systems/adventure';
 import {
   createCombatState,
   playCard,
@@ -15,6 +24,8 @@ const CARD_GAP = 12;
 
 export class BattleScene extends Phaser.Scene {
   private state!: CombatState;
+  private run!: AdventureRun;
+  private encounter = ENCOUNTERS[0];
   private backdrop!: Phaser.GameObjects.Image | Phaser.GameObjects.Rectangle;
   private sideCanopy!: Phaser.GameObjects.Graphics;
   private mist!: Phaser.GameObjects.Graphics;
@@ -36,13 +47,23 @@ export class BattleScene extends Phaser.Scene {
   private renderedEnergy = -1;
   private renderedMessage = '';
   private resultShown = false;
+  private outcomeRecorded = false;
+  private victoryReward = 0;
 
   constructor() {
     super('BattleScene');
   }
 
   create() {
-    this.state = createCombatState();
+    this.run = (this.registry.get('adventureRun') as AdventureRun | undefined) ?? createAdventureRun();
+    this.registry.set('adventureRun', this.run);
+    this.encounter = ENCOUNTERS[this.run.stageIndex] ?? ENCOUNTERS[0];
+    this.state = createCombatState(
+      this.run.deck,
+      this.run.seed + this.run.stageIndex * 7_919,
+      this.encounter,
+      this.run.playerHealth,
+    );
     this.createForestBackdrop();
     this.createCharacters();
     this.createHud();
@@ -129,17 +150,15 @@ export class BattleScene extends Phaser.Scene {
       ease: 'Sine.easeInOut',
     });
     this.tweens.add({ targets: traveler.body, y: 399, duration: 1_700, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
-    this.tweens.add({ targets: traveler.lantern, angle: { from: -2, to: 2 }, duration: 870, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
-
-    this.enemyArt = drawGoblin(this, 930, 397);
+    this.enemyArt = drawGoblin(this, 930, 397, this.encounter.spriteTexture);
     this.tweens.add({ targets: this.enemyArt, y: 402, duration: 1_300, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
   }
 
   private createHud() {
     drawPanel(this, 34, 22, 1_212, 127, 0x11191f, 0.9, 17);
 
-    addText(this, 60, 38, '第一章　霧林之門', 15, '#d9b876', { fontFamily: SERIF, letterSpacing: 2 });
-    addText(this, 60, 66, '森林哥布林', 25, '#f2e6cf', { fontFamily: SERIF, fontStyle: '600' });
+    addText(this, 60, 38, `第 ${this.run.stageIndex + 1} 戰　・　霧林之門`, 15, '#d9b876', { fontFamily: SERIF, letterSpacing: 2 });
+    addText(this, 60, 66, this.encounter.name, 25, '#f2e6cf', { fontFamily: SERIF, fontStyle: '600' });
     addText(this, 60, 108, '旅人', 14, '#cfc5b2', { fontFamily: SERIF });
     this.playerHealthText = addText(this, 236, 108, '', 14, '#f1e7d0', { fontFamily: SERIF, align: 'right' }).setOrigin(1, 0);
     this.shieldText = addText(this, 60, 127, '', 12, '#84c2b2', { fontFamily: SERIF });
@@ -156,7 +175,7 @@ export class BattleScene extends Phaser.Scene {
     this.statusGraphics.lineBetween(559, 41, 559, 133);
     this.statusGraphics.lineBetween(861, 41, 861, 133);
 
-    this.intentText = addText(this, 916, 163, '', 17, '#f2d5a9', { fontFamily: SERIF });
+    this.intentText = addText(this, 916, 163, '', 15, '#f2d5a9', { fontFamily: SERIF });
     this.messageText = addText(this, GAME_WIDTH / 2, 479, '', 16, '#efe2cb', {
       fontFamily: SERIF,
       align: 'center',
@@ -237,10 +256,10 @@ export class BattleScene extends Phaser.Scene {
     this.statusGraphics.fillStyle(state.enemyAttackCountdownMs <= 1_500 ? COLORS.red : COLORS.amber, 0.9);
     this.statusGraphics.fillRoundedRect(909, 184, 318 * intentRatio, 5, 3);
     const countdown = (state.enemyAttackCountdownMs / 1_000).toFixed(1);
-    this.intentText.setText(state.enemyAttackCountdownMs <= 1_500
-      ? `哥布林蓄力中　${countdown} 秒　・　預計 10 點`
-      : `哥布林準備攻擊　${countdown} 秒　・　預計 10 點`);
-    this.intentText.setColor(state.enemyAttackCountdownMs <= 1_500 ? '#f0a087' : '#f2d5a9');
+    const chargedAttack = state.enemyAttackKind === 'special';
+    const telegraph = chargedAttack ? '根脈爆發蓄力' : state.enemyAttackName;
+    this.intentText.setText(`${state.enemyName}・${telegraph}　${countdown} 秒　${state.enemyAttackDamage} 點`);
+    this.intentText.setColor(state.enemyAttackCountdownMs <= 1_500 || chargedAttack ? '#f0a087' : '#f2d5a9');
 
     if (force || this.renderedMessage !== state.lastMessage) {
       this.messageText.setText(state.lastMessage);
@@ -385,6 +404,7 @@ export class BattleScene extends Phaser.Scene {
     this.resultShown = true;
     this.tweens.killTweensOf(this.enemyArt);
     this.enemyArt.setAlpha(this.state.result === 'victory' ? 0.28 : 1);
+    this.recordOutcome();
     this.add.rectangle(GAME_WIDTH / 2, GAME_HEIGHT / 2, GAME_WIDTH, GAME_HEIGHT, 0x0b0d12, 0.66).setDepth(20);
     drawPanel(this, 408, 226, 464, 268, 0x172329, 0.98, 22).setDepth(21);
 
@@ -394,9 +414,10 @@ export class BattleScene extends Phaser.Scene {
       align: 'center',
       fontStyle: '600',
     }).setOrigin(0.5).setDepth(22);
+    const isFinalBattle = this.run.stageIndex === ENCOUNTERS.length - 1;
     addText(this, GAME_WIDTH / 2, 339, won
-      ? '森林哥布林倒下了。前方，故事仍未寫完。'
-      : '火光尚存於故事之中。提燈，再走一次吧。', 17, '#d8cbb5', {
+      ? `${this.encounter.name}倒下了。獲得 ${this.victoryReward} 枚夜行幣。`
+      : '這一夜的旅程到此為止；已取得的夜行幣仍會保留。', 17, '#d8cbb5', {
       fontFamily: SERIF,
       align: 'center',
     }).setOrigin(0.5).setDepth(22);
@@ -405,10 +426,34 @@ export class BattleScene extends Phaser.Scene {
       align: 'center',
     }).setOrigin(0.5).setDepth(22);
 
-    const button = addButton(this, 524, 421, 232, 52, won ? '返回序章' : '再次挑戰', () => {
-      this.scene.start('MenuScene');
+    const buttonLabel = won
+      ? isFinalBattle ? '查看旅程' : '領取旅途選擇'
+      : '整理旅程';
+    const button = addButton(this, 524, 421, 232, 52, buttonLabel, () => {
+      if (won && !isFinalBattle) this.scene.start('RewardScene');
+      else this.scene.start('RunSummaryScene');
     }, true);
     button.container.setDepth(22);
     button.hitArea.setDepth(23);
   }
+
+  private recordOutcome() {
+    if (this.outcomeRecorded) return;
+    this.outcomeRecorded = true;
+    const profile = (this.registry.get('adventureProfile') as AdventureProfile | undefined);
+    if (this.state.result === 'victory') {
+      const receipt = recordEncounterVictory(this.run, profile ?? {
+        version: 1, currency: 0, completedRuns: 0, bossWins: 0, claimedRewardIds: [],
+      }, this.state.playerHealth);
+      this.run = receipt.run;
+      this.victoryReward = receipt.reward;
+      this.registry.set('adventureRun', receipt.run);
+      this.registry.set('adventureProfile', receipt.profile);
+      saveAdventureProfile(receipt.profile);
+    } else {
+      this.run = recordAdventureDefeat(this.run);
+      this.registry.set('adventureRun', this.run);
+    }
+  }
+
 }

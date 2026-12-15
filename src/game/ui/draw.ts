@@ -84,7 +84,6 @@ export function addButton(
 export interface TravelerArt {
   body: Phaser.GameObjects.Container;
   glow: Phaser.GameObjects.Graphics;
-  lantern: Phaser.GameObjects.Graphics;
 }
 
 export function drawTraveler(scene: Phaser.Scene, x: number, y: number): TravelerArt {
@@ -97,6 +96,11 @@ export function drawTraveler(scene: Phaser.Scene, x: number, y: number): Travele
   glow.fillCircle(0, 0, 52);
 
   const body = scene.add.container(x, y);
+  if (scene.textures.exists('traveler-model')) {
+    body.add(scene.add.image(0, -59, 'traveler-model').setDisplaySize(225, 281));
+    return { body, glow };
+  }
+
   const shadow = scene.add.ellipse(0, 52, 112, 25, 0x080d11, 0.55);
   const cloak = scene.add.graphics();
   cloak.fillStyle(0x17252c, 1);
@@ -143,11 +147,19 @@ export function drawTraveler(scene: Phaser.Scene, x: number, y: number): Travele
   hand.fillStyle(0x1b2c32, 1);
   hand.fillPoints([{ x: 26, y: -14 }, { x: 40, y: -8 }, { x: 38, y: 3 }, { x: 28, y: -1 }], true);
   body.add([shadow, cloak, hood, hand, lantern]);
-  return { body, glow, lantern };
+  return { body, glow };
 }
 
-export function drawGoblin(scene: Phaser.Scene, x: number, y: number) {
+export function drawGoblin(scene: Phaser.Scene, x: number, y: number, textureKey = 'forest-goblin-model') {
   const body = scene.add.container(x, y);
+  if (scene.textures.exists(textureKey)) {
+    const isLarge = textureKey === 'ancient-guardian-model';
+    const isHound = textureKey === 'mist-hound-model';
+    const width = isLarge ? 310 : isHound ? 270 : 225;
+    const height = isLarge ? 388 : isHound ? 337 : 281;
+    body.add(scene.add.image(0, isLarge ? -78 : -58, textureKey).setDisplaySize(width, height));
+    return body;
+  }
   const art = scene.add.graphics();
   art.fillStyle(0x080d11, 0.52);
   art.fillEllipse(0, 58, 142, 28);

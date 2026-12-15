@@ -2,6 +2,8 @@ import Phaser from 'phaser';
 import { BootScene } from './scenes/BootScene';
 import { MenuScene } from './scenes/MenuScene';
 import { BattleScene } from './scenes/BattleScene';
+import { RewardScene } from './scenes/RewardScene';
+import { RunSummaryScene } from './scenes/RunSummaryScene';
 
 export const GAME_WIDTH = 1280;
 export const GAME_HEIGHT = 720;
@@ -27,6 +29,6 @@ export const gameConfig: Phaser.Types.Core.GameConfig = {
     activePointers: 3,
     touch: { capture: true },
   },
-  scene: [BootScene, MenuScene, BattleScene],
+  scene: [BootScene, MenuScene, BattleScene, RewardScene, RunSummaryScene],
   banner: false,
 };

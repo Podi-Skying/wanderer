@@ -1,3 +1,6 @@
+import { ENCOUNTERS } from '../data/enemies';
+import type { EnemyDefinition } from '../data/enemies';
+
 export type CardKind = 'attack' | 'defense' | 'draw' | 'heal';
 
 export type CardEffect =
@@ -13,6 +16,7 @@ export interface Card {
   cost: number;
   effects: CardEffect[];
   description: string;
+  upgradeLevel?: number;
 }
 
 export type CombatResult = 'playing' | 'victory' | 'defeat';
@@ -30,6 +34,12 @@ export interface CombatState {
   enemyAttackIntervalMs: number;
   enemyAttackCountdownMs: number;
   enemyAttackCount: number;
+  enemyId: string;
+  enemyName: string;
+  enemyAttackName: string;
+  enemyAttackKind: 'normal' | 'special';
+  enemyIsEnraged: boolean;
+  enemyNormalAttacksSinceSpecial: number;
   autoDrawElapsedMs: number;
   hand: Card[];
   drawPile: Card[];
@@ -121,28 +131,39 @@ function resolveResult(playerHealth: number, enemyHealth: number): CombatResult 
   return 'playing';
 }
 
-export function createCombatState(deck: Card[] = STARTER_DECK, seed = 101): CombatState {
+export function createCombatState(
+  deck: Card[] = STARTER_DECK,
+  seed = 101,
+  enemy: EnemyDefinition = ENCOUNTERS[0],
+  startingHealth = 100,
+): CombatState {
   const shuffled = shuffle(deck, seed);
   const state: CombatState = {
-    playerHealth: 100,
+    playerHealth: Math.max(0, Math.min(100, startingHealth)),
     maxPlayerHealth: 100,
     shield: 0,
     energy: 3,
     maxEnergy: 10,
     energyElapsedMs: 0,
-    enemyHealth: COMBAT_RULES.enemyHealth,
-    maxEnemyHealth: COMBAT_RULES.enemyHealth,
-    enemyAttackDamage: COMBAT_RULES.enemyAttackDamage,
-    enemyAttackIntervalMs: COMBAT_RULES.enemyAttackIntervalMs,
-    enemyAttackCountdownMs: COMBAT_RULES.enemyAttackIntervalMs,
+    enemyHealth: enemy.maxHealth,
+    maxEnemyHealth: enemy.maxHealth,
+    enemyAttackDamage: enemy.attackDamage,
+    enemyAttackIntervalMs: enemy.attackIntervalMs,
+    enemyAttackCountdownMs: enemy.attackIntervalMs,
     enemyAttackCount: 0,
+    enemyId: enemy.id,
+    enemyName: enemy.name,
+    enemyAttackName: enemy.attackName,
+    enemyAttackKind: 'normal',
+    enemyIsEnraged: false,
+    enemyNormalAttacksSinceSpecial: 0,
     autoDrawElapsedMs: 0,
     hand: [],
     drawPile: shuffled.cards,
     discardPile: [],
     randomSeed: shuffled.seed,
     result: 'playing',
-    lastMessage: '森林哥布林盯著提燈。攻擊將在 5 秒後抵達。',
+    lastMessage: `${enemy.name}盯著提燈。${enemy.attackName}將在 ${(enemy.attackIntervalMs / 1_000).toFixed(0)} 秒後抵達。`,
   };
   return drawCards(state, COMBAT_RULES.startingHand);
 }
@@ -176,6 +197,19 @@ export function playCard(state: CombatState, cardId: string): CombatState {
     } else {
       next = drawCards(next, effect.amount);
     }
+  }
+
+  const enemy = ENCOUNTERS.find((item) => item.id === next.enemyId);
+  if (enemy?.enrageAtHealth && !next.enemyIsEnraged && next.enemyHealth > 0 && next.enemyHealth <= enemy.enrageAtHealth) {
+    next = {
+      ...next,
+      enemyIsEnraged: true,
+      enemyAttackIntervalMs: enemy.enragedAttackIntervalMs ?? enemy.attackIntervalMs,
+      enemyAttackCountdownMs: enemy.enragedAttackIntervalMs ?? enemy.attackIntervalMs,
+      enemyAttackKind: 'normal',
+      enemyNormalAttacksSinceSpecial: 0,
+      lastMessage: `${enemy.name}的生命低於一半，樹根燃起星火！`,
+    };
   }
 
   const result = resolveResult(next.playerHealth, next.enemyHealth);
@@ -216,18 +250,46 @@ function advanceFixedStep(state: CombatState, milliseconds: number): CombatState
     const shield = next.shield - absorbed;
     const playerHealth = Math.max(0, next.playerHealth - damage);
     const result = resolveResult(playerHealth, next.enemyHealth);
+    const enemy = ENCOUNTERS.find((item) => item.id === next.enemyId);
+    let enemyAttackKind: CombatState['enemyAttackKind'] = 'normal';
+    let enemyNormalAttacksSinceSpecial = next.enemyNormalAttacksSinceSpecial;
+    let countdown = next.enemyAttackIntervalMs;
+    if (next.enemyAttackKind === 'special') {
+      enemyNormalAttacksSinceSpecial = 0;
+    } else {
+      enemyNormalAttacksSinceSpecial += 1;
+      if (
+        next.enemyIsEnraged
+        && enemy?.specialDamage
+        && enemy.specialChargeMs
+        && enemyNormalAttacksSinceSpecial >= (enemy.normalAttacksBeforeSpecial ?? 1)
+      ) {
+        enemyAttackKind = 'special';
+        enemyNormalAttacksSinceSpecial = 0;
+        countdown = enemy.specialChargeMs;
+      }
+    }
+    const nextAttackCount = next.enemyAttackCount + 1;
+    const enemyAttackDamage = enemyAttackKind === 'special'
+      ? (enemy?.specialDamage ?? next.enemyAttackDamage)
+      : enemy?.id === 'mist-hound' && (nextAttackCount + 1) % 3 === 0
+        ? 16
+        : enemy?.attackDamage ?? next.enemyAttackDamage;
     next = {
       ...next,
       shield,
       playerHealth,
-      enemyAttackCount: next.enemyAttackCount + 1,
-      enemyAttackCountdownMs: next.enemyAttackIntervalMs,
+      enemyAttackCount: nextAttackCount,
+      enemyAttackKind,
+      enemyAttackDamage,
+      enemyAttackCountdownMs: countdown,
+      enemyNormalAttacksSinceSpecial,
       result,
       lastMessage: result === 'defeat'
         ? '提燈的火光熄滅了。'
         : absorbed > 0
-          ? `哥布林揮下木杖；護盾吸收 ${absorbed} 點，生命受到 ${damage} 點傷害。`
-          : `哥布林揮下木杖，造成 ${damage} 點傷害。`,
+          ? `${next.enemyName}使出${next.enemyAttackName}；護盾吸收 ${absorbed} 點，生命受到 ${damage} 點傷害。`
+          : `${next.enemyName}使出${next.enemyAttackName}，造成 ${damage} 點傷害。`,
     };
   }
 
