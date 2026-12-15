@@ -11,6 +11,7 @@ export class BootScene extends Phaser.Scene {
     this.load.image('forest-goblin-model', '/assets/characters/forest-goblin.png');
     this.load.image('mist-hound-model', '/assets/characters/mist-hound.png');
     this.load.image('ancient-guardian-model', '/assets/characters/ancient-guardian.png');
+    this.load.video('opening-cinematic', '/assets/opening-cinematic.mp4', true);
   }
 
   create() {

@@ -29,7 +29,9 @@ export class MenuScene extends Phaser.Scene {
     lanternGlow.fillCircle(0, 0, 150);
     lanternGlow.fillStyle(0xffc26a, 0.06);
     lanternGlow.fillCircle(0, 0, 80);
-    this.tweens.add({ targets: lanternGlow, alpha: { from: 0.8, to: 0.45 }, duration: 2_700, yoyo: true, repeat: -1 });
+    if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      this.tweens.add({ targets: lanternGlow, alpha: { from: 0.8, to: 0.45 }, duration: 2_700, yoyo: true, repeat: -1 });
+    }
 
     addText(this, 112, 174, '千夜之境　・　序章', 16, '#d2b77d', {
       fontFamily: SERIF,
@@ -71,6 +73,12 @@ export class MenuScene extends Phaser.Scene {
     const button = addButton(this, 111, 498, 240, 58, '踏上五夜旅程', startAdventure, true);
     button.container.setDepth(5);
     button.hitArea.setDepth(6);
+
+    const prologueButton = addButton(this, 367, 498, 161, 58, '重播序章', () => {
+      this.scene.start('PrologueScene');
+    });
+    prologueButton.container.setDepth(5);
+    prologueButton.hitArea.setDepth(6);
 
     drawPanel(this, 108, 592, 420, 67, 0x17242a, 0.76, 13);
     addText(this, 128, 607, '五場即時卡牌戰鬥　・　單人旅程', 16, '#e7d9bc', { fontFamily: SERIF });

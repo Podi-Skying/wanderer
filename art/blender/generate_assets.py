@@ -36,13 +36,23 @@ def material(name: str, hex_value: str, roughness: float = 0.72, metallic: float
     mat = bpy.data.materials.new(name)
     mat.diffuse_color = color(hex_value)
     mat.use_nodes = True
-    shader = mat.node_tree.nodes.get("Principled BSDF")
+    nodes = mat.node_tree.nodes
+    shader = nodes.get("Principled BSDF")
+    if shader is None:
+        nodes.clear()
+        shader = nodes.new(type="ShaderNodeBsdfPrincipled")
+        output = nodes.new(type="ShaderNodeOutputMaterial")
+        mat.node_tree.links.new(shader.outputs["BSDF"], output.inputs["Surface"])
     shader.inputs["Base Color"].default_value = color(hex_value)
     shader.inputs["Roughness"].default_value = roughness
     shader.inputs["Metallic"].default_value = metallic
     if emission > 0:
-        shader.inputs["Emission Color"].default_value = color(hex_value)
-        shader.inputs["Emission Strength"].default_value = emission
+        emission_color = shader.inputs.get("Emission Color") or shader.inputs.get("Emission")
+        if emission_color:
+            emission_color.default_value = color(hex_value)
+        strength = shader.inputs.get("Emission Strength")
+        if strength:
+            strength.default_value = emission
     return mat
 
 
@@ -258,6 +268,58 @@ def render_asset(objects, filename):
     bpy.ops.render.render(write_still=True)
 
 
+
+def render_turnarounds(assets):
+    scene = bpy.context.scene
+    output = EXPORT_DIR / "turnarounds"
+    output.mkdir(parents=True, exist_ok=True)
+    scene.render.resolution_x = 512
+    scene.render.resolution_y = 640
+    camera = scene.camera
+    scales = {
+        "traveler": 3.0,
+        "forest-goblin": 3.2,
+        "mist-hound": 3.8,
+        "ancient-guardian": 3.9,
+    }
+    for filename, objects in assets.items():
+        character = filename.removesuffix(".png")
+        vertices = [
+            obj.matrix_world @ Vector(corner)
+            for obj in objects
+            for corner in obj.bound_box
+        ]
+        minimum = Vector((
+            min(point.x for point in vertices),
+            min(point.y for point in vertices),
+            min(point.z for point in vertices),
+        ))
+        maximum = Vector((
+            max(point.x for point in vertices),
+            max(point.y for point in vertices),
+            max(point.z for point in vertices),
+        ))
+        target = (minimum + maximum) * 0.5
+        directions = (
+            (("front", Vector((0, -1, 0))), ("side", Vector((1, 0, 0))), ("back", Vector((0, 1, 0))))
+            if character != "mist-hound"
+            else (("front", Vector((1, 0, 0))), ("side", Vector((0, -1, 0))), ("back", Vector((-1, 0, 0))))
+        )
+        for label, direction in directions:
+            camera.location = target + direction * 8
+            camera.rotation_euler = (target - camera.location).to_track_quat("-Z", "Y").to_euler()
+            camera.data.ortho_scale = scales[character]
+            scene.render.filepath = str(output / f"{character}-{label}.png")
+            for obj in scene.objects:
+                if obj.type in {"MESH", "CURVE", "FONT"}:
+                    obj.hide_render = obj not in objects
+            bpy.ops.render.render(write_still=True)
+    for obj in scene.objects:
+        if obj.type in {"MESH", "CURVE", "FONT"}:
+            obj.hide_render = False
+    scene.render.resolution_x = 512
+    scene.render.resolution_y = 640
+
 def main():
     bpy.ops.object.select_all(action="SELECT")
     bpy.ops.object.delete(use_global=False)
@@ -271,13 +333,19 @@ def main():
     configure_render()
     for filename, objects in assets.items():
         render_asset(objects, filename)
+    render_turnarounds(assets)
+    camera = bpy.context.scene.camera
+    camera.location = (3.1, -7.2, 3.3)
+    target = Vector((0, 0, 1.22))
+    camera.rotation_euler = (target - camera.location).to_track_quat("-Z", "Y").to_euler()
+    camera.data.ortho_scale = 3.25
     for obj in bpy.context.scene.objects:
         if obj.type in {"MESH", "CURVE", "FONT"}:
             obj.hide_render = False
     bpy.context.scene.render.filepath = str(EXPORT_DIR / "traveler.png")
     bpy.ops.wm.save_as_mainfile(filepath=str(BLEND_PATH))
     print("Built Blender source:", BLEND_PATH)
-    print("Rendered Phaser sprites:", ", ".join(assets.keys()))
+    print("Rendered Phaser sprites and 12 front/side/back turnaround views.")
 
 
 if __name__ == "__main__":
