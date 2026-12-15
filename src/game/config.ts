@@ -1,0 +1,32 @@
+import Phaser from 'phaser';
+import { BootScene } from './scenes/BootScene';
+import { MenuScene } from './scenes/MenuScene';
+import { BattleScene } from './scenes/BattleScene';
+
+export const GAME_WIDTH = 1280;
+export const GAME_HEIGHT = 720;
+
+export const gameConfig: Phaser.Types.Core.GameConfig = {
+  type: Phaser.AUTO,
+  parent: 'game',
+  width: GAME_WIDTH,
+  height: GAME_HEIGHT,
+  backgroundColor: '#11171d',
+  scale: {
+    mode: Phaser.Scale.FIT,
+    autoCenter: Phaser.Scale.CENTER_BOTH,
+    width: GAME_WIDTH,
+    height: GAME_HEIGHT,
+  },
+  render: {
+    antialias: true,
+    roundPixels: false,
+    powerPreference: 'high-performance',
+  },
+  input: {
+    activePointers: 3,
+    touch: { capture: true },
+  },
+  scene: [BootScene, MenuScene, BattleScene],
+  banner: false,
+};
