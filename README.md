@@ -57,7 +57,7 @@ npm run preview
 
 ## 網頁版怎麼更新
 
-`main` 分支每次推上新版本，GitHub Actions 會先跑測試，再自動建好網頁版，放到 `gh-pages` 分支。GitHub Pages 從 `gh-pages` 分支的根目錄提供網頁。
+`main` 分支每次推上新版本，GitHub Actions 會先跑測試，再建好網頁版並直接部署到 GitHub Pages（Settings → Pages 的來源設成 GitHub Actions）。PR 只會檢查測試和建置能不能過。
 
 ## 製作流程與文件
 
