@@ -23,12 +23,15 @@ var arena_locked := false
 var finished := false
 var dead_until := 0.0
 var smoke_frames := -1
+var smoke_total := 0
+var smoke_stats := {"max_x": 0.0, "downs": 0, "boss_hits": 0, "kills": 0}
 
 
 func _ready() -> void:
 	for arg in OS.get_cmdline_user_args() + OS.get_cmdline_args():
 		if arg.begins_with(SMOKE_FRAMES_ARG):
 			smoke_frames = int(arg.substr(SMOKE_FRAMES_ARG.length()))
+			smoke_total = smoke_frames
 	_build_background()
 	level = NightLevel.new()
 	add_child(level)
@@ -116,8 +119,12 @@ func _physics_process(delta: float) -> void:
 	now += delta_ms
 	if smoke_frames >= 0:
 		smoke_frames -= 1
+		_autopilot(smoke_total - smoke_frames)
 		if smoke_frames <= 0:
-			print("SMOKE_OK frames done, player at ", player.global_position, " health ", player.health)
+			var killed := enemies.filter(func(d): return not d.alive()).size()
+			print("SMOKE_OK player at ", player.global_position, " health ", player.health,
+				" max_x ", smoke_stats.max_x, " downs ", smoke_stats.downs, " dolls_down ", killed,
+				" boss ", boss.brain.mode, " boss_hp ", boss.brain.health, " finished ", finished)
 			get_tree().quit(0)
 			return
 	if finished:
@@ -365,6 +372,7 @@ func _on_boss_defeated() -> void:
 
 
 func _on_player_down() -> void:
+	smoke_stats["downs"] += 1
 	hud.show_banner("燈火熄了……", now, 1500.0)
 	dead_until = now + 1500.0
 	await get_tree().create_timer(1.5).timeout
@@ -381,3 +389,43 @@ func _on_player_down() -> void:
 		level.lock_arena(false)
 		camera.limit_left = 0
 	player.respawn(checkpoint_x, now)
+
+
+## 自動測試用：沒有人玩的時候，假裝按鍵走完第一夜，讓每條程式路徑都真的跑過一次。
+## 只在帶 --smoke-frames 參數時啟用。
+func _autopilot(frame: int) -> void:
+	for action in ["jump", "attack", "starfire", "dash", "interact"]:
+		Input.action_release(action)
+	var x := player.global_position.x
+	smoke_stats["max_x"] = maxf(smoke_stats.max_x, x)
+	if finished:
+		Input.action_release("move_right")
+		return
+	Input.action_press("move_right")
+	var near_gap := x > 2450.0 and x < 3300.0
+	if near_gap:
+		Input.action_press("raise_lantern")
+	else:
+		Input.action_release("raise_lantern")
+	if frame % 37 == 0 or (near_gap and player.is_on_floor() and x > 2600.0):
+		Input.action_press("jump")
+	if frame % 9 == 0:
+		Input.action_press("attack")
+	if frame % 120 == 0:
+		Input.action_press("starfire")
+	if frame % 200 == 0:
+		Input.action_press("dash")
+	if frame % 20 == 0:
+		Input.action_press("interact")
+	# 走得太慢就往前送，確保頭目戰也跑得到
+	if frame == smoke_total / 3 and x < NightOne.ARENA_LEFT:
+		player.global_position = Vector2(NightOne.ARENA_LEFT - 200.0, G - 4.0)
+	if boss.active():
+		Input.action_release("move_right")
+		if boss.brain.shell_intact:
+			Input.action_press("raise_lantern")
+		if frame % 30 == 0 and boss.brain.mode != "awakening":
+			for i in 13:
+				boss.expose(true, 100.0, now)
+			boss.take_hit(40.0, now)
+			smoke_stats["boss_hits"] += 1
