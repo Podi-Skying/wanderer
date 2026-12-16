@@ -56,20 +56,11 @@ jobs:
         continue-on-error: true
         run: |
           set -o pipefail
-          mkdir -p shots
-          timeout 300 xvfb-run -a -s "-screen 0 1280x720x24" godot --path godot --rendering-driver opengl3 --fixed-fps 60 --write-movie shots/run.avi -- --smoke-frames=900 2>&1 | tail -5
-          ls -la shots
-          i=0
-          for t in 1.0 2.5 4.0 6.0 9.0 13.0; do
-            i=$((i+1))
-            ffmpeg -loglevel error -y -ss "$t" -i shots/run.avi -frames:v 1 "shots/f_${i}.png"
-            ffmpeg -loglevel error -y -i "shots/f_${i}.png" -vf "crop=480:360:340:300" "shots/c_${i}.png"
-          done
-          ffmpeg -loglevel error -y -i "shots/f_%d.png" -vf "scale=480:-1,tile=2x3" -q:v 4 shots/montage.jpg
-          ffmpeg -loglevel error -y -i "shots/c_%d.png" -vf "tile=3x2" -q:v 4 shots/closeup.jpg
-          for name in montage closeup; do
-            echo "SHOT_BEGIN ${name}"; base64 -w 0 "shots/${name}.jpg"; echo; echo "SHOT_END ${name}"
-          done
+          mkdir -p "$PWD/shots"
+          timeout 300 xvfb-run -a -s "-screen 0 1280x720x24" godot --path godot --rendering-driver opengl3 --fixed-fps 60 -- --smoke-frames=900 "--shot-dir=$PWD/shots" 2>&1 | tail -3
+          ls shots
+          python3 -m pip install --quiet pillow
+          python3 .github/scripts/shots_montage.py shots
 
       - name: 匯出網頁版
         run: |

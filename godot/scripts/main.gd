@@ -4,6 +4,9 @@ extends Node2D
 
 const G := NightOne.GROUND_TOP
 const SMOKE_FRAMES_ARG := "--smoke-frames="
+## 自動建置在虛擬螢幕上截圖用：--shot-dir=資料夾，配合 --smoke-frames 在固定幾格存圖
+const SHOT_DIR_ARG := "--shot-dir="
+const SHOT_FRAMES := [30, 120, 200, 280, 330, 450, 600, 850]
 
 var now := 0.0
 var hitstop := HitStop.new()
@@ -25,6 +28,8 @@ var finished_at := 0.0
 var dead_until := 0.0
 var smoke_frames := -1
 var smoke_total := 0
+var shot_dir := ""
+var shots_taken := {}
 var smoke_stats := {"max_x": 0.0, "downs": 0, "boss_hits": 0, "kills": 0}
 
 
@@ -33,6 +38,8 @@ func _ready() -> void:
 		if arg.begins_with(SMOKE_FRAMES_ARG):
 			smoke_frames = int(arg.substr(SMOKE_FRAMES_ARG.length()))
 			smoke_total = smoke_frames
+		elif arg.begins_with(SHOT_DIR_ARG):
+			shot_dir = arg.substr(SHOT_DIR_ARG.length())
 	_build_background()
 	level = NightLevel.new()
 	add_child(level)
@@ -433,3 +440,14 @@ func _autopilot(frame: int) -> void:
 				boss.expose(true, 100.0, now)
 			boss.take_hit(40.0, now)
 			smoke_stats["boss_hits"] += 1
+
+
+func _process(_delta: float) -> void:
+	if shot_dir == "" or smoke_total <= 0:
+		return
+	var frame := smoke_total - smoke_frames
+	if frame in SHOT_FRAMES and not shots_taken.has(frame):
+		shots_taken[frame] = true
+		var image := get_viewport().get_texture().get_image()
+		if image != null:
+			image.save_png("%s/f_%04d.png" % [shot_dir, frame])
