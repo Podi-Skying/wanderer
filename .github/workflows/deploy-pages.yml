@@ -3,7 +3,7 @@ name: Deploy web build
 
 on:
   push:
-    branches: [claude/night1-vertical-slice]
+    branches: [main, claude/night1-vertical-slice]
   workflow_dispatch:
 
 permissions:
