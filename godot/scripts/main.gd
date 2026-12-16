@@ -21,6 +21,7 @@ var shown_hints := {}
 var checkpoint_x := NightOne.HERO_START_X
 var arena_locked := false
 var finished := false
+var finished_at := 0.0
 var dead_until := 0.0
 var smoke_frames := -1
 var smoke_total := 0
@@ -129,7 +130,9 @@ func _physics_process(delta: float) -> void:
 			return
 	if finished:
 		hud.tick(now)
-		if Input.is_action_just_pressed("interact") or Input.is_action_just_pressed("jump"):
+		# 結局字幕跑完才接受重新開始，免得連按攻擊的人一打倒頭目就被重開
+		var can_restart := now - finished_at > 9000.0 and smoke_total == 0
+		if can_restart and (Input.is_action_just_pressed("interact") or Input.is_action_just_pressed("jump")):
 			get_tree().reload_current_scene()
 		return
 	if now < dead_until:
@@ -365,6 +368,7 @@ func _on_boss_phase(phase: int) -> void:
 
 func _on_boss_defeated() -> void:
 	finished = true
+	finished_at = now
 	arena_locked = false
 	level.lock_arena(false)
 	hud.say(NightOne.BOSS_LINES.ending, now)

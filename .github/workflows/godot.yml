@@ -18,6 +18,7 @@ env:
 jobs:
   godot:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
 
@@ -41,13 +42,13 @@ jobs:
       - name: 邏輯測試
         run: |
           set -o pipefail
-          godot --headless --path godot -s res://tests/run_tests.gd 2>&1 | tee tests.log
+          timeout 180 godot --headless --path godot -s res://tests/run_tests.gd 2>&1 | tee tests.log
           if grep -E "SCRIPT ERROR|Parse Error|Failed to load script" tests.log; then exit 1; fi
 
       - name: 自動走一遍第一夜（90 秒）
         run: |
           set -o pipefail
-          godot --headless --path godot --fixed-fps 60 -- --smoke-frames=5400 2>&1 | tee smoke.log
+          timeout 180 godot --headless --path godot --fixed-fps 60 -- --smoke-frames=5400 2>&1 | tee smoke.log
           if grep -E "SCRIPT ERROR|Parse Error|Failed to load script" smoke.log; then exit 1; fi
           grep -q "SMOKE_OK" smoke.log
 
