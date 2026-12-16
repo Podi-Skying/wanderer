@@ -25,7 +25,8 @@ for i, f in enumerate(frames):
     left = int(fx * 0.5 - cw * 0.75)
     top = int(fy * 0.83 - ch)
     close.paste(f.crop((left, top, left + cw, top + ch)), ((i % 4) * cw, (i // 4) * ch))
-for name, img in (("montage", montage), ("closeup", close)):
+# 最後一張用原始 1280x720 輸出，檢查字幕和結局文字有沒有被切到
+for name, img in (("montage", montage), ("closeup", close), ("full", frames[-1])):
     buf = io.BytesIO()
     img.save(buf, "JPEG", quality=72)
     print(f"SHOT_BEGIN {name}")

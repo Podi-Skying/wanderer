@@ -34,8 +34,9 @@ func _ready() -> void:
 
 func _make_label(at: Vector2, size: int, color: Color) -> Label:
 	var label := Label.new()
-	label.position = at
-	label.size = Vector2(1280, 60)
+	# 左右各留 80 像素安全邊界，長句自動換行，不會被畫面邊緣切掉
+	label.position = Vector2(80.0, at.y)
+	label.size = Vector2(1120, 60)
 	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	label.add_theme_font_size_override("font_size", size)

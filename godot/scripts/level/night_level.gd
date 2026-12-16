@@ -128,7 +128,9 @@ func _draw() -> void:
 		var tex: Texture2D = art[key]
 		var size := Vector2(float(meta.w), float(meta.h)) * LAMP_ART_SCALE
 		var top_left := Vector2(float(stand.x) - float(meta.base_x) * LAMP_ART_SCALE, G + 4.0 - float(meta.base_y) * LAMP_ART_SCALE)
+		_draw_lamp_light(float(stand.x), lit_lamps.has(stand.id), true)
 		draw_texture_rect(tex, Rect2(top_left, size), false)
+		_draw_lamp_light(float(stand.x), lit_lamps.has(stand.id), false)
 	# 競技場的石牆
 	if arena_wall.get_collision_layer_value(1):
 		draw_rect(Rect2(Night.ARENA_LEFT - 30.0, G - 420.0, 40.0, 420.0), Color8(0x1c, 0x22, 0x24))
@@ -214,3 +216,29 @@ func _draw_ground_art(from_x: float, to_x: float) -> void:
 		_draw_piece("stone_left", Vector2(from_x, G), k)
 	if to_x < Night.WIDTH:
 		_draw_piece("stone_right", Vector2(to_x - right_w, G), k)
+
+
+## 燈臺的光：地上一片暖色光斑（畫在燈柱後面），燈頭一圈會呼吸的光暈（畫在燈柱前面）。
+## 存檔燈臺都會呼吸，讓它和背景裡的裝飾燈分得出來；點亮後更亮。
+func _draw_lamp_light(x: float, lit: bool, behind: bool) -> void:
+	var breath := 0.5 + 0.5 * sin(thorns_now / 700.0 + x * 0.01)
+	var warm := Color(1.0, 0.78, 0.42)
+	if behind:
+		var strength := (0.16 if lit else 0.05) + 0.04 * breath
+		for i in 4:
+			var r := 1.0 - i * 0.22
+			_ellipse(Vector2(x, G + 3.0), Vector2(150.0 * r, 16.0 * r), Color(warm, strength * (0.35 + i * 0.22)))
+		return
+	var head := lamp_glow_point(x)
+	var halo := (0.10 if lit else 0.035) + (0.07 if lit else 0.03) * breath
+	for i in 5:
+		var radius := (64.0 if lit else 40.0) * (1.0 - i * 0.17)
+		draw_circle(head, radius, Color(warm, halo * (0.4 + i * 0.15)))
+
+
+func _ellipse(center: Vector2, radii: Vector2, color: Color) -> void:
+	var points := PackedVector2Array()
+	for i in 28:
+		var a := TAU * i / 28.0
+		points.append(center + Vector2(cos(a) * radii.x, sin(a) * radii.y))
+	draw_colored_polygon(points, color)
