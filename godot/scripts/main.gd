@@ -181,7 +181,11 @@ func _update_world(delta_ms: float) -> void:
 func _update_presentation() -> void:
 	var p := player.global_position
 	# 拉近後畫面只看得到 600px 高，鏡頭跟著主角上下移，地面留在畫面下方
-	camera.position = Vector2(p.x + player.facing * 60.0, clampf(p.y - 90.0, 300.0, 420.0))
+	var cam_x := p.x + player.facing * 60.0
+	if arena_locked or (boss.active() and p.x > NightOne.ARENA_LEFT):
+		# 頭目戰：鏡頭放在主角和守像中間，兩個都看得到
+		cam_x = lerpf(p.x, NightOne.BOSS_X, 0.5)
+	camera.position = Vector2(cam_x, clampf(p.y - 90.0, 300.0, 420.0))
 	if arena_locked:
 		camera.limit_left = int(NightOne.ARENA_LEFT)
 	lantern_light.position = player.lantern_point()
