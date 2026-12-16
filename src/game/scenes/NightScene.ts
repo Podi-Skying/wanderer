@@ -26,6 +26,9 @@ import {
   quicksandEffect, type InkHook,
 } from '../systems/traversal';
 import { STONE_GATE_BOSS } from '../systems/stoneGateBoss';
+import {
+  buyUpgrade, chapterDamageFor, maxHealthFor, maxLanternEnergyFor, nextUpgradeCost, UPGRADE_ORDER, UPGRADES, upgradeLevel,
+} from '../systems/upgrades';
 import { loadSfxMuted, playSfx, saveSfxMuted, type SfxId } from '../systems/sfx';
 import {
   carrySand, dropSandOnDeath, LOST_SAND_PICKUP_PX, lostSandHere, recoverLostSand, settleSand,
@@ -41,8 +44,8 @@ import { addText, COLORS, SERIF } from '../ui/draw';
 const G = 600;
 const HERO_SCALE = 0.22;
 const DASH_SPEED = COMBAT_FEEL.dashDistancePx / (COMBAT_FEEL.dashDurationMs / 1_000);
-const MAX_HEALTH = ACTION_RULES.maxPlayerHealth;
-const MAX_ENERGY = ACTION_RULES.maxLanternEnergy;
+const BASE_HEALTH = ACTION_RULES.maxPlayerHealth;
+const BASE_ENERGY = ACTION_RULES.maxLanternEnergy;
 
 type KeyName = 'A' | 'D' | 'LEFT' | 'RIGHT' | 'SPACE' | 'W' | 'UP' | 'X' | 'J' | 'C' | 'K' | 'V' | 'L' | 'SHIFT' | 'Q' | 'E';
 type KeyMap = Record<KeyName, Phaser.Input.Keyboard.Key>;
@@ -108,8 +111,8 @@ export class NightScene extends Phaser.Scene {
   private thornViews: Phaser.GameObjects.Graphics[] = [];
   private slash!: Phaser.GameObjects.Graphics;
 
-  private health: number = MAX_HEALTH;
-  private energy: number = MAX_ENERGY;
+  private health: number = BASE_HEALTH;
+  private energy: number = BASE_ENERGY;
   private facing = 1;
   private jumpCount = 0;
   private lastGroundedAt = 0;
@@ -128,6 +131,9 @@ export class NightScene extends Phaser.Scene {
   private lastSafeX = 160;
   private lostSandView: Phaser.GameObjects.Container | null = null;
   private muted = loadSfxMuted();
+  private lampMenu: Phaser.GameObjects.Container | null = null;
+  private lampMenuText!: Phaser.GameObjects.Text;
+  private lampMenuIndex = 0;
   private soundText!: Phaser.GameObjects.Text;
   private raised = false;
   private lastRaisedAt = Number.NEGATIVE_INFINITY;
@@ -203,8 +209,8 @@ export class NightScene extends Phaser.Scene {
     this.bossDef = this.night.boss.def;
     this.bossX = this.night.bossX;
     this.resetFields();
-    this.health = Phaser.Math.Clamp(this.run.playerHealth || MAX_HEALTH, 1, MAX_HEALTH);
-    this.energy = Phaser.Math.Clamp(this.run.checkpoint?.lanternEnergy ?? MAX_ENERGY, 0, MAX_ENERGY);
+    this.health = Phaser.Math.Clamp(this.run.playerHealth || this.maxHealth, 1, this.maxHealth);
+    this.energy = Phaser.Math.Clamp(this.run.checkpoint?.lanternEnergy ?? this.maxEnergy, 0, this.maxEnergy);
     this.reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     this.physics.world.setBounds(0, 0, this.night.width, GAME_HEIGHT + 400);
     const bossSource = this.textures.exists(this.night.boss.look.texture)
@@ -254,6 +260,8 @@ export class NightScene extends Phaser.Scene {
   }
 
   private resetFields() {
+    this.lampMenu = null;
+    this.lampMenuIndex = 0;
     this.lostSandView = null;
     this.veiledViews = [];
     this.fogLayers = [];
@@ -713,6 +721,14 @@ export class NightScene extends Phaser.Scene {
     playSfx(manager.context, manager.destination, id, volume);
   }
 
+  private get maxHealth() {
+    return maxHealthFor(this.profile, BASE_HEALTH);
+  }
+
+  private get maxEnergy() {
+    return maxLanternEnergyFor(this.profile, BASE_ENERGY);
+  }
+
   private soundLabel() {
     return `N　音效：${this.muted ? '關' : '開'}`;
   }
@@ -752,6 +768,14 @@ export class NightScene extends Phaser.Scene {
       event.preventDefault();
       this.boss = { ...this.boss, mode: 'idle', health: 1, phase: 3, shellIntact: false };
       this.hitBoss(999, this.time.now);
+      return;
+    }
+    if (this.lampMenu) {
+      if (event.code === 'Escape' || event.code === 'KeyE') this.closeLampMenu();
+      else if (event.code === 'Digit1' || event.code === 'Digit2' || event.code === 'Digit3') this.buyFromLampMenu(Number(event.code.slice(5)) - 1);
+      else if (event.code === 'KeyW' || event.code === 'ArrowUp') this.moveLampMenu(-1);
+      else if (event.code === 'KeyS' || event.code === 'ArrowDown') this.moveLampMenu(1);
+      else if (event.code === 'Space' || event.code === 'Enter' || event.code === 'KeyX') this.buyFromLampMenu(this.lampMenuIndex);
       return;
     }
     if (event.code === 'Escape' && !this.resolved) {
@@ -837,6 +861,12 @@ export class NightScene extends Phaser.Scene {
     const pad = this.readPad();
     if (pad.pressed.pause && !this.resolved) this.togglePause();
     this.updateBackground(time);
+    if (this.lampMenu) {
+      if (pad.pressed.interact || pad.pressed.pause || pad.pressed.dash) this.closeLampMenu();
+      else if (pad.pressed.melee) this.moveLampMenu(1);
+      else if (pad.pressed.jump) this.buyFromLampMenu(this.lampMenuIndex);
+      return;
+    }
     if (this.paused) return;
     if (time < this.hitStopUntil) {
       this.physics.world.pause();
@@ -903,7 +933,7 @@ export class NightScene extends Phaser.Scene {
       this.energy = Math.max(0, this.energy - ACTION_RULES.lanternHoldDrainPerSecond * (delta / 1_000));
       this.lastRaisedAt = time;
     } else {
-      this.energy = Math.min(MAX_ENERGY, this.energy + ACTION_RULES.lanternRegenPerSecond * 0.35 * (delta / 1_000));
+      this.energy = Math.min(this.maxEnergy, this.energy + ACTION_RULES.lanternRegenPerSecond * 0.35 * (delta / 1_000));
     }
     if (wantsRaise && !this.raised) this.showHintOnce(-1, '');
     this.raised = wantsRaise;
@@ -1209,7 +1239,7 @@ export class NightScene extends Phaser.Scene {
     if (hitSomething) {
       this.sfx(isFinisher(step) ? 'finisher' : 'hit');
       this.combo = markHitResolved(this.combo);
-      this.energy = Math.min(MAX_ENERGY, this.energy + ACTION_RULES.lanternEnergyOnHit);
+      this.energy = Math.min(this.maxEnergy, this.energy + ACTION_RULES.lanternEnergyOnHit);
       this.hitStop(isFinisher(step) ? COMBAT_FEEL.finisherHitStopMs : COMBAT_FEEL.hitStopMs);
       this.player.x -= this.facing * COMBAT_FEEL.playerRecoilPx;
       if (!this.reducedMotion) this.cameras.main.shake(isFinisher(step) ? 120 : 70, isFinisher(step) ? 0.004 : 0.0022);
@@ -1239,7 +1269,7 @@ export class NightScene extends Phaser.Scene {
       let hit = false;
       for (const enemy of this.enemies) {
         if (enemy.brain.mode !== 'dead' && this.enemyBox(enemy).contains(point.x, point.y)) {
-          this.hitEnemy(enemy, COMBAT_FEEL.starfireDamage, COMBAT_FEEL.enemyKnockbackPx, time);
+          this.hitEnemy(enemy, chapterDamageFor(this.profile, COMBAT_FEEL.starfireDamage), COMBAT_FEEL.enemyKnockbackPx, time);
           hit = true;
           break;
         }
@@ -1247,14 +1277,14 @@ export class NightScene extends Phaser.Scene {
       if (!hit) {
         for (const moth of this.moths) {
           if (moth.alive && Phaser.Math.Distance.Between(moth.state.x, moth.state.y, point.x, point.y) < 30) {
-            this.hitMoth(moth, COMBAT_FEEL.starfireDamage);
+            this.hitMoth(moth, chapterDamageFor(this.profile, COMBAT_FEEL.starfireDamage));
             hit = true;
             break;
           }
         }
       }
       if (!hit && this.bossActive() && this.bossBox().contains(point.x, point.y)) {
-        this.hitBoss(COMBAT_FEEL.starfireDamage, time);
+        this.hitBoss(chapterDamageFor(this.profile, COMBAT_FEEL.starfireDamage), time);
         hit = true;
       }
       const expired = time - shot.bornAt > 900;
@@ -1286,11 +1316,11 @@ export class NightScene extends Phaser.Scene {
     this.ring(this.player.x, this.player.y - 40, 0xc6d7c9, 220);
     this.enemies.forEach((enemy) => {
       if (enemy.brain.mode !== 'dead' && Phaser.Geom.Rectangle.Overlaps(area, this.enemyBox(enemy))) {
-        this.hitEnemy(enemy, COMBAT_FEEL.chapterSkillDamage, COMBAT_FEEL.enemyKnockbackFinisherPx, now);
+        this.hitEnemy(enemy, chapterDamageFor(this.profile, COMBAT_FEEL.chapterSkillDamage), COMBAT_FEEL.enemyKnockbackFinisherPx, now);
       }
     });
     this.moths.forEach((moth) => { if (moth.alive && area.contains(moth.state.x, moth.state.y)) this.hitMoth(moth, 99); });
-    if (this.bossActive() && Phaser.Geom.Rectangle.Overlaps(area, this.bossBox())) this.hitBoss(COMBAT_FEEL.chapterSkillDamage, now);
+    if (this.bossActive() && Phaser.Geom.Rectangle.Overlaps(area, this.bossBox())) this.hitBoss(chapterDamageFor(this.profile, COMBAT_FEEL.chapterSkillDamage), now);
   }
 
   private pose(frame: number, durationMs: number) {
@@ -1339,8 +1369,8 @@ export class NightScene extends Phaser.Scene {
       const lamp = this.currentLamp;
       this.run = {
         ...this.run,
-        playerHealth: MAX_HEALTH,
-        checkpoint: lamp ? { x: lamp.x, y: G, lanternEnergy: MAX_ENERGY } : undefined,
+        playerHealth: this.maxHealth,
+        checkpoint: lamp ? { x: lamp.x, y: G, lanternEnergy: this.maxEnergy } : undefined,
       };
       this.registry.set('adventureRun', this.run);
       this.registry.set('adventureProfile', this.profile);
@@ -1348,6 +1378,72 @@ export class NightScene extends Phaser.Scene {
       saveAdventureCheckpoint(this.run, this.profile);
       this.scene.restart();
     });
+  }
+
+  // ───────────────────────── 燈臺修繕 ─────────────────────────
+
+  private openLampMenu() {
+    // 在燈臺休息也算把身上的星沙收好
+    this.run = settleSand(this.run);
+    this.registry.set('adventureRun', this.run);
+    const shade = this.add.rectangle(0, 0, GAME_WIDTH, GAME_HEIGHT, 0x05080c, 0.68).setOrigin(0);
+    const title = addText(this, GAME_WIDTH / 2, 200, '燈臺修繕', 28, '#f1e7d0', { fontFamily: SERIF }).setOrigin(0.5);
+    this.lampMenuText = addText(this, GAME_WIDTH / 2, 380, '', 17, '#e2d7bf', {
+      fontFamily: SERIF, align: 'center', lineSpacing: 18,
+    }).setOrigin(0.5);
+    const help = addText(this, GAME_WIDTH / 2, 560, this.usingPad
+      ? 'A 修繕　・　X 換一項　・　十字鍵上 離開'
+      : '1／2／3 或 Space 修繕　・　W／S 選擇　・　E 離開', 14, '#a99d86', { fontFamily: SERIF }).setOrigin(0.5);
+    this.lampMenu = this.add.container(0, 0, [shade, title, this.lampMenuText, help]).setScrollFactor(0).setDepth(210);
+    this.physics.world.pause();
+    this.promptText.setVisible(false);
+    this.refreshLampMenu();
+    this.sfx('menu');
+  }
+
+  private refreshLampMenu() {
+    if (!this.lampMenu) return;
+    const lines = UPGRADE_ORDER.map((id, index) => {
+      const def = UPGRADES[id];
+      const level = upgradeLevel(this.profile, id);
+      const cost = nextUpgradeCost(this.profile, id);
+      const marker = index === this.lampMenuIndex ? '▸ ' : '　';
+      const price = cost === null ? '已修到最好' : `${cost} 星沙${this.profile.starSand < cost ? '（不夠）' : ''}`;
+      return `${marker}${index + 1}　${def.name}　${'●'.repeat(level)}${'○'.repeat(def.costs.length - level)}\n${def.effect}　・　${price}`;
+    });
+    this.lampMenuText.setText([`身上的星沙　${this.profile.starSand}`, ...lines].join('\n\n'));
+  }
+
+  private moveLampMenu(step: number) {
+    this.lampMenuIndex = (this.lampMenuIndex + step + UPGRADE_ORDER.length) % UPGRADE_ORDER.length;
+    this.refreshLampMenu();
+  }
+
+  private buyFromLampMenu(index: number) {
+    const id = UPGRADE_ORDER[index];
+    if (!id) return;
+    this.lampMenuIndex = index;
+    const result = buyUpgrade(this.profile, id);
+    if (!result.bought) {
+      this.refreshLampMenu();
+      return;
+    }
+    this.profile = result.profile;
+    this.health = this.maxHealth;
+    this.energy = this.maxEnergy;
+    this.run = { ...this.run, playerHealth: this.maxHealth };
+    this.registry.set('adventureProfile', this.profile);
+    this.registry.set('adventureRun', this.run);
+    saveAdventureProfile(this.profile);
+    saveAdventureCheckpoint(this.run, this.profile);
+    this.sfx('lamp');
+    this.refreshLampMenu();
+  }
+
+  private closeLampMenu() {
+    this.lampMenu?.destroy();
+    this.lampMenu = null;
+    this.physics.world.resume();
   }
 
   // ───────────────────────── 遺沙 ─────────────────────────
@@ -1573,7 +1669,7 @@ export class NightScene extends Phaser.Scene {
       if (toPlayer < 30) {
         this.sfx(pickup.kind === 'shard' ? 'shard' : 'sand');
         if (pickup.kind === 'shard') {
-          this.energy = Math.min(MAX_ENERGY, this.energy + COMBAT_FEEL.lampShardEnergy);
+          this.energy = Math.min(this.maxEnergy, this.energy + COMBAT_FEEL.lampShardEnergy);
         } else {
           const result = collectStarSand(this.run, this.profile, pickup.view.getData('amount') as number);
           this.run = carrySand(result.run, result.starSand);
@@ -1601,7 +1697,8 @@ export class NightScene extends Phaser.Scene {
       this.promptText.setText(`${this.usingPad ? '十字鍵上' : 'E'}　墨線`).setPosition(hook.x, hook.y - 22).setVisible(true);
     } else if (lamp) {
       const key = this.usingPad ? '十字鍵上' : 'E';
-      this.promptText.setText(`${key}　點燈・記錄旅途`).setPosition(lamp.x, G - 170).setVisible(true);
+      const resting = this.currentLamp?.id === lamp.id && this.health >= this.maxHealth && this.energy >= this.maxEnergy - 0.5;
+      this.promptText.setText(resting ? `${key}　燈臺修繕` : `${key}　點燈・記錄旅途`).setPosition(lamp.x, G - 170).setVisible(true);
     } else {
       this.promptText.setVisible(false);
     }
@@ -1611,15 +1708,19 @@ export class NightScene extends Phaser.Scene {
     if (this.tryInkLine()) return;
     const lamp = this.nearLamp();
     if (!lamp || this.resolved) return;
-    this.health = MAX_HEALTH;
-    this.energy = MAX_ENERGY;
+    if (this.currentLamp?.id === lamp.id && this.litLamps.has(lamp.id) && this.health >= this.maxHealth && this.energy >= this.maxEnergy - 0.5) {
+      this.openLampMenu();
+      return;
+    }
+    this.health = this.maxHealth;
+    this.energy = this.maxEnergy;
     this.currentLamp = lamp;
     const firstTime = !this.litLamps.has(lamp.id);
     this.litLamps.add(lamp.id);
     this.refreshLampViews();
     this.ring(lamp.x, G - 128, 0xffe2a0, 120);
     this.sfx('lamp');
-    this.run = settleSand({ ...this.run, playerHealth: MAX_HEALTH, checkpoint: { x: lamp.x, y: G, lanternEnergy: MAX_ENERGY } });
+    this.run = settleSand({ ...this.run, playerHealth: this.maxHealth, checkpoint: { x: lamp.x, y: G, lanternEnergy: this.maxEnergy } });
     this.registry.set('adventureRun', this.run);
     this.registry.set('adventureProfile', this.profile);
     saveAdventureProfile(this.profile);
@@ -2163,12 +2264,15 @@ export class NightScene extends Phaser.Scene {
   private drawHud() {
     const g = this.hud;
     g.clear();
-    // 五根蠟燭＝生命（每根 20）
-    for (let i = 0; i < 5; i += 1) {
+    // 蠟燭＝生命（每根 20；燈身升級後多一根短蠟燭）
+    const candles = Math.ceil(this.maxHealth / 20);
+    for (let i = 0; i < candles; i += 1) {
       const x = 34 + i * 26;
-      const fill = Phaser.Math.Clamp((this.health - i * 20) / 20, 0, 1);
+      const capacity = Math.min(20, this.maxHealth - i * 20);
+      const fill = Phaser.Math.Clamp((this.health - i * 20) / capacity, 0, 1);
+      const top = 40 + 30 * (1 - capacity / 20);
       g.fillStyle(0x2a2622, 0.9);
-      g.fillRoundedRect(x - 6, 40, 12, 30, 3);
+      g.fillRoundedRect(x - 6, top, 12, 70 - top, 3);
       g.fillStyle(0xe9dcc0, 0.95);
       g.fillRoundedRect(x - 6, 40 + 30 * (1 - fill), 12, 30 * fill, 3);
       if (fill > 0) {
@@ -2177,11 +2281,12 @@ export class NightScene extends Phaser.Scene {
       }
     }
     // 燈火
-    const ratio = this.energy / MAX_ENERGY;
+    const ratio = this.energy / this.maxEnergy;
     g.fillStyle(0x05080c, 0.65);
-    g.fillRoundedRect(26, 80, 164, 10, 4);
+    const barWidth = 160 * (this.maxEnergy / BASE_ENERGY);
+    g.fillRoundedRect(26, 80, barWidth + 4, 10, 4);
     g.fillStyle(this.raised ? 0xffe2a0 : COLORS.energy, 1);
-    g.fillRoundedRect(28, 82, 160 * ratio, 6, 3);
+    g.fillRoundedRect(28, 82, barWidth * ratio, 6, 3);
     // 星沙
     g.fillStyle(COLORS.energy, 0.96);
     g.fillPoints([
