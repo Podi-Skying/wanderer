@@ -30,7 +30,6 @@ import {
   buyUpgrade, chapterDamageFor, maxHealthFor, maxLanternEnergyFor, nextUpgradeCost, UPGRADE_ORDER, UPGRADES, upgradeLevel,
 } from '../systems/upgrades';
 import { loadSfxMuted, playSfx, saveSfxMuted, type SfxId } from '../systems/sfx';
-import { ambienceFor, startAmbience, type AmbienceHandle } from '../systems/ambience';
 import { CatRigView, catRigGhost } from '../objects/CatRigView';
 import type { CatClip } from '../systems/catRig';
 import {
@@ -136,8 +135,6 @@ export class NightScene extends Phaser.Scene {
   private lastSafeX = 160;
   private lostSandView: Phaser.GameObjects.Container | null = null;
   private muted = loadSfxMuted();
-  private ambience: AmbienceHandle | null = null;
-  private ambienceTense = false;
   private lampMenu: Phaser.GameObjects.Container | null = null;
   private lampMenuText!: Phaser.GameObjects.Text;
   private lampMenuIndex = 0;
@@ -239,8 +236,6 @@ export class NightScene extends Phaser.Scene {
     this.createHud();
     this.createPausePanel();
     this.bindInput();
-    this.startNightAmbience();
-    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.stopNightAmbience());
 
     const spawnLamp = this.spawnLamp();
     if (spawnLamp) {
@@ -741,26 +736,6 @@ export class NightScene extends Phaser.Scene {
     playSfx(manager.context, manager.destination, id, volume);
   }
 
-  private startNightAmbience() {
-    if (this.muted || this.ambience) return;
-    const manager = this.sound as Phaser.Sound.WebAudioSoundManager;
-    this.ambience = startAmbience(manager.context, manager.destination, ambienceFor(this.night.index));
-    this.ambienceTense = false;
-  }
-
-  private stopNightAmbience() {
-    this.ambience?.stop();
-    this.ambience = null;
-  }
-
-  /** 頭目醒著時，風聲變緊 */
-  private updateAmbience() {
-    const tense = this.bossActive();
-    if (tense === this.ambienceTense) return;
-    this.ambienceTense = tense;
-    this.ambience?.setTension(tense);
-  }
-
   /** 扣掉暫停時間的遊戲時間 */
   private get now() {
     return this.time.now - this.pausedTotal;
@@ -846,7 +821,6 @@ export class NightScene extends Phaser.Scene {
       if (event.code === 'KeyN') {
         this.muted = !this.muted;
         saveSfxMuted(this.muted);
-        if (this.muted) this.stopNightAmbience(); else this.startNightAmbience();
         this.soundText.setText(this.soundLabel());
         this.sfx('menu');
       }
@@ -921,7 +895,6 @@ export class NightScene extends Phaser.Scene {
     const pad = this.readPad();
     if (pad.pressed.pause && !this.resolved) this.togglePause();
     this.updateBackground(time);
-    this.updateAmbience();
     if (this.lampMenu) {
       if (pad.pressed.interact || pad.pressed.pause || pad.pressed.dash) this.closeLampMenu();
       else if (pad.pressed.melee) this.moveLampMenu(1);
