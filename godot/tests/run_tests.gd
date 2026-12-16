@@ -29,6 +29,7 @@ func _init() -> void:
 	_run("骨架：取樣與正向運算", _test_rig_solve)
 	_run("素材都載得到", _test_assets)
 	_run("打擊停頓：時鐘暫停、重疊取長、有上限", _test_hit_stop)
+	_run("骨架：原生骨架動畫和舊計算一致", _test_rig_native_bake)
 	print("")
 	print("通過 %d 項，失敗 %d 項" % [passes, failures])
 	quit(1 if failures > 0 else 0)
@@ -311,3 +312,43 @@ func _test_hit_stop() -> void:
 	check(is_equal_approx(stop.clock_ms, 16.0 + 6 * 16.0), "停頓時時鐘不走")
 	stop.request(999.0)
 	check(is_equal_approx(stop.frozen_left_ms, HitStop.MAX_MS), "單次停頓有上限")
+
+
+func _test_rig_native_bake() -> void:
+	var rig := CatRig.load_rig()
+	var lib := CatRigView.library(rig)
+	for clip_name in rig.clips:
+		check(lib.has_animation(clip_name), "烘焙後缺動作 %s" % clip_name)
+	check(lib.get_animation("run").loop_mode == Animation.LOOP_LINEAR, "跑步要循環")
+	check(lib.get_animation("attack1").loop_mode == Animation.LOOP_NONE, "攻擊不循環")
+	var worst_pos := 0.0
+	var worst_rot := 0.0
+	for clip_name in rig.clips:
+		var anim := lib.get_animation(clip_name)
+		for t01 in [0.0, 0.37, 0.8]:
+			var pose := CatRig.sample_clip(rig, clip_name, t01)
+			var expected := CatRig.solve(rig, pose)
+			var got := _compose_baked(rig, anim, t01 * anim.length)
+			for bone_def in rig.bones:
+				var e: Dictionary = expected[bone_def.name]
+				var g: Transform2D = got[bone_def.name]
+				worst_pos = maxf(worst_pos, g.origin.distance_to(Vector2(float(e.x), float(e.y))))
+				worst_rot = maxf(worst_rot, absf(wrapf(rad_to_deg(g.get_rotation()) - float(e.rotation), -180.0, 180.0)))
+	check(worst_pos < 4.0, "部件位置誤差小於 4 原圖像素，最大 %.2f" % worst_pos)
+	check(worst_rot < 2.0, "部件角度誤差小於 2 度，最大 %.2f" % worst_rot)
+
+
+## 不用場景樹，直接照烘焙出來的軌道把骨頭一路乘起來
+func _compose_baked(rig: Dictionary, anim: Animation, time: float) -> Dictionary:
+	var result := {}
+	for bone_def in rig.bones:
+		var rest := CatRigView.rest_transform(rig, bone_def)
+		var path := CatRigView.bone_path(rig, bone_def.name)
+		var rot_track := anim.find_track(NodePath(path + ":rotation"), Animation.TYPE_VALUE)
+		var rot: float = anim.value_track_interpolate(rot_track, time)
+		var origin := rest.origin
+		if bone_def.parent == null:
+			origin = anim.value_track_interpolate(anim.find_track(NodePath(path + ":position"), Animation.TYPE_VALUE), time)
+		var local := Transform2D(rot, rest.get_scale(), 0.0, origin)
+		result[bone_def.name] = local if bone_def.parent == null else (result[bone_def.parent] as Transform2D) * local
+	return result
