@@ -7,6 +7,7 @@ from pathlib import Path
 from PIL import Image
 
 shots = sorted(Path(sys.argv[1]).glob("f_*.png"))
+prefix = sys.argv[2] if len(sys.argv) > 2 else ""
 if not shots:
     print("沒有截到圖")
     sys.exit(0)
@@ -29,6 +30,7 @@ for i, f in enumerate(frames):
 for name, img in (("montage", montage), ("closeup", close), ("full", frames[-1])):
     buf = io.BytesIO()
     img.save(buf, "JPEG", quality=72)
+    name = prefix + name
     print(f"SHOT_BEGIN {name}")
     print(base64.b64encode(buf.getvalue()).decode())
     print(f"SHOT_END {name}")

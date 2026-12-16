@@ -462,8 +462,12 @@ func _autopilot(frame: int) -> void:
 	if frame % 20 == 0:
 		Input.action_press("interact")
 	# 截圖時先送到第一隻稻草傀儡前面，讓它入鏡
-	if shot_dir != "" and frame == 220:
-		player.global_position = Vector2(1980.0, G - 4.0)
+	if shot_dir != "" and frame == 100:
+		var feature_x := _first_feature_x()
+		if feature_x > 0.0:
+			player.global_position = Vector2(feature_x - 220.0, G - 4.0)
+	if shot_dir != "" and frame == 220 and not Night.ENEMY_SPAWNS.is_empty():
+		player.global_position = Vector2(float(Night.ENEMY_SPAWNS[0].x) - 270.0, G - 4.0)
 	# 走得太慢就往前送，確保頭目戰也跑得到
 	if frame == smoke_total / 3 and x < Night.ARENA_LEFT:
 		player.global_position = Vector2(Night.ARENA_LEFT - 200.0, G - 4.0)
@@ -549,3 +553,17 @@ func _update_traversal(delta_ms: float) -> void:
 			player.air_dash_used = false
 			player.fling_until = now + 380.0
 			level.flash_hook(Night.HOOKS.find(hook))
+
+
+## 截圖用：這一夜第一個地形機關（墨鉤、水池、石牆、流沙）的位置，沒有就回傳 -1
+func _first_feature_x() -> float:
+	var xs := []
+	for hook in Night.HOOKS:
+		xs.append(float(hook.x))
+	for pool in Night.POOLS:
+		xs.append(float(pool.from))
+	for block in Night.BLOCKS:
+		xs.append(float(block.x))
+	for zone in Night.QUICKSAND:
+		xs.append(float(zone.from))
+	return xs.min() if not xs.is_empty() else -1.0
