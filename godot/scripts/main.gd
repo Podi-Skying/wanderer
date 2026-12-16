@@ -49,6 +49,7 @@ func _ready() -> void:
 		elif arg.begins_with(NIGHT_ARG) and not night_arg_used:
 			night_arg_used = true
 			Night.load_night(int(arg.substr(NIGHT_ARG.length())) - 1)
+			Journey.start_at(Night.index)
 	_build_background()
 	level = NightLevel.new()
 	add_child(level)
@@ -154,6 +155,8 @@ func _physics_process(delta: float) -> void:
 		var can_restart := now - finished_at > 9000.0 and smoke_total == 0
 		if can_restart and (Input.is_action_just_pressed("interact") or Input.is_action_just_pressed("jump")):
 			Night.load_night((Night.index + 1) % Night.count())
+			if Night.index == 0:
+				Journey.start_at(0)
 			get_tree().reload_current_scene()
 		return
 	if now < dead_until:
@@ -177,6 +180,7 @@ func _update_world(delta_ms: float) -> void:
 	_check_hints(p.x)
 	_check_lamps(p.x)
 	_check_thorns(p)
+	_update_traversal(delta_ms)
 	_update_enemies(delta_ms)
 	_update_moths(delta_ms)
 	_update_starfires(delta_ms)
@@ -398,7 +402,12 @@ func _on_boss_defeated() -> void:
 	level.lock_arena(false)
 	level.gate_lit_at = now
 	hud.boss_ratio = -1.0
-	hud.say(Night.BOSS_LINES.ending, now)
+	var ending: Array = Night.BOSS_LINES.ending.duplicate()
+	var reward = Night.def.reward
+	if reward is String and not Journey.has(reward):
+		Journey.grant(reward)
+		ending.append("獲得能力　" + Journey.ABILITIES[reward].hint)
+	hud.say(ending, now)
 	if Night.index < Night.count() - 1:
 		var next: Dictionary = Night.all[Night.index + 1]
 		hud.show_center("%s　完\n\n按 Space 前往%s「%s」" % [Night.def.ordinal, next.ordinal, next.area])
@@ -494,3 +503,49 @@ func _doll_in_view() -> bool:
 			doll_shot_done = true
 			return true
 	return false
+
+
+## 流沙、裂牆、墨鉤（第二夜起）
+var sand_hint_shown := false
+
+
+func _update_traversal(delta_ms: float) -> void:
+	var p := player.global_position
+	var grounded := player.is_on_floor()
+	var zone = Traversal.quicksand_at(Night.QUICKSAND, p.x) if grounded or player.sink > 0.0 else null
+	var effect := Traversal.quicksand_effect(zone, Journey.has("sandWalk"))
+	player.speed_mult = effect.speed
+	player.jump_mult = effect.jump
+	if zone == null:
+		player.sink = 0.0
+	else:
+		player.sink += float(effect.sink_per_second) * delta_ms / 1000.0
+		if not Journey.has("sandWalk") and not sand_hint_shown and zone.deep:
+			sand_hint_shown = true
+			hud.show_hint("深流沙　・　會把你吞下去，快跳出來", now)
+		if player.sink >= Traversal.QUICKSAND_SINK_LIMIT_PX:
+			player.sink = 0.0
+			player.global_position = Vector2(float(zone.from) - 60.0 if player.last_safe_x <= float(zone.from) else float(zone.to) + 60.0, G - 4.0)
+			player.velocity = Vector2.ZERO
+			_hurt_player(Tuning.ACTION.fall_damage, player.global_position.x, true)
+	# 影偶：閃避撞上裂牆就撞碎
+	for i in Night.BLOCKS.size():
+		var block: Dictionary = Night.BLOCKS[i]
+		if not block.breakable or level.broken_blocks.has(i):
+			continue
+		var face := float(block.x) if player.facing > 0 else float(block.x) + float(block.width)
+		var front := p.x + player.facing * 15.0
+		if Traversal.puppet_breaks_wall(player.is_dashing(now), Journey.has("puppetThrust"), front, face, player.facing):
+			level.break_block(i)
+			hitstop.request(70.0)
+			hud.show_banner("裂牆碎了", now, 1200.0)
+		elif absf(front - face) < 30.0 and not Journey.has("puppetThrust"):
+			hud.show_hint("有裂縫的牆　・　要有「影偶」的閃避才撞得碎", now)
+	# 墨線：空中按 E 把自己甩向墨鉤
+	if not player.is_on_floor() and Input.is_action_just_pressed("interact"):
+		var hook = Traversal.nearest_ink_hook(Night.HOOKS, p.x, p.y - 40.0, Journey.has("inkLine"))
+		if hook != null:
+			player.velocity = Traversal.ink_line_launch(p + Vector2(0, -40), hook)
+			player.air_dash_used = false
+			player.fling_until = now + 380.0
+			level.flash_hook(Night.HOOKS.find(hook))

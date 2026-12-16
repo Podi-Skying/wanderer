@@ -23,6 +23,10 @@ const LEDGE_ART_SCALE := 0.6
 const LAMP_ART_SCALE := 0.45
 var art := {}
 var art_meta := {}
+## 第二夜起的地形機關
+var block_bodies: Array = []   # 跟 Night.BLOCKS 同順序
+var broken_blocks := {}
+var hook_flash := {}           # 墨鉤 index -> 亮起的時間
 
 
 func _ready() -> void:
@@ -35,6 +39,12 @@ func _ready() -> void:
 		_add_body(Rect2(ledge.x, ledge.y, ledge.width, 18.0), 2, true)
 	for platform in Night.VEILED_PLATFORMS:
 		_add_body(Rect2(platform.x, platform.y, platform.width, 16.0), 3, true)
+	for block in Night.BLOCKS:
+		block_bodies.append(_add_body(Rect2(block.x, G - float(block.height), block.width, float(block.height)), 1, false))
+	# 水池：有星潛時水底可以站（游過去），沒有就跟坑一樣
+	if Journey.has("starDive"):
+		for pool in Night.POOLS:
+			_add_body(Rect2(pool.from, G + float(pool.depth), pool.to - pool.from, 40.0), 1, false)
 	arena_wall = _add_body(Rect2(Night.ARENA_LEFT - 30.0, G - 420.0, 40.0, 420.0), 1, false)
 	_set_wall(false)
 	for stand in Night.LAMP_STANDS:
@@ -68,6 +78,16 @@ func _add_body(rect: Rect2, layer: int, one_way: bool) -> StaticBody2D:
 func _set_wall(on: bool) -> void:
 	arena_wall.set_collision_layer_value(1, on)
 	queue_redraw()
+
+
+func break_block(i: int) -> void:
+	broken_blocks[i] = thorns_now
+	(block_bodies[i] as StaticBody2D).queue_free()
+	queue_redraw()
+
+
+func flash_hook(i: int) -> void:
+	hook_flash[i] = thorns_now
 
 
 func lock_arena(on: bool) -> void:
@@ -111,8 +131,11 @@ func _draw() -> void:
 			draw_line(Vector2(platform.x + 10.0 + i, platform.y + 8.0), Vector2(platform.x + 16.0 + i, platform.y + 5.0), Color(1, 0.94, 0.78, 0.8 * a), 1.5)
 			i += 18.0
 	# 斷路底下的沙文刻痕：提示這裡有東西
-	for r in 6:
-		draw_arc(Vector2(2945.0, G + 40.0), 30.0 + r * 14.0, 0.0, TAU, 48, Color(0.78, 0.65, 0.41, 0.25), 1.0)
+	if not Night.VEILED_PLATFORMS.is_empty():
+		var vx := (float(Night.VEILED_PLATFORMS[0].x) + float(Night.VEILED_PLATFORMS[-1].x) + float(Night.VEILED_PLATFORMS[-1].width)) / 2.0
+		for r in 6:
+			draw_arc(Vector2(vx, G + 40.0), 30.0 + r * 14.0, 0.0, TAU, 48, Color(0.78, 0.65, 0.41, 0.25), 1.0)
+	_draw_terrain_features()
 	# 荊棘
 	var out := Night.thorns_out(thorns_now)
 	for row in Night.THORN_ROWS:
@@ -242,3 +265,48 @@ func _ellipse(center: Vector2, radii: Vector2, color: Color) -> void:
 		var a := TAU * i / 28.0
 		points.append(center + Vector2(cos(a) * radii.x, sin(a) * radii.y))
 	draw_colored_polygon(points, color)
+
+
+## 流沙、水池、石牆／裂牆、墨鉤（第二夜起）。先用程式畫，之後換 ChatGPT 的圖。
+func _draw_terrain_features() -> void:
+	for zone in Night.QUICKSAND:
+		var w := float(zone.to) - float(zone.from)
+		var deep: bool = zone.deep
+		draw_rect(Rect2(zone.from, G - 3.0, w, 46.0), Color8(0x8a, 0x6c, 0x44, 235) if deep else Color8(0xa8, 0x8a, 0x5a, 220))
+		for k in int(w / 36.0):
+			var x := float(zone.from) + 18.0 + k * 36.0
+			var wobble := sin(thorns_now / 380.0 + k) * 3.0
+			draw_arc(Vector2(x, G + 6.0 + wobble), 12.0, PI * 1.1, PI * 1.9, 10, Color(1, 0.92, 0.7, 0.35), 1.5)
+	for pool in Night.POOLS:
+		var w := float(pool.to) - float(pool.from)
+		draw_rect(Rect2(pool.from, G + 18.0, w, 160.0), Color(0.16, 0.32, 0.42, 0.75))
+		for k in int(w / 48.0):
+			var x := float(pool.from) + 24.0 + k * 48.0
+			draw_line(Vector2(x - 12.0, G + 20.0 + sin(thorns_now / 500.0 + k) * 2.0), Vector2(x + 12.0, G + 20.0 + sin(thorns_now / 500.0 + k + 1.0) * 2.0), Color(0.75, 0.9, 1.0, 0.5), 2.0)
+	for i in Night.BLOCKS.size():
+		var block: Dictionary = Night.BLOCKS[i]
+		var h := float(block.height)
+		var rect := Rect2(block.x, G - h, block.width, h)
+		if broken_blocks.has(i):
+			var t := clampf((thorns_now - float(broken_blocks[i])) / 500.0, 0.0, 1.0)
+			if t < 1.0:
+				draw_rect(rect, Color(0.55, 0.5, 0.42, 0.6 * (1.0 - t)))
+			continue
+		draw_rect(rect, Color8(0x3a, 0x3c, 0x38))
+		draw_rect(rect, Color8(0x6e, 0x6a, 0x5c), false, 2.0)
+		var y := G - h + 30.0
+		while y < G:
+			draw_line(Vector2(block.x, y), Vector2(block.x + float(block.width), y), Color(0, 0, 0, 0.25), 1.0)
+			y += 34.0
+		if block.breakable:
+			# 裂牆：中間一道發亮的裂縫，表示撞得碎
+			var cx := float(block.x) + float(block.width) / 2.0
+			var pts := PackedVector2Array([Vector2(cx, G - h + 20.0), Vector2(cx - 10.0, G - h * 0.65), Vector2(cx + 8.0, G - h * 0.45), Vector2(cx - 6.0, G - h * 0.2), Vector2(cx + 4.0, G - 6.0)])
+			draw_polyline(pts, Color(1.0, 0.8, 0.5, 0.8), 2.0)
+	for i in Night.HOOKS.size():
+		var hook: Dictionary = Night.HOOKS[i]
+		var at := Vector2(hook.x, hook.y)
+		var lit := hook_flash.has(i) and thorns_now - float(hook_flash[i]) < 400.0
+		draw_circle(at, 22.0, Color(0.1, 0.1, 0.14, 0.5))
+		draw_arc(at, 14.0, 0.0, TAU, 24, Color(0.95, 0.9, 0.75, 1.0 if lit else 0.7), 3.0)
+		draw_line(at + Vector2(0, -14), at + Vector2(0, -60), Color(0.2, 0.2, 0.24, 0.8), 2.0)

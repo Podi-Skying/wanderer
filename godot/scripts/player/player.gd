@@ -31,6 +31,13 @@ var rig: CatRigView
 var input_locked := false
 ## 打擊停頓時按下的攻擊，停頓結束後補上
 var pending_attack := false
+## 探索能力相關：空中閃避用過沒、流沙的減速和下陷（由 main 每格設定）
+var air_dash_used := false
+var speed_mult := 1.0
+var jump_mult := 1.0
+var sink := 0.0
+## 墨線甩出去的這段時間不讓方向鍵蓋掉水平速度
+var fling_until := 0.0
 
 
 func _ready() -> void:
@@ -73,7 +80,9 @@ func physics_step(now: float, delta: float) -> void:
 	if grounded:
 		last_grounded_at = now
 		jump_count = 0
-		last_safe_x = global_position.x
+		air_dash_used = false
+		if sink <= 0.0:
+			last_safe_x = global_position.x
 
 	var axis := 0.0
 	var wants_raise := false
@@ -114,8 +123,8 @@ func physics_step(now: float, delta: float) -> void:
 		velocity = Vector2(dash_direction * Tuning.dash_speed(), 0.0)
 	else:
 		velocity.y = minf(velocity.y + Tuning.GRAVITY * delta, 900.0)
-		if now >= hurt_until:
-			var speed: float = Tuning.ACTION.walk_speed
+		if now >= hurt_until and now >= fling_until:
+			var speed: float = Tuning.ACTION.walk_speed * speed_mult
 			if combo.is_striking() and grounded:
 				speed *= 0.25
 			velocity.x = axis * speed
@@ -123,8 +132,17 @@ func physics_step(now: float, delta: float) -> void:
 				facing = 1 if axis > 0.0 else -1
 		if Tuning.has_buffered_jump(jump_buffered_at, now) and jump_count == 0 \
 				and Tuning.can_jump_from_ground_grace(grounded, last_grounded_at, now):
-			velocity.y = Tuning.ACTION.jump_velocity
+			velocity.y = Tuning.ACTION.jump_velocity * jump_mult
 			jump_count = 1
+			jump_cut_done = false
+			jump_buffered_at = -100000.0
+			jumped.emit()
+		elif Tuning.has_buffered_jump(jump_buffered_at, now) and not grounded \
+				and maxi(jump_count, 1) < Traversal.max_jumps(Journey.has("paperKite")) \
+				and not Tuning.can_jump_from_ground_grace(grounded, last_grounded_at, now):
+			# 紙鳶：空中再跳一次
+			velocity.y = Tuning.ACTION.double_jump_velocity
+			jump_count = maxi(jump_count, 1) + 1
 			jump_cut_done = false
 			jump_buffered_at = -100000.0
 			jumped.emit()
@@ -143,9 +161,11 @@ func buffer_input_while_frozen(now: float) -> void:
 
 
 func _try_dash(now: float, grounded: bool, axis: float) -> void:
-	# 第一夜只有地面閃避；空中閃避要第一夜的獎勵「霧步」
-	if now < dash_ready_at or is_dashing(now) or not grounded:
+	# 一開始只有地面閃避；空中閃避要第一夜的獎勵「霧行」，落地前只能用一次
+	if now < dash_ready_at or is_dashing(now) or not Traversal.can_air_dash(grounded, air_dash_used, Journey.has("mistStep")):
 		return
+	if not grounded:
+		air_dash_used = true
 	dash_direction = facing if axis == 0.0 else (1 if axis > 0.0 else -1)
 	facing = dash_direction
 	dash_until = now + Tuning.FEEL.dash_duration_ms
@@ -180,6 +200,7 @@ func respawn(x: float, now: float) -> void:
 
 func _update_rig(now: float, dashing: bool) -> void:
 	rig.scale.x = -1.0 if facing < 0 else 1.0
+	rig.position.y = sink
 	var grounded := is_on_floor()
 	if now < hurt_until:
 		pass

@@ -32,6 +32,8 @@ func _init() -> void:
 	_run("骨架：原生骨架動畫和舊計算一致", _test_rig_native_bake)
 	_run("七夜資料：都讀得到，第一夜和原本一樣", _test_nights_data)
 	_run("頭目：衝撞判定與彈幕落點", _test_charge_volley)
+	_run("探索能力：流沙、裂牆、墨鉤、二段跳、空中閃避", _test_traversal)
+	_run("旅程：從第幾夜開始就有前面幾夜的能力", _test_journey)
 	print("")
 	print("通過 %d 項，失敗 %d 項" % [passes, failures])
 	quit(1 if failures > 0 else 0)
@@ -390,3 +392,30 @@ func _test_charge_volley() -> void:
 	var inside := targets.all(func(x): return x >= 4780.0 and x <= 5940.0)
 	check(inside, "落點都在競技場內：%s" % [targets])
 	check(BossBrain.volley_targets(3, 100.0, 4720.0, 6000.0)[0] == 4780.0, "主角在場外時第一發夾回場內")
+
+
+func _test_traversal() -> void:
+	var zones := [{"from": 100.0, "to": 200.0, "deep": false}, {"from": 400.0, "to": 500.0, "deep": true}]
+	check(Traversal.quicksand_at(zones, 150.0) == zones[0] and Traversal.quicksand_at(zones, 300.0) == null, "找得到腳下的流沙")
+	check(Traversal.quicksand_effect(zones[0], false).speed == 0.55, "淺流沙變慢")
+	check(Traversal.quicksand_effect(zones[1], false).sink_per_second == 60.0, "深流沙會下陷")
+	check(Traversal.quicksand_effect(zones[1], true).speed == 1.0, "有沙行不受影響")
+	check(Traversal.puppet_breaks_wall(true, true, 1570.0, 1600.0, 1), "閃避撞牆會碎")
+	check(not Traversal.puppet_breaks_wall(false, true, 1570.0, 1600.0, 1), "沒閃避不會碎")
+	check(not Traversal.puppet_breaks_wall(true, false, 1570.0, 1600.0, 1), "沒有影偶不會碎")
+	var hooks := [{"x": 1820.0, "y": 380.0}, {"x": 2160.0, "y": 360.0}]
+	check(Traversal.nearest_ink_hook(hooks, 1700.0, 480.0, true) == hooks[0], "抓到最近的墨鉤")
+	check(Traversal.nearest_ink_hook(hooks, 1000.0, 480.0, true) == null, "太遠抓不到")
+	check(Traversal.nearest_ink_hook(hooks, 1700.0, 480.0, false) == null, "沒有墨線抓不到")
+	check(Traversal.ink_line_launch(Vector2(1700, 480), hooks[0]).y <= -380.0, "甩出去一定往上")
+	check(Traversal.max_jumps(true) == 2 and Traversal.max_jumps(false) == 1, "紙鳶二段跳")
+	check(Traversal.can_air_dash(false, false, true) and not Traversal.can_air_dash(false, true, true) and not Traversal.can_air_dash(false, false, false), "空中閃避一次")
+
+
+func _test_journey() -> void:
+	check(Journey.abilities_before(0).is_empty(), "第一夜沒有能力")
+	check(Journey.abilities_before(3) == ["mistStep", "sandWalk", "puppetThrust"], "第四夜有前三夜的能力")
+	check(Journey.abilities_before(7).size() == 6, "最後一夜前拿到全部六個能力")
+	Journey.start_at(2)
+	check(Journey.has("sandWalk") and not Journey.has("puppetThrust"), "從第三夜開始")
+	Journey.start_at(0)
