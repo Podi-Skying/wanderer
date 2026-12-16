@@ -1,6 +1,8 @@
 import Phaser from 'phaser';
 import { GAME_HEIGHT, GAME_WIDTH } from '../config';
-import { clearAdventureCheckpoint, createAdventureRun, loadAdventureCheckpoint, loadAdventureProfile } from '../systems/adventure';
+import {
+  clearAdventureCheckpoint, createAdventureRun, loadAdventureCheckpoint, loadAdventureProfile, type AdventureRun,
+} from '../systems/adventure';
 import { addButton, addText, COLORS, drawPanel, SERIF } from '../ui/draw';
 
 export class MenuScene extends Phaser.Scene {
@@ -74,7 +76,10 @@ export class MenuScene extends Phaser.Scene {
       if (checkpoint) this.registry.set('adventureProfile', checkpoint.profile);
       else clearAdventureCheckpoint();
       this.cameras.main.fadeOut(280, 12, 18, 22);
-      this.time.delayedCall(280, () => this.scene.start('ActionAdventureScene'));
+      // 第 1 夜（草偶與石門守像）走新的連續關卡，第 2 夜之後沿用原本的場景
+      const run = (this.registry.get('adventureRun') as AdventureRun | undefined);
+      const nextScene = run && run.stageIndex >= 2 ? 'ActionAdventureScene' : 'NightOneScene';
+      this.time.delayedCall(280, () => this.scene.start(nextScene));
     };
 
     const button = addButton(this, 111, 498, 240, 58, checkpoint ? '從燈臺繼續' : '踏上五夜旅程', startAdventure, true);

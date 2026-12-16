@@ -16,6 +16,13 @@ export class BootScene extends Phaser.Scene {
       frameWidth: 512,
       frameHeight: 512,
     });
+    this.load.spritesheet('white-cat-clean', 'assets/characters/white-cat-wanderer/action-atlas-clean.png', {
+      frameWidth: 512,
+      frameHeight: 512,
+    });
+    this.load.image('mist-far', 'assets/environment/mist-forest/far.png');
+    this.load.image('mist-mid', 'assets/environment/mist-forest/mid.png');
+    this.load.image('mist-fg', 'assets/environment/mist-forest/fg.png');
     this.load.image('forest-goblin-model', '/assets/characters/forest-goblin.png');
     this.load.image('fog-straw-doll-model', '/assets/characters/fog-straw-doll.svg');
     this.load.image('stone-gate-sentinel-model', '/assets/characters/stone-gate-sentinel.svg');

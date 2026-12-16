@@ -1212,7 +1212,7 @@ export class ActionAdventureScene extends Phaser.Scene {
       clearAdventureCheckpoint();
       const run = createAdventureRun();
       this.registry.set('adventureRun', run);
-      this.scene.start('ActionAdventureScene');
+      this.scene.start('NightOneScene');
       return;
     }
     if (event.code === 'KeyE' && !this.isPaused && !this.hasResolved) this.interactWithGate();
