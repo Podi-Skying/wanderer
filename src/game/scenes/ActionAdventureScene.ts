@@ -133,6 +133,15 @@ export class ActionAdventureScene extends Phaser.Scene {
     super('ActionAdventureScene');
   }
 
+  preload() {
+    if (!this.textures.exists('white-cat-action')) {
+      this.load.spritesheet('white-cat-action', 'assets/characters/white-cat-wanderer/action-atlas.png', {
+        frameWidth: 512,
+        frameHeight: 512,
+      });
+    }
+  }
+
   create() {
     this.veiledPlatforms = [];
     this.lampShardDrops = [];

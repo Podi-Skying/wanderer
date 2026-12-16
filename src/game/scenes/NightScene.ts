@@ -26,6 +26,9 @@ import {
   quicksandEffect, type InkHook,
 } from '../systems/traversal';
 import { STONE_GATE_BOSS } from '../systems/stoneGateBoss';
+import {
+  carrySand, dropSandOnDeath, LOST_SAND_PICKUP_PX, lostSandHere, recoverLostSand, settleSand,
+} from '../systems/lostSand';
 import { addText, COLORS, SERIF } from '../ui/draw';
 
 /**
@@ -122,6 +125,7 @@ export class NightScene extends Phaser.Scene {
   private nextStarfireAt = 0;
   private nextSkillAt = 0;
   private lastSafeX = 160;
+  private lostSandView: Phaser.GameObjects.Container | null = null;
   private raised = false;
   private lastRaisedAt = Number.NEGATIVE_INFINITY;
   private combo: ComboState = createComboState();
@@ -208,6 +212,7 @@ export class NightScene extends Phaser.Scene {
     this.createBackground();
     this.createLevel();
     this.createLampStands();
+    this.createLostSand();
     this.createEnemies();
     this.createBoss();
     this.createPlayer();
@@ -246,6 +251,7 @@ export class NightScene extends Phaser.Scene {
   }
 
   private resetFields() {
+    this.lostSandView = null;
     this.veiledViews = [];
     this.fogLayers = [];
     this.thornViews = [];
@@ -835,6 +841,7 @@ export class NightScene extends Phaser.Scene {
     this.updateMoths(time, delta);
     this.updateStarfires(time, delta);
     this.updatePickups(time, delta);
+    this.updateLostSand(time);
     this.updateLamps();
     this.updateHints();
     this.updateBoss(time, delta);
@@ -1286,7 +1293,11 @@ export class NightScene extends Phaser.Scene {
 
   private die() {
     this.resolved = true;
-    this.showMessage('燈火熄了……', 1_400);
+    const drop = dropSandOnDeath(this.run, this.profile, this.night.index, this.lastSafeX);
+    this.run = drop.run;
+    this.profile = drop.profile;
+    this.sandText.setText(`${this.profile.starSand}`);
+    this.showMessage(drop.dropped > 0 ? `燈火熄了……　星沙 ${drop.dropped} 留在這裡` : '燈火熄了……', 1_600);
     const body = this.player.body as Phaser.Physics.Arcade.Body;
     body.setVelocity(0, 0);
     this.tweens.add({ targets: this.player, alpha: 0, duration: 700 });
@@ -1300,8 +1311,39 @@ export class NightScene extends Phaser.Scene {
       };
       this.registry.set('adventureRun', this.run);
       this.registry.set('adventureProfile', this.profile);
+      // 倒下時存一次，關掉遊戲再回來也找得到遺沙
+      saveAdventureCheckpoint(this.run, this.profile);
       this.scene.restart();
     });
+  }
+
+  // ───────────────────────── 遺沙 ─────────────────────────
+
+  private createLostSand() {
+    const lost = lostSandHere(this.run, this.night.index);
+    if (!lost) return;
+    const glow = this.add.circle(0, 0, 26, 0xf2d27a, 0.18).setBlendMode(Phaser.BlendModes.ADD);
+    const grains = [-12, -4, 5, 13].map((dx, i) => this.add.image(dx, -6 - (i % 2) * 8, 'n1-sand')
+      .setBlendMode(Phaser.BlendModes.ADD).setScale(0.9));
+    const label = addText(this, 0, -44, `遺沙 ${lost.amount}`, 15, '#f2d9a0').setOrigin(0.5).setAlpha(0.85);
+    this.lostSandView = this.add.container(lost.x, G - 18, [glow, ...grains, label]).setDepth(9);
+  }
+
+  private updateLostSand(time: number) {
+    const view = this.lostSandView;
+    if (!view) return;
+    view.y = G - 18 + Math.sin(time / 380) * 4;
+    const body = this.player.body as Phaser.Physics.Arcade.Body;
+    if (Math.abs(this.player.x - view.x) > LOST_SAND_PICKUP_PX || body.bottom < G - 80 || this.resolved) return;
+    const result = recoverLostSand(this.run, this.profile);
+    this.run = result.run;
+    this.profile = result.profile;
+    this.registry.set('adventureRun', this.run);
+    this.registry.set('adventureProfile', this.profile);
+    this.ring(view.x, G - 30, 0xf2d27a, 90);
+    view.destroy();
+    this.lostSandView = null;
+    if (result.recovered > 0) this.showMessage(`拾回遺沙　星沙 +${result.recovered}　・　點燈才算收好`, 2_000);
   }
 
   // ───────────────────────── 地形陷阱 ─────────────────────────
@@ -1499,7 +1541,7 @@ export class NightScene extends Phaser.Scene {
           this.energy = Math.min(MAX_ENERGY, this.energy + COMBAT_FEEL.lampShardEnergy);
         } else {
           const result = collectStarSand(this.run, this.profile, pickup.view.getData('amount') as number);
-          this.run = result.run;
+          this.run = carrySand(result.run, result.starSand);
           this.profile = result.profile;
         }
         pickup.view.destroy();
@@ -1541,7 +1583,7 @@ export class NightScene extends Phaser.Scene {
     this.litLamps.add(lamp.id);
     this.refreshLampViews();
     this.ring(lamp.x, G - 128, 0xffe2a0, 120);
-    this.run = { ...this.run, playerHealth: MAX_HEALTH, checkpoint: { x: lamp.x, y: G, lanternEnergy: MAX_ENERGY } };
+    this.run = settleSand({ ...this.run, playerHealth: MAX_HEALTH, checkpoint: { x: lamp.x, y: G, lanternEnergy: MAX_ENERGY } });
     this.registry.set('adventureRun', this.run);
     this.registry.set('adventureProfile', this.profile);
     saveAdventureProfile(this.profile);
@@ -2015,7 +2057,8 @@ export class NightScene extends Phaser.Scene {
     const night = this.night;
     // 第一夜的篇章《石門之息》同時解鎖 Q 技能
     if (night.chapterId === STONE_GATE_CHAPTER_ID) this.profile = unlockQSkill(this.profile);
-    const result = completeNight(this.run, this.profile, night.index, this.health, night.reward, night.chapterId);
+    const settled = { ...settleSand(this.run), lostSand: undefined };
+    const result = completeNight(settled, this.profile, night.index, this.health, night.reward, night.chapterId);
     this.time.delayedCall(1_400, () => {
       this.tweens.add({ targets: this.stoneGateGlow, alpha: 1, duration: 1_600 });
       this.cameras.main.flash(500, 255, 230, 180);

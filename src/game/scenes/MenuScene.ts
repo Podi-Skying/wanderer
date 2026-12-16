@@ -37,8 +37,8 @@ export class MenuScene extends Phaser.Scene {
     if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
       this.tweens.add({ targets: lanternGlow, alpha: { from: 0.8, to: 0.45 }, duration: 2_700, yoyo: true, repeat: -1 });
     }
-    if (this.textures.exists('white-cat-action')) {
-      this.add.image(875, 625, 'white-cat-action', 0)
+    if (this.textures.exists('white-cat-clean')) {
+      this.add.image(875, 625, 'white-cat-clean', 0)
         .setOrigin(0.5, 1).setScale(0.87).setDepth(-2).setAlpha(0.96);
     }
 

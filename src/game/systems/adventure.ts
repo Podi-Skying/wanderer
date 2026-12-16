@@ -19,6 +19,10 @@ export interface AdventureRun {
   nightIndex?: number;
   /** 打倒頭目得到的探索能力 */
   abilities?: string[];
+  /** 上次點燈之後撿到、還沒收好的星沙；見 systems/lostSand.ts */
+  carriedSand?: number;
+  /** 倒下時留在原地的星沙 */
+  lostSand?: { nightIndex: number; x: number; amount: number };
 }
 
 export interface AdventureCheckpoint {
