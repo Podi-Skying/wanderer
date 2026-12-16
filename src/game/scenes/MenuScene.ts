@@ -1,6 +1,10 @@
 import Phaser from 'phaser';
 import { GAME_HEIGHT, GAME_WIDTH } from '../config';
-import { clearAdventureCheckpoint, createAdventureRun, loadAdventureCheckpoint, loadAdventureProfile } from '../systems/adventure';
+import {
+  clearAdventureCheckpoint, createAdventureRun, loadAdventureCheckpoint, loadAdventureProfile,
+} from '../systems/adventure';
+import { nightAt } from '../data/nights';
+import { nightIndexOf } from '../systems/journey';
 import { addButton, addText, COLORS, drawPanel, SERIF } from '../ui/draw';
 
 export class MenuScene extends Phaser.Scene {
@@ -33,8 +37,11 @@ export class MenuScene extends Phaser.Scene {
     if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
       this.tweens.add({ targets: lanternGlow, alpha: { from: 0.8, to: 0.45 }, duration: 2_700, yoyo: true, repeat: -1 });
     }
-    if (this.textures.exists('white-cat-action')) {
-      this.add.image(875, 625, 'white-cat-action', 0)
+    if (this.textures.exists('white-cat-turn-front')) {
+      // 設定圖的正面白貓當主視覺，提燈的光暈就在旁邊
+      this.add.image(875, 640, 'white-cat-turn-front').setOrigin(0.5, 1).setScale(0.66).setDepth(-2).setAlpha(0.97);
+    } else if (this.textures.exists('white-cat-clean')) {
+      this.add.image(875, 625, 'white-cat-clean', 0)
         .setOrigin(0.5, 1).setScale(0.87).setDepth(-2).setAlpha(0.96);
     }
 
@@ -67,17 +74,21 @@ export class MenuScene extends Phaser.Scene {
       fontFamily: SERIF,
     });
 
-    addText(this, 114, 459, `星沙 ${profile.starSand}　・　本機保存`, 14, '#d2b77d', { fontFamily: SERIF });
+    const resumeNight = checkpoint ? nightAt(nightIndexOf(checkpoint.run)) : null;
+    addText(this, 114, 459, resumeNight
+      ? `星沙 ${profile.starSand}　・　旅途停在${resumeNight.ordinal}　${resumeNight.area}`
+      : `星沙 ${profile.starSand}　・　本機保存`, 14, '#d2b77d', { fontFamily: SERIF });
 
     const startAdventure = () => {
       this.registry.set('adventureRun', checkpoint?.run ?? createAdventureRun());
       if (checkpoint) this.registry.set('adventureProfile', checkpoint.profile);
       else clearAdventureCheckpoint();
       this.cameras.main.fadeOut(280, 12, 18, 22);
-      this.time.delayedCall(280, () => this.scene.start('ActionAdventureScene'));
+      // 七夜都在 NightScene；存檔裡的 nightIndex 決定從哪一夜開始
+      this.time.delayedCall(280, () => this.scene.start('NightScene'));
     };
 
-    const button = addButton(this, 111, 498, 240, 58, checkpoint ? '從燈臺繼續' : '踏上五夜旅程', startAdventure, true);
+    const button = addButton(this, 111, 498, 240, 58, checkpoint ? '從燈臺繼續' : '踏上七夜旅程', startAdventure, true);
     button.container.setDepth(5);
     button.hitArea.setDepth(6);
 

@@ -15,6 +15,14 @@ export interface AdventureRun {
   claimedRewardIds: string[];
   checkpoint?: { x: number; y: number; lanternEnergy: number };
   status: AdventureStatus;
+  /** 七夜旅程（NightScene）目前在第幾夜，0 起算；見 systems/journey.ts */
+  nightIndex?: number;
+  /** 打倒頭目得到的探索能力 */
+  abilities?: string[];
+  /** 上次點燈之後撿到、還沒收好的星沙；見 systems/lostSand.ts */
+  carriedSand?: number;
+  /** 倒下時留在原地的星沙 */
+  lostSand?: { nightIndex: number; x: number; amount: number };
 }
 
 export interface AdventureCheckpoint {
@@ -32,6 +40,8 @@ export interface AdventureProfile {
   claimedRewardIds: string[];
   qSkillUnlocked: boolean;
   unlockedChapters: string[];
+  /** 燈臺修繕的等級；見 systems/upgrades.ts */
+  upgrades?: Partial<Record<'wick' | 'body' | 'chapter', number>>;
 }
 
 export interface VictoryReceipt {
@@ -297,6 +307,16 @@ function isAdventureRun(value: unknown): value is AdventureRun {
     && run.status === 'active';
 }
 
+function normalizeUpgrades(value: AdventureProfile['upgrades']): AdventureProfile['upgrades'] {
+  if (!value || typeof value !== 'object') return undefined;
+  const result: NonNullable<AdventureProfile['upgrades']> = {};
+  (['wick', 'body', 'chapter'] as const).forEach((id) => {
+    const level = value[id];
+    if (Number.isInteger(level) && (level ?? 0) > 0) result[id] = Math.min(level as number, 6);
+  });
+  return Object.keys(result).length > 0 ? result : undefined;
+}
+
 function normalizeAdventureProfile(value: AdventureProfile): AdventureProfile {
   const legacyProfile = value as AdventureProfile & { currency?: number };
   return {
@@ -307,6 +327,7 @@ function normalizeAdventureProfile(value: AdventureProfile): AdventureProfile {
     claimedRewardIds: [...value.claimedRewardIds],
     qSkillUnlocked: value.qSkillUnlocked === true,
     unlockedChapters: [...(value.unlockedChapters ?? [])],
+    upgrades: normalizeUpgrades(value.upgrades),
   };
 }
 
