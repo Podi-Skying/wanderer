@@ -107,7 +107,9 @@ static func color(key: String, fallback: Color = Color.WHITE) -> Color:
 	var palette: Dictionary = def.get("palette", {})
 	if not palette.has(key):
 		return fallback
-	return Color.hex((int(palette[key]) << 8) | 0xff)
+	var c := Color.hex((int(palette[key]) << 8) | 0xff)
+	# 色調蓋在霧林圖上會整片變暗，往白拉 25% 保住能看清楚的亮度
+	return c.lerp(Color.WHITE, 0.25) if key.ends_with("_tint") else c
 
 
 ## 夜色：第一夜 0.58，越深的夜整體越暗

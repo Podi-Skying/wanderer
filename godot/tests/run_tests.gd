@@ -34,6 +34,7 @@ func _init() -> void:
 	_run("頭目：衝撞判定與彈幕落點", _test_charge_volley)
 	_run("探索能力：流沙、裂牆、墨鉤、二段跳、空中閃避", _test_traversal)
 	_run("旅程：從第幾夜開始就有前面幾夜的能力", _test_journey)
+	_run("背景零件散放：固定種子、不出界、不連續重複", _test_prop_scatter)
 	print("")
 	print("通過 %d 項，失敗 %d 項" % [passes, failures])
 	quit(1 if failures > 0 else 0)
@@ -444,3 +445,19 @@ func _test_journey() -> void:
 	Journey.start_at(2)
 	check(Journey.has("sandWalk") and not Journey.has("puppetThrust"), "從第三夜開始")
 	Journey.start_at(0)
+
+
+func _test_prop_scatter() -> void:
+	var names := ["trunk_1", "trunk_2", "trunk_3"]
+	var a := PropScatter.place(names, 3000.0, 7, 200.0, 400.0, 0.8, 1.2)
+	var b := PropScatter.place(names, 3000.0, 7, 200.0, 400.0, 0.8, 1.2)
+	check(a.size() >= 7 and a.size() <= 16, "3000px 排 7 到 16 棵：%d" % a.size())
+	check(str(a) == str(b), "同一個種子排出來一樣")
+	var ok := true
+	for i in a.size():
+		ok = ok and a[i].x >= 0.0 and a[i].x < 3000.0 and a[i].scale >= 0.8 and a[i].scale <= 1.2
+		if i > 0:
+			ok = ok and a[i].name != a[i - 1].name and a[i].x - a[i - 1].x >= 200.0
+	check(ok, "都在範圍內、間距夠、不連著重複")
+	check(PropScatter.place([], 3000.0, 7, 200.0, 400.0, 1.0, 1.0).is_empty(), "沒零件就不排")
+	check(PropScatter.read_set("res://assets/environment/forest/props", "none").is_empty(), "沒有零件組就回空的，照舊用整張圖")

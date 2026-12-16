@@ -99,6 +99,9 @@ func _ready() -> void:
 	hud.show_banner("%s　%s" % [Night.def.ordinal, Night.def.area], 0.0, 3200.0)
 
 
+const PROPS_DIR := "res://assets/environment/forest/props"
+
+
 func _build_background() -> void:
 	var sky := Parallax2D.new()
 	sky.scroll_scale = Vector2.ZERO
@@ -110,12 +113,49 @@ func _build_background() -> void:
 	add_child(sky)
 	# 每一夜用自己的色調蓋在霧林背景上，等 ChatGPT 畫好各夜背景再換圖
 	_add_layer("res://assets/environment/far.png", 0.15, -20, 1.0, Night.color("far_tint"))
-	_add_layer("res://assets/environment/mid.png", 0.4, -19, 0.92, Night.color("mid_tint"))
+	var trunks := PropScatter.read_set(PROPS_DIR, "trunk")
+	if trunks.is_empty():
+		_add_layer("res://assets/environment/mid.png", 0.4, -19, 0.92, Night.color("mid_tint"))
+	else:
+		# 樹幹組到了：散放取代整張中景，前後兩排深淺不同，看起來有深度
+		_add_scatter(trunks, 0.3, -19, Night.color("mid_tint").darkened(0.35), 660.0, 101, 220.0, 420.0, 520.0, 640.0)
+		_add_scatter(trunks, 0.45, -18, Night.color("mid_tint").darkened(0.2), 690.0, 202, 320.0, 620.0, 600.0, 760.0)
 
 
 func _build_foreground() -> void:
-	var fg := _add_layer("res://assets/environment/fg.png", 1.2, 40, 0.55, Night.color("mid_tint"))
-	fg.light_mask = 0
+	var clumps := PropScatter.read_set(PROPS_DIR, "clump")
+	if clumps.is_empty():
+		var fg := _add_layer("res://assets/environment/fg.png", 1.2, 40, 0.55, Night.color("mid_tint"))
+		fg.light_mask = 0
+	else:
+		# 前景草叢樹根：稀疏、很暗，只在畫面底邊露一點，不擋主角
+		var fg := _add_scatter(clumps, 1.2, 40, Color(0.06, 0.11, 0.12), 760.0, 303, 700.0, 1300.0, 150.0, 230.0)
+		fg.light_mask = 0
+
+
+## 把零件散放成一層：bottom 是零件底邊的 y，height_min/max 是零件畫出來的高度
+func _add_scatter(pieces: Dictionary, factor: float, z: int, tint: Color, bottom: float, rng_seed: int,
+		gap_min: float, gap_max: float, height_min: float, height_max: float) -> Parallax2D:
+	var layer := Parallax2D.new()
+	layer.scroll_scale = Vector2(factor, 0.0)
+	layer.z_index = z
+	var span := maxf(Night.WIDTH - 1280.0 / CAMERA_ZOOM, 0.0) * factor + 1280.0
+	var names := pieces.keys()
+	names.sort()
+	for spot in PropScatter.place(names, span, rng_seed + Night.index * 1000, gap_min, gap_max, 0.0, 1.0):
+		var texture: Texture2D = pieces[spot.name]
+		var s := lerpf(height_min, height_max, spot.scale) / float(texture.get_height())
+		var sprite := Sprite2D.new()
+		sprite.texture = texture
+		sprite.centered = false
+		sprite.offset = Vector2(-texture.get_width() / 2.0, -texture.get_height())
+		sprite.scale = Vector2(s, s)
+		sprite.flip_h = spot.flip
+		sprite.position = Vector2(spot.x, bottom)
+		sprite.modulate = tint
+		layer.add_child(sprite)
+	add_child(layer)
+	return layer
 
 
 func _add_layer(path: String, factor: float, z: int, alpha: float, tint: Color = Color.WHITE) -> Parallax2D:
