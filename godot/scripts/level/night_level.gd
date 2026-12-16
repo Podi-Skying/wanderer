@@ -21,6 +21,8 @@ const FOREST_DIR := "res://assets/environment/forest/"
 const GROUND_ART_SCALE := 0.8
 const LEDGE_ART_SCALE := 0.6
 const LAMP_ART_SCALE := 0.45
+## 沙地兩夜（流沙古道、沉沙門）的地面和木棧板換成 ChatGPT 畫的沙路平台，燈柱照用霧林的
+const GROUND_SETS := {1: "desert", 2: "desert"}
 var art := {}
 var art_meta := {}
 ## 第二夜起的地形機關
@@ -29,10 +31,23 @@ var broken_blocks := {}
 var hook_flash := {}           # 墨鉤 index -> 亮起的時間
 
 
+static func ground_set_dir(night_index: int) -> String:
+	if not GROUND_SETS.has(night_index):
+		return ""
+	var dir := "res://assets/environment/%s/" % GROUND_SETS[night_index]
+	return dir if FileAccess.file_exists(dir + GROUND_SETS[night_index] + ".json") else ""
+
+
 func _ready() -> void:
 	art_meta = JSON.parse_string(FileAccess.get_file_as_string(FOREST_DIR + "forest.json"))
 	for key in art_meta:
 		art[key] = load(FOREST_DIR + key + ".png")
+	var set_dir := ground_set_dir(Night.index)
+	if set_dir != "":
+		var extra = JSON.parse_string(FileAccess.get_file_as_string(set_dir + GROUND_SETS[Night.index] + ".json"))
+		for key in extra:
+			art_meta[key] = extra[key]
+			art[key] = load(set_dir + key + ".png")
 	for seg in Night.GROUND_SEGMENTS:
 		_add_body(Rect2(seg.from, G, seg.to - seg.from, 160.0), 1, false)
 	for ledge in Night.LEDGES:

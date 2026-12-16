@@ -1,0 +1,37 @@
+{
+ "plank_left": {
+  "w": 208,
+  "h": 132,
+  "surface_y": 47
+ },
+ "plank_mid": {
+  "w": 285,
+  "h": 87,
+  "surface_y": 7
+ },
+ "plank_right": {
+  "w": 216,
+  "h": 128,
+  "surface_y": 45
+ },
+ "stone_left": {
+  "w": 181,
+  "h": 128,
+  "surface_y": 26
+ },
+ "stone_mid": {
+  "w": 278,
+  "h": 107,
+  "surface_y": 9
+ },
+ "stone_right": {
+  "w": 168,
+  "h": 127,
+  "surface_y": 23
+ },
+ "stone_small": {
+  "w": 112,
+  "h": 80,
+  "surface_y": 8
+ }
+}

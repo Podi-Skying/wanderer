@@ -20,6 +20,7 @@ var sprite: Sprite2D
 var _now := 0.0
 var texture_path := TEXTURE_PATH
 var tint := Color.WHITE
+var look_height := LOOK_HEIGHT
 
 
 func setup(spawn: Dictionary) -> void:
@@ -34,6 +35,9 @@ func setup(spawn: Dictionary) -> void:
 	var look: Dictionary = spawn.get("look", {})
 	if texture_path == TEXTURE_PATH and look.has("tint"):
 		tint = Color.hex((int(look.tint) << 8) | 0xff)
+	if texture_path != TEXTURE_PATH:
+		# 草偶圖的 150 對應資料裡的 160，自己的圖照同樣比例換算
+		look_height = float(look.get("height", 160.0)) * LOOK_HEIGHT / 160.0
 
 
 ## 草偶的鐮刀往右伸，腳在 43%；其他敵人的圖去背後裁切，腳在正中間
@@ -52,7 +56,7 @@ func _ready() -> void:
 	var texture: Texture2D = load(texture_path)
 	sprite.texture = texture
 	sprite.centered = false
-	var s := LOOK_HEIGHT / float(texture.get_height()) * size_scale
+	var s := look_height / float(texture.get_height()) * size_scale
 	sprite.scale = Vector2(s, s)
 	sprite.offset = Vector2(-texture.get_width() * pivot_x(), -texture.get_height() * 0.99)
 	sprite.modulate = tint
@@ -67,7 +71,7 @@ func alive() -> bool:
 
 func hurt_box() -> Rect2:
 	var w := 70.0 * size_scale
-	var h := LOOK_HEIGHT * size_scale * 0.9
+	var h := look_height * size_scale * 0.9
 	return Rect2(position.x - w / 2.0, position.y - h, w, h)
 
 
@@ -110,7 +114,7 @@ func knock(direction: float, px: float) -> void:
 func _draw() -> void:
 	if not alive():
 		return
-	var h := LOOK_HEIGHT * size_scale
+	var h := look_height * size_scale
 	# 出手預備：腳下亮起一道光，越接近出手越亮
 	if _now < telegraph_until:
 		var span := maxf(1.0, telegraph_until - telegraph_start)

@@ -13,6 +13,8 @@ signal defeated
 
 const TEXTURE_PATH := "res://assets/enemies/stone-gate-front.png"
 const LOOK_HEIGHT := 400.0
+## 這一夜頭目畫出來的高度：借石門守像時固定 400，有自己的圖就照 nights.json 的 look.height
+var look_height := LOOK_HEIGHT
 ## 胸口花形門心在身高的 49% 處（ChatGPT 三視圖正面）
 const HEART_RATIO := 0.49
 ## 地面頂端；七夜都是 600（Night.GROUND_TOP）
@@ -41,27 +43,34 @@ func _ready() -> void:
 	position = Vector2(Night.BOSS_X, G + 6.0)
 	# 第二夜以後的頭目還沒有自己的圖，先用石門守像染上該夜的顏色
 	var look: Dictionary = Night.def.boss.look
-	var own_art := "res://assets/bosses/night%d-boss-front.png" % (Night.index + 1)
-	var has_own := Night.index > 0 and ResourceLoader.exists(own_art)
+	var own_art := own_art_path(Night.index)
+	var has_own := own_art != ""
 	if Night.index > 0 and look.has("tint") and not has_own:
 		base_tint = Color.hex((int(look.tint) << 8) | 0xff)
 	sprite = Sprite2D.new()
-	# 有 ChatGPT 畫的這一夜頭目（assets/bosses/night<N>-boss-front.png）就用，不然借石門守像
+	# 有 ChatGPT 畫的這一夜頭目（assets/bosses/night<N>-boss.png，面朝左）就用，不然借石門守像
+	if has_own:
+		look_height = float(look.get("height", LOOK_HEIGHT))
 	var texture: Texture2D = load(own_art if has_own else TEXTURE_PATH)
 	sprite.texture = texture
 	sprite.centered = false
-	base_scale = LOOK_HEIGHT / float(texture.get_height())
+	base_scale = look_height / float(texture.get_height())
 	sprite.scale = Vector2(base_scale, base_scale)
 	sprite.offset = Vector2(-texture.get_width() / 2.0, -texture.get_height())
 	add_child(sprite)
 
 
+static func own_art_path(night_index: int) -> String:
+	var path := "res://assets/bosses/night%d-boss.png" % (night_index + 1)
+	return path if night_index > 0 and ResourceLoader.exists(path) else ""
+
+
 func heart_point() -> Vector2:
-	return global_position + Vector2(0, -LOOK_HEIGHT * HEART_RATIO)
+	return global_position + Vector2(0, -look_height * HEART_RATIO)
 
 
 func hurt_box() -> Rect2:
-	return Rect2(position.x - 120.0, position.y - LOOK_HEIGHT, 240.0, LOOK_HEIGHT)
+	return Rect2(position.x - 120.0, position.y - look_height, 240.0, look_height)
 
 
 func active() -> bool:
@@ -277,7 +286,7 @@ func _draw() -> void:
 			_draw_ellipse(Vector2(lx, -32), Vector2(20, 23), Color(0.91, 0.96, 0.95, 0.6))
 	# 門心：亮著的核心；有夜殼時外面一圈殼
 	if active():
-		var heart := Vector2(0, -LOOK_HEIGHT * HEART_RATIO)
+		var heart := Vector2(0, -look_height * HEART_RATIO)
 		draw_circle(heart, 14.0, Color(1.0, 0.75, 0.4, 0.55 if brain.mode != "stagger" else 0.95))
 		if brain.shell_intact:
 			draw_arc(heart, 40.0, 0.0, TAU, 40, Color(0.7, 0.85, 0.95, 0.35 + shell_progress * 0.6), 4.0)

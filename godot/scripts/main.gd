@@ -118,8 +118,9 @@ func _build_background() -> void:
 		_add_layer("res://assets/environment/mid.png", 0.4, -19, 0.92, Night.color("mid_tint"))
 	else:
 		# 樹幹組到了：散放取代整張中景，前後兩排深淺不同，看起來有深度
-		_add_scatter(trunks, 0.3, -19, Night.color("mid_tint").darkened(0.35), 660.0, 101, 220.0, 420.0, 520.0, 640.0)
-		_add_scatter(trunks, 0.45, -18, Night.color("mid_tint").darkened(0.2), 690.0, 202, 320.0, 620.0, 600.0, 760.0)
+		# ChatGPT 的樹幹偏亮偏綠，乘上霧林的深藍綠，壓到和舊中景差不多的亮度；後排較淡像隔著霧
+		_add_scatter(trunks, 0.3, -19, Color(0.48, 0.72, 0.79) * Night.color("mid_tint"), 660.0, 101, 200.0, 380.0, 560.0, 660.0)
+		_add_scatter(trunks, 0.45, -18, Color(0.35, 0.56, 0.61) * Night.color("mid_tint"), 690.0, 202, 300.0, 600.0, 640.0, 760.0)
 
 
 func _build_foreground() -> void:
@@ -129,11 +130,11 @@ func _build_foreground() -> void:
 		fg.light_mask = 0
 	else:
 		# 前景草叢樹根：稀疏、很暗，只在畫面底邊露一點，不擋主角
-		var fg := _add_scatter(clumps, 1.2, 40, Color(0.06, 0.11, 0.12), 760.0, 303, 700.0, 1300.0, 150.0, 230.0)
+		var fg := _add_scatter(clumps, 1.2, 40, Color(0.2, 0.33, 0.37, 0.92) * Night.color("mid_tint"), 770.0, 303, 700.0, 1300.0, 170.0, 240.0)
 		fg.light_mask = 0
 
 
-## 把零件散放成一層：bottom 是零件底邊的 y，height_min/max 是零件畫出來的高度
+## 把零件散放成一層：bottom 是零件底邊的 y，height_min/max 是整組最高零件畫出來的高度
 func _add_scatter(pieces: Dictionary, factor: float, z: int, tint: Color, bottom: float, rng_seed: int,
 		gap_min: float, gap_max: float, height_min: float, height_max: float) -> Parallax2D:
 	var layer := Parallax2D.new()
@@ -142,9 +143,13 @@ func _add_scatter(pieces: Dictionary, factor: float, z: int, tint: Color, bottom
 	var span := maxf(Night.WIDTH - 1280.0 / CAMERA_ZOOM, 0.0) * factor + 1280.0
 	var names := pieces.keys()
 	names.sort()
+	# 照整組最高的零件算比例，樹樁之類的小零件保持小
+	var tallest := 1.0
+	for key in names:
+		tallest = maxf(tallest, float(pieces[key].get_height()))
 	for spot in PropScatter.place(names, span, rng_seed + Night.index * 1000, gap_min, gap_max, 0.0, 1.0):
 		var texture: Texture2D = pieces[spot.name]
-		var s := lerpf(height_min, height_max, spot.scale) / float(texture.get_height())
+		var s := lerpf(height_min, height_max, spot.scale) / tallest
 		var sprite := Sprite2D.new()
 		sprite.texture = texture
 		sprite.centered = false
