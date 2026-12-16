@@ -1,0 +1,383 @@
+extends Node2D
+## 第一夜「霧林邊境」的總指揮：蓋關卡、放主角與敵人、處理打擊判定、燈臺、頭目戰與結局。
+## 時間一律用 now（毫秒），由這裡往前推；打擊停頓時戰鬥更新暫停，但主角的移動計時照走。
+
+const G := NightOne.GROUND_TOP
+const SMOKE_FRAMES_ARG := "--smoke-frames="
+
+var now := 0.0
+var hitstop_until := 0.0
+var level: NightLevel
+var player: Player
+var camera: Camera2D
+var hud: Hud
+var boss: StoneGate
+var enemies: Array = []
+var moths: Array = []
+var starfires: Array = []   # {"node": Node2D, "vx": float, "born": float}
+var next_starfire_at := 0.0
+var lantern_light: PointLight2D
+var shown_hints := {}
+var checkpoint_x := NightOne.HERO_START_X
+var arena_locked := false
+var finished := false
+var dead_until := 0.0
+var smoke_frames := -1
+
+
+func _ready() -> void:
+	for arg in OS.get_cmdline_user_args() + OS.get_cmdline_args():
+		if arg.begins_with(SMOKE_FRAMES_ARG):
+			smoke_frames = int(arg.substr(SMOKE_FRAMES_ARG.length()))
+	_build_background()
+	level = NightLevel.new()
+	add_child(level)
+	for spawn in NightOne.ENEMY_SPAWNS:
+		var doll := StrawDoll.new()
+		doll.setup(spawn)
+		add_child(doll)
+		enemies.append(doll)
+	for at in NightOne.MOTH_SPAWNS:
+		var moth := LanternMoth.new()
+		moth.setup(at)
+		add_child(moth)
+		moths.append(moth)
+	boss = StoneGate.new()
+	add_child(boss)
+	boss.hurt_player.connect(_on_boss_hurt_player)
+	boss.announce.connect(func(text): hud.show_banner(text, now))
+	boss.phase_changed.connect(_on_boss_phase)
+	boss.defeated.connect(_on_boss_defeated)
+	player = Player.new()
+	player.position = Vector2(NightOne.HERO_START_X, G - 2.0)
+	add_child(player)
+	player.hit_window.connect(_on_hit_window)
+	lantern_light = PointLight2D.new()
+	lantern_light.texture = LightTexture.radial()
+	lantern_light.color = Color(1.0, 0.85, 0.6)
+	lantern_light.energy = 1.25
+	add_child(lantern_light)
+	var dark := CanvasModulate.new()
+	dark.color = Color(0.46, 0.5, 0.54)
+	add_child(dark)
+	_build_foreground()
+	camera = Camera2D.new()
+	camera.limit_left = 0
+	camera.limit_right = int(NightOne.WIDTH)
+	camera.limit_top = 0
+	camera.limit_bottom = 720
+	camera.position_smoothing_enabled = true
+	camera.position_smoothing_speed = 7.0
+	add_child(camera)
+	camera.make_current()
+	hud = Hud.new()
+	add_child(hud)
+	hud.show_banner("第一夜　霧林邊境", 0.0, 3200.0)
+
+
+func _build_background() -> void:
+	var sky := Parallax2D.new()
+	sky.scroll_scale = Vector2.ZERO
+	sky.z_index = -30
+	var sky_rect := ColorRect.new()
+	sky_rect.color = Color8(0x0b, 0x14, 0x18)
+	sky_rect.size = Vector2(1280, 720)
+	sky.add_child(sky_rect)
+	add_child(sky)
+	_add_layer("res://assets/environment/far.png", 0.15, -20, 1.0)
+	_add_layer("res://assets/environment/mid.png", 0.4, -19, 0.92)
+
+
+func _build_foreground() -> void:
+	var fg := _add_layer("res://assets/environment/fg.png", 1.2, 40, 0.55)
+	fg.light_mask = 0
+
+
+func _add_layer(path: String, factor: float, z: int, alpha: float) -> Parallax2D:
+	var layer := Parallax2D.new()
+	layer.scroll_scale = Vector2(factor, 0.0)
+	layer.z_index = z
+	var texture: Texture2D = load(path)
+	var s := 720.0 / float(texture.get_height())
+	var sprite := Sprite2D.new()
+	sprite.texture = texture
+	sprite.centered = false
+	sprite.scale = Vector2(s, s)
+	sprite.modulate.a = alpha
+	layer.repeat_size = Vector2(texture.get_width() * s, 0.0)
+	layer.repeat_times = 3
+	layer.add_child(sprite)
+	add_child(layer)
+	return layer
+
+
+func _physics_process(delta: float) -> void:
+	var delta_ms := delta * 1000.0
+	now += delta_ms
+	if smoke_frames >= 0:
+		smoke_frames -= 1
+		if smoke_frames <= 0:
+			print("SMOKE_OK frames done, player at ", player.global_position, " health ", player.health)
+			get_tree().quit(0)
+			return
+	if finished:
+		hud.tick(now)
+		if Input.is_action_just_pressed("interact") or Input.is_action_just_pressed("jump"):
+			get_tree().reload_current_scene()
+		return
+	if now < dead_until:
+		hud.tick(now)
+		return
+	var frozen := now < hitstop_until
+	if frozen:
+		player.buffer_input_while_frozen(now)
+	else:
+		player.physics_step(now, delta)
+		_update_world(delta_ms)
+	_update_presentation()
+
+
+func _update_world(delta_ms: float) -> void:
+	var p := player.global_position
+	# 掉進坑：扣血，回到最後站穩的地方
+	if p.y > 720.0 + 120.0:
+		player.global_position = Vector2(player.last_safe_x - player.facing * 40.0, G - 4.0)
+		player.velocity = Vector2.ZERO
+		_hurt_player(Tuning.ACTION.fall_damage, player.global_position.x, true)
+	_check_hints(p.x)
+	_check_lamps(p.x)
+	_check_thorns(p)
+	_update_enemies(delta_ms)
+	_update_moths(delta_ms)
+	_update_starfires(delta_ms)
+	_update_boss(delta_ms)
+	if Input.is_action_just_pressed("starfire"):
+		_try_starfire()
+	if arena_locked and player.global_position.x < NightOne.ARENA_LEFT + 20.0:
+		player.global_position.x = NightOne.ARENA_LEFT + 20.0
+
+
+func _update_presentation() -> void:
+	var p := player.global_position
+	camera.position = Vector2(p.x + player.facing * 60.0, 360.0)
+	if arena_locked:
+		camera.limit_left = int(NightOne.ARENA_LEFT)
+	lantern_light.position = player.lantern_point()
+	lantern_light.texture_scale = player.light_radius() / 128.0 * 1.25
+	var solid := NightOne.veiled_platform_solid(player.raised, player.last_raised_at, now)
+	var alpha := 1.0 if player.raised else (clampf(1.0 - (now - player.last_raised_at) / Tuning.FEEL.veiled_platform_linger_ms, 0.0, 1.0) * 0.65 + 0.35 if solid else 0.0)
+	level.tick(now, alpha)
+	hud.health_ratio = float(player.health) / float(Tuning.ACTION.max_health)
+	hud.energy_ratio = player.energy / float(Tuning.ACTION.max_energy)
+	if boss.active():
+		hud.boss_ratio = float(boss.brain.health) / float(boss.brain.boss_def.max_health)
+		hud.boss_name = boss.brain.boss_def.name
+		hud.boss_shell = boss.brain.shell_intact
+	else:
+		hud.boss_ratio = -1.0
+	hud.tick(now)
+
+
+func _check_hints(x: float) -> void:
+	for i in NightOne.TUTORIAL_HINTS.size():
+		var hint: Dictionary = NightOne.TUTORIAL_HINTS[i]
+		if not shown_hints.has(i) and x >= hint.x:
+			shown_hints[i] = true
+			hud.show_hint(hint.text, now)
+
+
+func _check_lamps(x: float) -> void:
+	for stand in NightOne.LAMP_STANDS:
+		if absf(x - stand.x) > 70.0:
+			continue
+		if not level.lit_lamps.has(stand.id):
+			hud.show_hint("E 點亮燈臺", now, 300.0)
+			if Input.is_action_just_pressed("interact"):
+				level.light_lamp(stand.id)
+				checkpoint_x = stand.x
+				player.health = Tuning.ACTION.max_health
+				player.energy = Tuning.ACTION.max_energy
+				hud.show_banner(stand.name, now)
+				hud.say(stand.lines, now)
+		elif Input.is_action_just_pressed("interact"):
+			player.health = Tuning.ACTION.max_health
+			hud.advance_dialogue(now)
+
+
+func _check_thorns(p: Vector2) -> void:
+	if not NightOne.thorns_out(now) or p.y < G - 40.0:
+		return
+	for row in NightOne.THORN_ROWS:
+		if p.x >= row.x - 10.0 and p.x <= row.x + row.width + 10.0:
+			_hurt_player(NightOne.THORN_CYCLE.damage, p.x - player.facing * 10.0)
+
+
+func _lit(target: Vector2, extra: float = 0.0) -> bool:
+	return player.raised and player.lantern_point().distance_to(target) <= player.light_radius() + extra
+
+
+func _update_enemies(delta_ms: float) -> void:
+	var body := Rect2(player.global_position.x - 15.0, player.global_position.y - 64.0, 30.0, 64.0)
+	for doll in enemies:
+		if not doll.alive():
+			continue
+		if doll.brain.shell_intact:
+			var result: Dictionary = doll.brain.expose_shell(_lit(Vector2(doll.position.x, G - 60.0)), delta_ms, now, Tuning.ACTION.shell_break_light_ms)
+			doll.shell_progress = result.progress
+			if result.broke:
+				hud.show_banner("夜殼碎了", now, 1200.0)
+		for event in doll.tick(now, delta_ms, player):
+			if event.type == "strike":
+				var dx := player.global_position.x - doll.position.x
+				var in_front: bool = signf(dx) == float(event.direction) or absf(dx) < 20.0
+				var same_floor := absf(player.global_position.y - doll.position.y) < 150.0
+				if in_front and absf(dx) <= float(event.reach) and same_floor:
+					_hurt_player(int(event.damage), doll.position.x)
+		if doll.hurt_box().intersects(body):
+			_hurt_player(int(doll.brain.arch.contact_damage), doll.position.x)
+
+
+func _update_moths(delta_ms: float) -> void:
+	var body := Rect2(player.global_position.x - 15.0, player.global_position.y - 64.0, 30.0, 64.0)
+	for moth in moths:
+		if not moth.alive():
+			continue
+		moth.tick(now, delta_ms, player)
+		if moth.hurt_box().intersects(body) and _hurt_player(NightOne.MOTH.contact_damage, moth.position.x):
+			moth.position = moth.home + Vector2(0, -80)
+
+
+func _update_boss(delta_ms: float) -> void:
+	if not arena_locked and boss.brain.mode == "dormant" and player.global_position.x > NightOne.ARENA_GATE_X:
+		arena_locked = true
+		level.lock_arena(true)
+		boss.awaken(now)
+		hud.say(NightOne.BOSS_LINES.intro, now)
+	if boss.brain.mode == "dormant":
+		return
+	if boss.brain.shell_intact:
+		var raised_radius := Tuning.lantern_light_radius(player.energy, true)
+		var lit := player.raised and player.lantern_point().distance_to(boss.heart_point()) <= raised_radius + 40.0
+		boss.expose(lit, delta_ms, now)
+	boss.tick(now, delta_ms, player)
+
+
+func _on_hit_window(step: int) -> void:
+	var reach := 95.0
+	var p := player.global_position
+	var box := Rect2(p.x if player.facing > 0 else p.x - reach, p.y - 84.0, reach, 84.0)
+	var damage := Combo.damage_for(step)
+	var finisher := Combo.is_finisher(step)
+	var knock: float = Tuning.FEEL.enemy_knockback_finisher_px if finisher else Tuning.FEEL.enemy_knockback_px
+	var landed := false
+	for doll in enemies:
+		if doll.alive() and doll.hurt_box().intersects(box):
+			landed = _hit_doll(doll, damage, knock) or landed
+	for moth in moths:
+		if moth.alive() and moth.hurt_box().intersects(box):
+			moth.health -= damage
+			landed = true
+	if boss.active() and boss.hurt_box().intersects(box):
+		var result := boss.take_hit(damage, now)
+		landed = landed or result.dealt > 0
+		if result.blocked_by_shell:
+			hud.show_banner("打不動　・　舉燈照門心的夜殼", now, 1200.0)
+	if landed:
+		player.energy = minf(Tuning.ACTION.max_energy, player.energy + 6.0)
+		hitstop_until = now + (Tuning.FEEL.finisher_hit_stop_ms if finisher else Tuning.FEEL.hit_stop_ms)
+
+
+func _hit_doll(doll: StrawDoll, damage: int, knock: float) -> bool:
+	var result: Dictionary = doll.brain.damage(damage, now)
+	if result.blocked_by_shell:
+		hud.show_banner("打不動　・　舉燈照它 1.2 秒", now, 1200.0)
+		return false
+	doll.hit_flash_until = now + 90.0
+	doll.knock(signf(doll.position.x - player.global_position.x), knock)
+	if result.killed:
+		player.energy = minf(Tuning.ACTION.max_energy, player.energy + Tuning.FEEL.lamp_shard_energy * doll.brain.arch.lamp_shards)
+		doll.visible = false
+	return true
+
+
+func _try_starfire() -> void:
+	if now < next_starfire_at or player.energy < Tuning.FEEL.starfire_cost:
+		return
+	player.energy -= Tuning.FEEL.starfire_cost
+	next_starfire_at = now + Tuning.FEEL.starfire_cooldown_ms
+	var shot := Starfire.new()
+	shot.position = player.lantern_point()
+	add_child(shot)
+	starfires.append({"node": shot, "vx": player.facing * Tuning.FEEL.starfire_speed, "born": now})
+
+
+func _update_starfires(delta_ms: float) -> void:
+	var keep: Array = []
+	for shot in starfires:
+		var node: Node2D = shot.node
+		node.position.x += float(shot.vx) * delta_ms / 1000.0
+		var box := Rect2(node.position.x - 10.0, node.position.y - 10.0, 20.0, 20.0)
+		var hit := false
+		for doll in enemies:
+			if not hit and doll.alive() and doll.hurt_box().intersects(box):
+				_hit_doll(doll, Tuning.FEEL.starfire_damage, Tuning.FEEL.enemy_knockback_px)
+				hit = true
+		for moth in moths:
+			if not hit and moth.alive() and moth.hurt_box().intersects(box):
+				moth.health -= Tuning.FEEL.starfire_damage
+				hit = true
+		if not hit and boss.active() and boss.hurt_box().intersects(box):
+			boss.take_hit(Tuning.FEEL.starfire_damage, now)
+			hit = true
+		if hit or now - float(shot.born) > 900.0:
+			node.queue_free()
+		else:
+			keep.append(shot)
+	starfires = keep
+
+
+func _hurt_player(amount: int, from_x: float, ignore_invulnerable: bool = false) -> bool:
+	if not player.hurt(amount, from_x, now, ignore_invulnerable):
+		return false
+	hitstop_until = now + Tuning.FEEL.hurt_hit_stop_ms
+	if player.health <= 0:
+		_on_player_down()
+	return true
+
+
+func _on_boss_hurt_player(amount: int, from_x: float) -> void:
+	_hurt_player(amount, from_x)
+
+
+func _on_boss_phase(phase: int) -> void:
+	if phase == 2:
+		hud.show_banner(NightOne.BOSS_LINES.phase_two, now, 2600.0)
+	elif phase == 3:
+		hud.say([NightOne.BOSS_LINES.phase_three], now)
+
+
+func _on_boss_defeated() -> void:
+	finished = true
+	arena_locked = false
+	level.lock_arena(false)
+	hud.say(NightOne.BOSS_LINES.ending, now)
+	hud.show_center("第一夜　完\n\n按 Space 再玩一次")
+
+
+func _on_player_down() -> void:
+	hud.show_banner("燈火熄了……", now, 1500.0)
+	dead_until = now + 1500.0
+	await get_tree().create_timer(1.5).timeout
+	if arena_locked:
+		# 頭目戰中倒下：守像回到沉睡，下次走進來重新開戰
+		boss.queue_free()
+		boss = StoneGate.new()
+		add_child(boss)
+		boss.hurt_player.connect(_on_boss_hurt_player)
+		boss.announce.connect(func(text): hud.show_banner(text, now))
+		boss.phase_changed.connect(_on_boss_phase)
+		boss.defeated.connect(_on_boss_defeated)
+		arena_locked = false
+		level.lock_arena(false)
+		camera.limit_left = 0
+	player.respawn(checkpoint_x, now)

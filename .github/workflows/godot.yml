@@ -1,0 +1,66 @@
+name: Godot build
+
+# Godot 版（godot/ 資料夾）的自動檢查：匯入素材 → 跑邏輯測試 → 實際跑主場景幾秒 → 匯出網頁版。
+# 只產生下載用的成品，不會動到線上的 Phaser 版。
+
+on:
+  push:
+    branches: [main, "claude/**"]
+    paths: ["godot/**", ".github/workflows/godot.yml"]
+  pull_request:
+    paths: ["godot/**", ".github/workflows/godot.yml"]
+  workflow_dispatch:
+
+env:
+  GODOT_VERSION: 4.5.1
+  GODOT_RELEASE: stable
+
+jobs:
+  godot:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 下載 Godot 與匯出範本
+        run: |
+          set -euo pipefail
+          base="https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-${GODOT_RELEASE}"
+          curl -fsSL -o godot.zip "${base}/Godot_v${GODOT_VERSION}-${GODOT_RELEASE}_linux.x86_64.zip"
+          curl -fsSL -o templates.tpz "${base}/Godot_v${GODOT_VERSION}-${GODOT_RELEASE}_export_templates.tpz"
+          unzip -q godot.zip
+          sudo mv "Godot_v${GODOT_VERSION}-${GODOT_RELEASE}_linux.x86_64" /usr/local/bin/godot
+          dest="$HOME/.local/share/godot/export_templates/${GODOT_VERSION}.${GODOT_RELEASE}"
+          mkdir -p "$dest"
+          unzip -q templates.tpz
+          mv templates/* "$dest/"
+          godot --version
+
+      - name: 匯入素材
+        run: godot --headless --path godot --import 2>&1 | tee import.log
+
+      - name: 邏輯測試
+        run: |
+          set -o pipefail
+          godot --headless --path godot -s res://tests/run_tests.gd 2>&1 | tee tests.log
+          if grep -E "SCRIPT ERROR|Parse Error|Failed to load script" tests.log; then exit 1; fi
+
+      - name: 實際跑第一夜 600 格
+        run: |
+          set -o pipefail
+          godot --headless --path godot --fixed-fps 60 -- --smoke-frames=600 2>&1 | tee smoke.log
+          if grep -E "SCRIPT ERROR|Parse Error|Failed to load script" smoke.log; then exit 1; fi
+          grep -q "SMOKE_OK" smoke.log
+
+      - name: 匯出網頁版
+        run: |
+          set -o pipefail
+          mkdir -p godot/build/web
+          godot --headless --path godot --export-release "Web" build/web/index.html 2>&1 | tee export.log
+          test -f godot/build/web/index.html
+          ls -la godot/build/web
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: qianye-godot-web
+          path: godot/build/web
+          if-no-files-found: error

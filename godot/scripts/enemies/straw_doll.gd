@@ -1,0 +1,108 @@
+class_name StrawDoll
+extends Node2D
+## 霧林草偶／霧殼草偶。行為在 EnemyBrain，這裡只負責移動、畫面與預警光。
+
+const TEXTURE_PATH := "res://assets/enemies/fog-straw-doll.svg"
+const LOOK_HEIGHT := 150.0
+
+var brain: EnemyBrain
+var home_left := 0.0
+var home_right := 0.0
+var size_scale := 1.0
+var push_velocity := 0.0
+var telegraph_until := 0.0
+var telegraph_start := 0.0
+var shell_progress := 0.0
+var hit_flash_until := 0.0
+var sprite: Sprite2D
+var _now := 0.0
+
+
+func setup(spawn: Dictionary) -> void:
+	brain = EnemyBrain.new(NightOne.archetype(spawn.kind))
+	position = Vector2(spawn.x, NightOne.GROUND_TOP)
+	home_left = spawn.home_left
+	home_right = spawn.home_right
+	size_scale = spawn.scale
+
+
+func _ready() -> void:
+	sprite = Sprite2D.new()
+	var texture: Texture2D = load(TEXTURE_PATH)
+	sprite.texture = texture
+	sprite.centered = false
+	var s := LOOK_HEIGHT / float(texture.get_height()) * size_scale
+	sprite.scale = Vector2(s, s)
+	sprite.offset = Vector2(-texture.get_width() / 2.0, -texture.get_height() * 0.97)
+	if brain.arch.shelled:
+		sprite.modulate = Color8(0x9f, 0xb0, 0xb4)
+	add_child(sprite)
+
+
+func alive() -> bool:
+	return brain.mode != "dead"
+
+
+func hurt_box() -> Rect2:
+	var w := 70.0 * size_scale
+	var h := LOOK_HEIGHT * size_scale * 0.9
+	return Rect2(position.x - w / 2.0, position.y - h, w, h)
+
+
+func tick(now: float, delta_ms: float, player: Player) -> Array:
+	_now = now
+	if not alive():
+		return []
+	var result := brain.step({
+		"now": now, "x": position.x, "player_x": player.global_position.x, "player_y": player.global_position.y,
+		"enemy_y": position.y, "home_left": home_left, "home_right": home_right,
+	})
+	var dt := delta_ms / 1000.0
+	position.x += (float(result.velocity_x) + push_velocity) * dt
+	push_velocity = move_toward(push_velocity, 0.0, 820.0 * dt)
+	position.x = clampf(position.x, home_left - 40.0, home_right + 40.0)
+	for event in result.events:
+		if event.type == "telegraph":
+			telegraph_start = now
+			telegraph_until = now + float(event.duration_ms)
+		elif event.type == "strike":
+			position.x += float(event.direction) * float(event.lunge_px)
+	var face := -1.0 if brain.facing < 0 else 1.0
+	sprite.scale.x = absf(sprite.scale.x) * face
+	sprite.offset.x = -sprite.texture.get_width() / 2.0
+	var red := now < hit_flash_until
+	var base := Color8(0x9f, 0xb0, 0xb4) if brain.shell_intact else Color.WHITE
+	sprite.modulate = Color(1.0, 0.55, 0.5) if red else base
+	if brain.mode == "stagger":
+		sprite.rotation = sin(now / 40.0) * 0.04
+	else:
+		sprite.rotation = 0.0
+	queue_redraw()
+	return result.events
+
+
+func knock(direction: float, px: float) -> void:
+	push_velocity = direction * px / 0.12
+
+
+func _draw() -> void:
+	if not alive():
+		return
+	var h := LOOK_HEIGHT * size_scale
+	# 出手預備：腳下亮起一道光，越接近出手越亮
+	if _now < telegraph_until:
+		var span := maxf(1.0, telegraph_until - telegraph_start)
+		var p := clampf((_now - telegraph_start) / span, 0.0, 1.0)
+		var reach: float = brain.arch.hit_reach
+		var dir := float(brain.facing)
+		var x0 := 0.0 if dir > 0 else -reach
+		draw_rect(Rect2(x0, -8.0, reach, 8.0), Color(1.0, 0.7, 0.4, 0.15 + p * 0.45))
+	# 夜殼：一圈淡藍的殼，舉燈照它時越來越亮
+	if brain.shell_intact:
+		var radius := 62.0 * size_scale
+		draw_arc(Vector2(0, -h * 0.5), radius, 0.0, TAU, 40, Color(0.7, 0.85, 0.95, 0.35 + shell_progress * 0.6), 3.0)
+	# 血條
+	var ratio := float(brain.health) / float(brain.arch.max_health)
+	if ratio < 1.0:
+		draw_rect(Rect2(-30, -h - 16, 60, 5), Color(0, 0, 0, 0.5))
+		draw_rect(Rect2(-30, -h - 16, 60 * ratio, 5), Color(0.86, 0.45, 0.35))

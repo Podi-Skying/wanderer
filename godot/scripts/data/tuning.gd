@@ -1,0 +1,76 @@
+class_name Tuning
+extends RefCounted
+## 手感數值。從 Phaser 版 src/game/data/actionTuning.ts 原樣搬過來，數字一樣才能比較兩版手感。
+
+const GRAVITY := 1100.0
+const GROUND_TOP := 600.0
+
+const ACTION := {
+	"max_health": 100,
+	"max_energy": 100,
+	"lantern_regen_per_second": 8.0,
+	"fall_damage": 18,
+	"walk_speed": 255.0,
+	"jump_velocity": -560.0,
+	"double_jump_velocity": -500.0,
+	"jump_cut_multiplier": 0.48,
+	"coyote_time_ms": 100.0,
+	"jump_buffer_ms": 120.0,
+	"lantern_hold_drain_per_second": 20.0,
+	"lantern_empty_radius": 90.0,
+	"lantern_full_radius": 260.0,
+	"lantern_raised_multiplier": 2.0,
+	"shell_break_light_ms": 1200.0,
+}
+
+const FEEL := {
+	"combo_damage": [10, 10, 16],
+	"combo_windup_ms": 70.0,
+	"combo_active_ms": 90.0,
+	"combo_recovery_ms": 180.0,
+	"combo_chain_window_ms": 100.0,
+	"enemy_knockback_px": 24.0,
+	"enemy_knockback_finisher_px": 48.0,
+	"hit_stop_ms": 60.0,
+	"finisher_hit_stop_ms": 90.0,
+	"dash_duration_ms": 320.0,
+	"dash_distance_px": 150.0,
+	"dash_invulnerable_ms": 220.0,
+	"dash_cooldown_ms": 350.0,
+	"hurt_hit_stop_ms": 80.0,
+	"hurt_knockback_px": 60.0,
+	"hurt_invulnerable_ms": 800.0,
+	"minimum_telegraph_ms": 350.0,
+	"starfire_cost": 20.0,
+	"starfire_damage": 14,
+	"starfire_speed": 760.0,
+	"starfire_cooldown_ms": 450.0,
+	"shell_break_stagger_ms": 3000.0,
+	"shell_break_damage_multiplier": 2.0,
+	"veiled_platform_linger_ms": 2000.0,
+	"lamp_shard_energy": 10.0,
+}
+
+
+static func can_jump_from_ground_grace(is_grounded: bool, last_grounded_at: float, now: float) -> bool:
+	return is_grounded or now - last_grounded_at <= ACTION.coyote_time_ms
+
+
+static func has_buffered_jump(buffered_at: float, now: float) -> bool:
+	return now - buffered_at <= ACTION.jump_buffer_ms
+
+
+static func cut_jump_velocity(velocity_y: float) -> float:
+	return velocity_y * ACTION.jump_cut_multiplier if velocity_y < 0.0 else velocity_y
+
+
+static func lantern_light_radius(energy: float, raised: bool) -> float:
+	var ratio := clampf(energy / float(ACTION.max_energy), 0.0, 1.0)
+	var radius: float = ACTION.lantern_empty_radius + (ACTION.lantern_full_radius - ACTION.lantern_empty_radius) * ratio
+	if raised and ratio > 0.0:
+		return radius * ACTION.lantern_raised_multiplier
+	return radius
+
+
+static func dash_speed() -> float:
+	return FEEL.dash_distance_px / (FEEL.dash_duration_ms / 1000.0)
