@@ -36,10 +36,10 @@
       "source_file": "art/source/characters/white-cat-wanderer/design-sheet.png",
       "direction_atlas": "art/source/characters/white-cat-wanderer/directional-atlas.png",
       "game_files": [
-        "public/assets/characters/white-cat-wanderer/front.png",
-        "public/assets/characters/white-cat-wanderer/left.png",
-        "public/assets/characters/white-cat-wanderer/right.png",
-        "public/assets/characters/white-cat-wanderer/back.png"
+        "art/legacy/white-cat-wanderer/front.png",
+        "art/legacy/white-cat-wanderer/left.png",
+        "art/legacy/white-cat-wanderer/right.png",
+        "art/legacy/white-cat-wanderer/back.png"
       ],
       "format": [
         "png"
@@ -61,7 +61,7 @@
       "action_sheet": "art/concepts/white-cat-wanderer/action-key-poses.png",
       "sprite_atlas": "art/concepts/white-cat-wanderer/action-atlas.png",
       "game_files": [
-        "public/assets/characters/white-cat-wanderer/action-atlas.png"
+        "art/legacy/white-cat-wanderer/action-atlas.png"
       ],
       "format": ["png"],
       "license": "Original project-created generated artwork; visual references supplied by the user and used only for broad style direction",
