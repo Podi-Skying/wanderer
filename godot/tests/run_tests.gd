@@ -334,7 +334,8 @@ func _test_rig_native_bake() -> void:
 				var g: Transform2D = got[bone_def.name]
 				worst_pos = maxf(worst_pos, g.origin.distance_to(Vector2(float(e.x), float(e.y))))
 				worst_rot = maxf(worst_rot, absf(wrapf(rad_to_deg(g.get_rotation()) - float(e.rotation), -180.0, 180.0)))
-	check(worst_pos < 4.0, "部件位置誤差小於 4 原圖像素，最大 %.2f" % worst_pos)
+	var screen_px := worst_pos * float(rig.scale)
+	check(screen_px < 1.0, "部件位置誤差在畫面上不到 1 像素，最大 %.2f" % screen_px)
 	check(worst_rot < 2.0, "部件角度誤差小於 2 度，最大 %.2f" % worst_rot)
 
 
