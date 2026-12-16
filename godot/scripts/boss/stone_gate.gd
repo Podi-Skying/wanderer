@@ -11,8 +11,10 @@ signal awakened
 signal phase_changed(phase: int)
 signal defeated
 
-const TEXTURE_PATH := "res://assets/enemies/stone-gate-sentinel.svg"
-const LOOK_HEIGHT := 360.0
+const TEXTURE_PATH := "res://assets/enemies/stone-gate-front.png"
+const LOOK_HEIGHT := 400.0
+## 胸口花形門心在身高的 49% 處（ChatGPT 三視圖正面）
+const HEART_RATIO := 0.49
 const G := NightOne.GROUND_TOP
 
 var brain := BossBrain.new(NightOne.STONE_GATE_BOSS)
@@ -37,16 +39,15 @@ func _ready() -> void:
 	base_scale = LOOK_HEIGHT / float(texture.get_height())
 	sprite.scale = Vector2(base_scale, base_scale)
 	sprite.offset = Vector2(-texture.get_width() / 2.0, -texture.get_height())
-	sprite.modulate = Color8(0x8a, 0x91, 0x90)
 	add_child(sprite)
 
 
 func heart_point() -> Vector2:
-	return global_position + Vector2(0, -LOOK_HEIGHT * 0.55)
+	return global_position + Vector2(0, -LOOK_HEIGHT * HEART_RATIO)
 
 
 func hurt_box() -> Rect2:
-	return Rect2(position.x - 110.0, position.y - LOOK_HEIGHT, 220.0, LOOK_HEIGHT)
+	return Rect2(position.x - 120.0, position.y - LOOK_HEIGHT, 240.0, LOOK_HEIGHT)
 
 
 func active() -> bool:
@@ -63,13 +64,13 @@ func tick(now: float, delta_ms: float, player: Player) -> void:
 		_handle(event, now, player)
 	_update_rocks(now, delta_ms, player)
 	_update_wave(delta_ms, player, now)
-	var tint := Color8(0x8a, 0x91, 0x90)
+	var tint := Color.WHITE  # 新圖本身已經上好色
 	if brain.mode == "stagger" or brain.mode == "kneel":
-		tint = Color8(0xb8, 0xa0, 0x84)
+		tint = Color8(0xff, 0xd8, 0xb0)
 	if now < flash_until:
 		tint = Color(1.0, 0.7, 0.6)
 	if brain.mode == "defeated":
-		tint = Color8(0x6a, 0x6e, 0x6c)
+		tint = Color8(0x90, 0x94, 0x92)
 	sprite.modulate = tint
 	var squash := 1.0
 	if brain.mode == "windup":
@@ -199,7 +200,7 @@ func _draw() -> void:
 			_draw_ellipse(Vector2(lx, -32), Vector2(20, 23), Color(0.91, 0.96, 0.95, 0.6))
 	# 門心：亮著的核心；有夜殼時外面一圈殼
 	if active():
-		var heart := Vector2(0, -LOOK_HEIGHT * 0.55 - 6.0)
+		var heart := Vector2(0, -LOOK_HEIGHT * HEART_RATIO)
 		draw_circle(heart, 14.0, Color(1.0, 0.75, 0.4, 0.55 if brain.mode != "stagger" else 0.95))
 		if brain.shell_intact:
 			draw_arc(heart, 40.0, 0.0, TAU, 40, Color(0.7, 0.85, 0.95, 0.35 + shell_progress * 0.6), 4.0)

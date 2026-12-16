@@ -286,7 +286,7 @@ func _test_assets() -> void:
 	for path in [
 		"res://assets/characters/cat/cat-parts.png",
 		"res://assets/enemies/straw-doll-side.png",
-		"res://assets/enemies/stone-gate-sentinel.svg",
+		"res://assets/enemies/stone-gate-front.png",
 		"res://assets/environment/far.png",
 		"res://assets/environment/mid.png",
 		"res://assets/environment/fg.png",
