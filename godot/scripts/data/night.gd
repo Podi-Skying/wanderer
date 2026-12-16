@@ -102,6 +102,20 @@ static func _fix_ints(value: Variant, key: String) -> Variant:
 	return value
 
 
+## 這一夜的調色盤顏色（nights.json 存成 0xRRGGBB 整數）
+static func color(key: String, fallback: Color = Color.WHITE) -> Color:
+	var palette: Dictionary = def.get("palette", {})
+	if not palette.has(key):
+		return fallback
+	return Color.hex((int(palette[key]) << 8) | 0xff)
+
+
+## 夜色：第一夜 0.58，越深的夜整體越暗
+static func darkness_scale() -> float:
+	var palette: Dictionary = def.get("palette", {})
+	return clampf(1.0 - (float(palette.get("darkness", 0.58)) - 0.58) * 1.5, 0.8, 1.1)
+
+
 static func count() -> int:
 	return all.size()
 

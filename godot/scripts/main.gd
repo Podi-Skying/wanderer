@@ -79,7 +79,8 @@ func _ready() -> void:
 	lantern_light.energy = 1.25
 	add_child(lantern_light)
 	var dark := CanvasModulate.new()
-	dark.color = Color(0.46, 0.5, 0.54)
+	dark.color = Color(0.46, 0.5, 0.54) * Night.darkness_scale()
+	dark.color.a = 1.0
 	add_child(dark)
 	_build_foreground()
 	camera = Camera2D.new()
@@ -103,20 +104,21 @@ func _build_background() -> void:
 	sky.scroll_scale = Vector2.ZERO
 	sky.z_index = -30
 	var sky_rect := ColorRect.new()
-	sky_rect.color = Color8(0x0b, 0x14, 0x18)
+	sky_rect.color = Night.color("sky", Color8(0x0b, 0x14, 0x18))
 	sky_rect.size = Vector2(1280, 720)
 	sky.add_child(sky_rect)
 	add_child(sky)
-	_add_layer("res://assets/environment/far.png", 0.15, -20, 1.0)
-	_add_layer("res://assets/environment/mid.png", 0.4, -19, 0.92)
+	# 每一夜用自己的色調蓋在霧林背景上，等 ChatGPT 畫好各夜背景再換圖
+	_add_layer("res://assets/environment/far.png", 0.15, -20, 1.0, Night.color("far_tint"))
+	_add_layer("res://assets/environment/mid.png", 0.4, -19, 0.92, Night.color("mid_tint"))
 
 
 func _build_foreground() -> void:
-	var fg := _add_layer("res://assets/environment/fg.png", 1.2, 40, 0.55)
+	var fg := _add_layer("res://assets/environment/fg.png", 1.2, 40, 0.55, Night.color("mid_tint"))
 	fg.light_mask = 0
 
 
-func _add_layer(path: String, factor: float, z: int, alpha: float) -> Parallax2D:
+func _add_layer(path: String, factor: float, z: int, alpha: float, tint: Color = Color.WHITE) -> Parallax2D:
 	var layer := Parallax2D.new()
 	layer.scroll_scale = Vector2(factor, 0.0)
 	layer.z_index = z
@@ -126,7 +128,7 @@ func _add_layer(path: String, factor: float, z: int, alpha: float) -> Parallax2D
 	sprite.texture = texture
 	sprite.centered = false
 	sprite.scale = Vector2(s, s)
-	sprite.modulate.a = alpha
+	sprite.modulate = Color(tint.r, tint.g, tint.b, alpha)
 	layer.repeat_size = Vector2(texture.get_width() * s, 0.0)
 	layer.repeat_times = 3
 	layer.add_child(sprite)

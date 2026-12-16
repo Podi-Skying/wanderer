@@ -382,6 +382,15 @@ func _compose_baked(rig: Dictionary, anim: Animation, time: float) -> Dictionary
 
 
 func _test_nights_data() -> void:
+	Night.load_night(0)
+	check(Night.color("far_tint") == Color.WHITE, "第一夜背景不上色，保持原圖")
+	check(is_equal_approx(Night.darkness_scale(), 1.0), "第一夜夜色不變")
+	Night.load_night(1)
+	check(Night.color("far_tint") != Color.WHITE and Night.color("far_tint").a == 1.0, "第二夜背景有自己的色調")
+	Night.load_night(6)
+	check(Night.darkness_scale() < 1.0, "第七夜比第一夜暗")
+	check(Night.color("nope", Color.RED) == Color.RED, "沒有的顏色用預設")
+	Night.load_night(0)
 	check(Night.count() == 7, "應該有七夜，得到 %d" % Night.count())
 	Night.load_night(0)
 	check(Night.WIDTH == 6400.0 and Night.ARENA_LEFT == 5120.0 and Night.STONE_GATE_X == 6250.0, "第一夜場地大小")
