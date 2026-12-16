@@ -1,19 +1,33 @@
 import Phaser from 'phaser';
 
 export const COLORS = {
-  ink: 0x11171d,
-  panel: 0x17252a,
-  paper: 0xf1e7d0,
-  muted: 0xb4ae9c,
-  amber: 0xf4b85e,
-  gold: 0xd99b4c,
+  ink: 0x111722,
+  panel: 0x111722,
+  panelRaised: 0x252b48,
+  border: 0xc6a568,
+  paper: 0xe5e0d5,
+  muted: 0xb4b4ad,
+  amber: 0xf1c66d,
+  gold: 0xc6a568,
   teal: 0x79b4a4,
   violet: 0x8976af,
-  red: 0xe57968,
+  red: 0xc97878,
+  health: 0xc97878,
+  energy: 0xf1c66d,
 };
 
 export const SERIF = '"Songti TC", "Noto Serif TC", Georgia, serif';
 export const SANS = '"Avenir Next", "PingFang TC", sans-serif';
+
+export const UI_METRICS = {
+  safeMargin: 26,
+  compactGap: 8,
+  panelRadius: 12,
+  panelStroke: 1,
+  smallText: 12,
+  bodyText: 14,
+  sectionText: 16,
+} as const;
 
 export function addText(
   scene: Phaser.Scene,
@@ -45,7 +59,7 @@ export function drawPanel(
   const panel = scene.add.graphics();
   panel.fillStyle(fill, alpha);
   panel.fillRoundedRect(x, y, width, height, radius);
-  panel.lineStyle(1, 0xe3c997, 0.22);
+  panel.lineStyle(UI_METRICS.panelStroke, COLORS.border, 0.38);
   panel.strokeRoundedRect(x, y, width, height, radius);
   return panel;
 }

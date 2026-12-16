@@ -22,7 +22,7 @@ import {
   trySpendLantern,
   type ActionCombatState,
 } from '../systems/actionCombat';
-import { addText, drawPanel, SERIF } from '../ui/draw';
+import { addText, COLORS, drawPanel, SERIF, UI_METRICS } from '../ui/draw';
 
 const LEVEL_WIDTH = 2_800;
 const FLOOR_TOP = 620;
@@ -45,6 +45,11 @@ interface SkillWidget {
   icon: Phaser.GameObjects.Graphics;
   ring: Phaser.GameObjects.Graphics;
   timer: Phaser.GameObjects.Text;
+  keyBadge: Phaser.GameObjects.Text;
+  background: Phaser.GameObjects.Arc;
+  focus: Phaser.GameObjects.Graphics;
+  hitArea: Phaser.GameObjects.Zone;
+  hovered: boolean;
 }
 
 interface CoinPickup {
@@ -71,12 +76,17 @@ export class ActionAdventureScene extends Phaser.Scene {
   private lanternText!: Phaser.GameObjects.Text;
   private enemyNameText!: Phaser.GameObjects.Text;
   private enemyIntentText!: Phaser.GameObjects.Text;
+  private enemyIntentIcon!: Phaser.GameObjects.Graphics;
   private objectiveText!: Phaser.GameObjects.Text;
+  private nightText!: Phaser.GameObjects.Text;
+  private areaText!: Phaser.GameObjects.Text;
   private currencyText!: Phaser.GameObjects.Text;
   private enemyTelegraph!: Phaser.GameObjects.Graphics;
   private skillWidgets: SkillWidget[] = [];
+  private skillFocusIndex = -1;
   private coinDrops: CoinPickup[] = [];
   private messageText!: Phaser.GameObjects.Text;
+  private skillTooltip!: Phaser.GameObjects.Text;
   private lanternGlow!: Phaser.GameObjects.Graphics;
   private gateGlow!: Phaser.GameObjects.Arc;
   private pausePanel!: Phaser.GameObjects.Container;
@@ -194,7 +204,7 @@ export class ActionAdventureScene extends Phaser.Scene {
     const trunks = this.add.graphics().setScrollFactor(0.38).setDepth(-18);
     for (let x = 100; x < LEVEL_WIDTH + 220; x += 270) {
       const trunkWidth = 30 + (Math.floor(x / 270) % 3) * 17;
-      trunks.fillStyle(0x0a1016, 0.68);
+      trunks.fillStyle(0x101923, 0.56);
       trunks.fillPoints([
         { x: x - trunkWidth, y: 0 }, { x: x + trunkWidth, y: 0 },
         { x: x + trunkWidth * 0.55, y: 325 }, { x: x + trunkWidth * 1.6, y: 385 },
@@ -202,8 +212,8 @@ export class ActionAdventureScene extends Phaser.Scene {
       ], true);
     }
 
-    this.add.rectangle(0, 0, GAME_WIDTH, GAME_HEIGHT, 0x080b11, 0.32)
-      .setOrigin(0, 0).setScrollFactor(0).setDepth(-10);
+    this.add.rectangle(0, 0, GAME_WIDTH, GAME_HEIGHT, COLORS.ink, 0.2)
+      .setOrigin(0, 0).setScrollFactor(0).setDepth(-20);
     this.createGothicRuinsBackdrop();
     const farMist = this.add.ellipse(GAME_WIDTH / 2, 455, 1_100, 98, 0x9ba5bd, 0.12)
       .setBlendMode(Phaser.BlendModes.SCREEN).setScrollFactor(0.18).setDepth(-8);
@@ -216,29 +226,30 @@ export class ActionAdventureScene extends Phaser.Scene {
     const ruins = this.add.graphics().setScrollFactor(0.52).setDepth(-12);
     const windows = [330, 945, 1_590, 2_245, 2_775];
     for (const x of windows) {
-      ruins.fillStyle(0x080e16, 0.84);
+      ruins.fillStyle(0x17212b, 0.72);
       ruins.fillPoints([
         { x: x - 56, y: 420 }, { x: x - 56, y: 232 }, { x, y: 163 },
         { x: x + 56, y: 232 }, { x: x + 56, y: 420 },
       ], true);
-      ruins.fillStyle(0x477e89, 0.24);
+      ruins.fillStyle(0x477e89, 0.34);
       ruins.fillPoints([
         { x: x - 44, y: 397 }, { x: x - 44, y: 237 }, { x, y: 184 },
         { x: x + 44, y: 237 }, { x: x + 44, y: 397 },
       ], true);
-      ruins.fillStyle(0x957bb1, 0.2);
+      ruins.fillStyle(0x957bb1, 0.23);
       ruins.fillTriangle(x - 39, 371, x, 254, x - 5, 385);
-      ruins.fillStyle(0x9cc3bc, 0.18);
+      ruins.fillStyle(0x9cc3bc, 0.22);
       ruins.fillTriangle(x + 38, 371, x + 4, 254, x + 7, 385);
-      ruins.lineStyle(3, 0x111a21, 0.95);
+      ruins.lineStyle(3, 0x26333c, 0.92);
       ruins.lineBetween(x, 190, x, 418);
       ruins.lineBetween(x - 46, 308, x + 46, 308);
-      ruins.lineStyle(8, 0x12181d, 0.9);
+      ruins.lineStyle(8, 0x2a3439, 0.82);
       ruins.lineBetween(x - 67, 420, x + 67, 420);
 
       const pillarX = x + 138;
-      ruins.fillStyle(0x090d12, 0.72);
+      ruins.fillStyle(0x1c252e, 0.82);
       ruins.fillRect(pillarX - 19, 245, 38, 365);
+      ruins.fillStyle(0x303943, 0.86);
       ruins.fillRect(pillarX - 34, 232, 68, 18);
       ruins.fillRect(pillarX - 30, 602, 60, 20);
       ruins.fillPoints([
@@ -247,7 +258,7 @@ export class ActionAdventureScene extends Phaser.Scene {
       ], true);
     }
 
-    ruins.fillStyle(0x070b10, 0.72);
+    ruins.fillStyle(0x111923, 0.52);
     for (let x = 90; x < LEVEL_WIDTH; x += 430) {
       const rootLength = 42 + (Math.floor(x / 430) % 3) * 28;
       ruins.fillPoints([
@@ -292,20 +303,115 @@ export class ActionAdventureScene extends Phaser.Scene {
     const platformY = topY + height / 2;
     const group = ground ? this.groundPlatforms : this.platforms;
     const platform = group.create(centerX, platformY, 'forest-platform') as Phaser.Physics.Arcade.Image;
-    platform.setDisplaySize(width, height).setDepth(-1);
+    platform.setDisplaySize(width, height).setDepth(-1).setVisible(false);
     platform.refreshBody();
-    const moss = this.add.graphics().setDepth(0);
-    moss.fillStyle(0x7c9188, 0.46);
-    moss.fillRoundedRect(centerX - width / 2 + 14, topY - 2, Math.min(width - 28, 96), 5, 2);
-    moss.fillRoundedRect(centerX + width / 2 - Math.min(width - 28, 142), topY - 2, Math.min(width - 28, 128), 4, 2);
-    moss.lineStyle(1, 0x9aabb1, 0.28);
-    moss.lineBetween(centerX - width / 2 + width * 0.34, topY + 9, centerX - width / 2 + width * 0.31, topY + height - 4);
-    moss.lineBetween(centerX + width / 2 - width * 0.29, topY + 11, centerX + width / 2 - width * 0.33, topY + height - 3);
-    for (const sproutX of [centerX - width * 0.38, centerX + width * 0.37]) {
-      moss.fillStyle(0x9c70b2, 0.74);
-      moss.fillCircle(sproutX, topY - 5, 3);
-      moss.fillStyle(0xb597cb, 0.48);
-      moss.fillCircle(sproutX + 5, topY - 7, 2);
+    this.drawPlatformArt(centerX, topY, width, height, ground);
+  }
+
+  private drawPlatformArt(centerX: number, topY: number, width: number, height: number, ground: boolean) {
+    const left = centerX - width / 2;
+    const right = centerX + width / 2;
+    const art = this.add.graphics().setDepth(-0.5);
+    const capDepth = Math.min(ground ? 18 : 9, height);
+    const stoneTones = [0x323849, 0x3a3e50, 0x2e3745, 0x414153];
+
+    // The collision remains rectangular, while the drawn underside breaks into natural rock and roots.
+    const underside = ground ? [
+      new Phaser.Geom.Point(left, topY + capDepth + 5),
+      new Phaser.Geom.Point(left + width * 0.08, topY + capDepth + 15),
+      new Phaser.Geom.Point(left + width * 0.13, topY + height - 16),
+      new Phaser.Geom.Point(left + width * 0.24, topY + height - 5),
+      new Phaser.Geom.Point(left + width * 0.36, topY + height - 19),
+      new Phaser.Geom.Point(left + width * 0.47, topY + height - 3),
+      new Phaser.Geom.Point(left + width * 0.59, topY + height - 12),
+      new Phaser.Geom.Point(left + width * 0.72, topY + height - 2),
+      new Phaser.Geom.Point(left + width * 0.83, topY + height - 22),
+      new Phaser.Geom.Point(left + width * 0.93, topY + height - 9),
+      new Phaser.Geom.Point(right, topY + capDepth + 7),
+    ] : [
+      new Phaser.Geom.Point(left, topY + capDepth + 3),
+      new Phaser.Geom.Point(left + width * 0.3, topY + height - 2),
+      new Phaser.Geom.Point(left + width * 0.52, topY + height - 5),
+      new Phaser.Geom.Point(left + width * 0.74, topY + height - 1),
+      new Phaser.Geom.Point(right, topY + capDepth + 3),
+    ];
+    art.fillStyle(0x151b28, 0.98);
+    art.fillPoints([
+      ...underside,
+      new Phaser.Geom.Point(right, topY + capDepth),
+      new Phaser.Geom.Point(left, topY + capDepth),
+    ], true);
+    if (ground) {
+      art.fillStyle(0x273043, 0.48);
+      art.fillPoints([
+        new Phaser.Geom.Point(left + width * 0.09, topY + capDepth + 18),
+        new Phaser.Geom.Point(left + width * 0.23, topY + capDepth + 24),
+        new Phaser.Geom.Point(left + width * 0.28, topY + height - 24),
+        new Phaser.Geom.Point(left + width * 0.17, topY + height - 34),
+      ], true);
+      art.fillPoints([
+        new Phaser.Geom.Point(left + width * 0.67, topY + capDepth + 17),
+        new Phaser.Geom.Point(left + width * 0.87, topY + capDepth + 23),
+        new Phaser.Geom.Point(left + width * 0.91, topY + height - 30),
+        new Phaser.Geom.Point(left + width * 0.77, topY + height - 18),
+      ], true);
+    }
+
+    let tileIndex = 0;
+    for (let tileX = left; tileX < right; tileIndex += 1) {
+      const tileWidth = Math.min(ground ? 84 + (tileIndex % 3) * 19 : 58 + (tileIndex % 2) * 17, right - tileX);
+      const inset = tileIndex === 0 ? 0 : 2;
+      const tileLeft = tileX + inset;
+      const tileRight = Math.min(right, tileX + tileWidth - 1);
+      const lipY = topY + (tileIndex % 4 === 2 ? 2 : 0);
+      const lowerY = Math.min(topY + capDepth, lipY + (ground ? 13 : 8));
+      art.fillStyle(stoneTones[tileIndex % stoneTones.length], 0.98);
+      art.fillPoints([
+        { x: tileLeft, y: lipY + 3 }, { x: tileLeft + 6, y: lipY },
+        { x: tileRight - 5, y: lipY }, { x: tileRight, y: lipY + 3 },
+        { x: tileRight - 2, y: lowerY }, { x: tileLeft + 2, y: lowerY },
+      ], true);
+      art.lineStyle(1, 0x89909a, 0.26);
+      art.lineBetween(tileLeft + 7, lipY + 2, tileRight - 8, lipY + 2);
+      art.lineStyle(1, 0x141a25, 0.78);
+      art.lineBetween(tileRight - 2, lowerY, tileRight - 4, Math.min(topY + height - 2, lowerY + 9));
+      if (tileIndex % 3 === 1 && tileWidth > 52) {
+        art.lineBetween(tileLeft + tileWidth * 0.63, lipY + 4, tileLeft + tileWidth * 0.58, lowerY - 2);
+        art.lineBetween(tileLeft + tileWidth * 0.58, lowerY - 2, tileLeft + tileWidth * 0.68, lowerY - 5);
+      }
+      tileX += tileWidth;
+    }
+
+    art.lineStyle(1, 0x829185, ground ? 0.44 : 0.34);
+    for (let mossX = left + 26; mossX < right - 18; mossX += ground ? 188 : 104) {
+      const mossWidth = ground ? 28 + (Math.floor(mossX / 188) % 3) * 9 : 24;
+      art.lineBetween(mossX, topY + 1, mossX + mossWidth, topY + 1);
+      art.fillStyle(0x647c70, 0.64);
+      art.fillEllipse(mossX + 5, topY + 2, 11, 4);
+      art.fillEllipse(mossX + mossWidth - 4, topY + 2, 12, 4);
+      if (ground && Math.floor(mossX / 188) % 3 === 0) {
+        art.fillStyle(0x718a78, 0.86);
+        art.fillPoints([
+          { x: mossX + 9, y: topY + 2 }, { x: mossX + 7, y: topY - 7 }, { x: mossX + 13, y: topY + 1 },
+          { x: mossX + 17, y: topY - 5 }, { x: mossX + 17, y: topY + 2 },
+        ], true);
+        art.fillStyle(0x536e67, 0.9);
+        art.fillPoints([
+          { x: mossX + 19, y: topY + 2 }, { x: mossX + 24, y: topY - 6 }, { x: mossX + 23, y: topY + 2 },
+        ], true);
+        art.fillStyle(0x8b77aa, 0.58);
+        art.fillCircle(mossX + mossWidth + 5, topY - 1, 2);
+        art.fillStyle(0xb4a0c5, 0.44);
+        art.fillCircle(mossX + mossWidth + 9, topY - 3, 1.5);
+      }
+    }
+
+    if (ground) {
+      art.lineStyle(2, 0x111722, 0.74);
+      for (let seamX = left + 145; seamX < right; seamX += 263) {
+        art.lineBetween(seamX, topY + capDepth + 4, seamX - 7, Math.min(topY + height - 8, topY + capDepth + 32));
+        art.lineBetween(seamX - 7, topY + capDepth + 32, seamX + 5, Math.min(topY + height - 6, topY + capDepth + 46));
+      }
     }
   }
 
@@ -387,8 +493,9 @@ export class ActionAdventureScene extends Phaser.Scene {
   }
 
   private createHud() {
-    drawPanel(this, 26, 22, 330, 112, 0x10151a, 0.9, 14).setScrollFactor(0).setDepth(100);
-    addText(this, 48, 30, '提燈旅人', 16, '#d8c9ab', { fontFamily: SERIF }).setScrollFactor(0).setDepth(101);
+    const safe = UI_METRICS.safeMargin;
+    drawPanel(this, safe, 22, 330, 112, COLORS.panel, 0.94, UI_METRICS.panelRadius).setScrollFactor(0).setDepth(100);
+    addText(this, 48, 30, '提燈旅人', UI_METRICS.sectionText, '#e5e0d5', { fontFamily: SERIF }).setScrollFactor(0).setDepth(101);
     const coinGlyph = this.add.graphics().setScrollFactor(0).setDepth(102);
     coinGlyph.fillStyle(0x9d712f, 0.92);
     coinGlyph.fillCircle(278, 41, 10);
@@ -398,64 +505,84 @@ export class ActionAdventureScene extends Phaser.Scene {
     coinGlyph.lineBetween(278, 36, 278, 46);
     coinGlyph.lineBetween(275, 38, 281, 38);
     coinGlyph.lineBetween(275, 44, 281, 44);
-    this.currencyText = addText(this, 330, 30, '', 15, '#f0d28c', { fontFamily: SERIF, align: 'right' })
+    this.currencyText = addText(this, 330, 30, '', 15, '#f1c66d', { fontFamily: SERIF, align: 'right' })
       .setOrigin(1, 0).setScrollFactor(0).setDepth(102);
 
-    addText(this, 48, 55, '生命', 14, '#d79d91', { fontFamily: SERIF }).setScrollFactor(0).setDepth(101);
+    addText(this, 48, 55, '生命', UI_METRICS.bodyText, '#c97878', { fontFamily: SERIF }).setScrollFactor(0).setDepth(101);
     this.healthText = addText(this, 330, 54, '', 14, '#f1e8da', { fontFamily: SERIF, align: 'right' })
       .setOrigin(1, 0).setScrollFactor(0).setDepth(101);
     this.healthBar = this.add.graphics().setScrollFactor(0).setDepth(101);
-    addText(this, 48, 81, '提燈能量', 14, '#e2c77f', { fontFamily: SERIF }).setScrollFactor(0).setDepth(101);
+    addText(this, 48, 81, '燈火', UI_METRICS.bodyText, '#f1c66d', { fontFamily: SERIF }).setScrollFactor(0).setDepth(101);
     this.lanternText = addText(this, 330, 80, '', 14, '#f2d89e', { fontFamily: SERIF, align: 'right' })
       .setOrigin(1, 0).setScrollFactor(0).setDepth(101);
     this.lanternBar = this.add.graphics().setScrollFactor(0).setDepth(101);
 
-    drawPanel(this, 470, 22, 340, 80, 0x10151a, 0.88, 14).setScrollFactor(0).setDepth(100);
+    drawPanel(this, 487, 22, 306, 80, COLORS.panel, 0.94, UI_METRICS.panelRadius).setScrollFactor(0).setDepth(100);
     this.enemyNameText = addText(this, GAME_WIDTH / 2, 29, '', 16, '#e8dfcd', { fontFamily: SERIF, align: 'center' })
       .setOrigin(0.5, 0).setScrollFactor(0).setDepth(101);
     this.enemyBar = this.add.graphics().setScrollFactor(0).setDepth(101);
     this.enemyIntentText = addText(this, GAME_WIDTH / 2, 75, '', 14, '#c6b9a2', { fontFamily: SERIF, align: 'center' })
       .setOrigin(0.5, 0).setScrollFactor(0).setDepth(101);
+    this.enemyIntentIcon = this.add.graphics().setScrollFactor(0).setDepth(102);
 
-    drawPanel(this, 936, 22, 318, 56, 0x10151a, 0.84, 12).setScrollFactor(0).setDepth(100);
-    addText(this, 1_094, 30, `第 ${this.run.stageIndex + 1} 夜　・　${this.encounter.name}`, 16, '#e7d9bc', {
+    const rightX = GAME_WIDTH - safe - 326;
+    drawPanel(this, rightX, 22, 326, 80, COLORS.panel, 0.94, UI_METRICS.panelRadius).setScrollFactor(0).setDepth(100);
+    this.nightText = addText(this, rightX + 16, 29, `第 ${this.run.stageIndex + 1} 夜`, 14, '#f1c66d', { fontFamily: SERIF })
+      .setScrollFactor(0).setDepth(101);
+    this.areaText = addText(this, rightX + 310, 29, this.encounter.areaName, 14, '#e5e0d5', { fontFamily: SERIF, align: 'right' })
+      .setOrigin(1, 0).setScrollFactor(0).setDepth(101);
+    this.objectiveText = addText(this, rightX + 163, 56, '', 14, '#e5e0d5', {
       fontFamily: SERIF, align: 'center',
     }).setOrigin(0.5, 0).setScrollFactor(0).setDepth(101);
-    this.objectiveText = addText(this, 1_094, 53, '', 14, '#ddc17e', {
-      fontFamily: SERIF, align: 'center',
-    }).setOrigin(0.5, 0).setScrollFactor(0).setDepth(101);
 
-    drawPanel(this, 26, 598, 235, 64, 0x10151a, 0.84, 15).setScrollFactor(0).setDepth(100);
+    drawPanel(this, safe, 586, 235, 78, COLORS.panel, 0.94, 14).setScrollFactor(0).setDepth(100);
     this.createSkillHotbar();
-    drawPanel(this, GAME_WIDTH / 2 - 398, 673, 796, 34, 0x10151a, 0.76, 10).setScrollFactor(0).setDepth(100);
-    addText(this, GAME_WIDTH / 2, 680, 'A / D 移動　Space 跳躍　Shift 閃避　X 提燈斬　C 星火　E 互動　Esc 暫停', 14, '#ded2bc', {
+    drawPanel(this, GAME_WIDTH / 2 - 252, 673, 504, 34, COLORS.panel, 0.92, 10).setScrollFactor(0).setDepth(100);
+    addText(this, GAME_WIDTH / 2, 680, 'A / D 或 ← / → 移動　・　Space 跳躍　・　E 互動', 13, '#e5e0d5', {
       fontFamily: SERIF, align: 'center',
     }).setOrigin(0.5, 0).setScrollFactor(0).setDepth(101);
-    this.messageText = addText(this, GAME_WIDTH / 2, 615, '', 15, '#f2dfbc', {
-      fontFamily: SERIF, align: 'center', backgroundColor: '#11151ab8', padding: { x: 12, y: 7 },
+    this.messageText = addText(this, GAME_WIDTH / 2, 565, '', 15, '#e5e0d5', {
+      fontFamily: SERIF, align: 'center', backgroundColor: '#111722d9', padding: { x: 12, y: 7 },
     }).setOrigin(0.5, 1).setScrollFactor(0).setDepth(102).setAlpha(0);
+    this.skillTooltip = addText(this, 0, 0, '', 12, '#e5e0d5', {
+      fontFamily: SERIF, align: 'center', backgroundColor: '#252b48f0', padding: { x: 9, y: 5 },
+    }).setOrigin(0.5, 1).setScrollFactor(0).setDepth(110).setAlpha(0);
   }
 
   private createSkillHotbar() {
     const skills: Array<{ x: number; key: string; kind: SkillKind; cooldownMs: number }> = [
-      { x: 66, key: '⇧', kind: 'dash', cooldownMs: 1_100 },
+      { x: 66, key: 'Shift', kind: 'dash', cooldownMs: 1_100 },
       { x: 143, key: 'X', kind: 'slash', cooldownMs: 650 },
       { x: 220, key: 'C', kind: 'spell', cooldownMs: 3_200 },
     ];
     for (const skill of skills) {
       const { x, key, kind, cooldownMs } = skill;
-      const y = 630;
-      this.add.circle(x, y, 26, 0x111820, 0.98).setStrokeStyle(2, 0x716750, 0.92).setScrollFactor(0).setDepth(102);
+      const y = 620;
+      const background = this.add.circle(x, y, 26, COLORS.panelRaised, 0.98)
+        .setStrokeStyle(2, COLORS.border, 0.76).setScrollFactor(0).setDepth(102);
       const icon = this.add.graphics().setScrollFactor(0).setDepth(103);
       this.drawSkillGlyph(icon, x, y, kind);
       const ring = this.add.graphics().setScrollFactor(0).setDepth(104);
       const timer = addText(this, x, y + 1, '', 12, '#fff0d0', {
-        fontFamily: SERIF, fontStyle: 'bold', align: 'center', backgroundColor: '#121820c9', padding: { x: 3, y: 2 },
+        fontFamily: SERIF, fontStyle: 'bold', align: 'center', backgroundColor: '#111722e8', padding: { x: 3, y: 2 },
       }).setOrigin(0.5).setScrollFactor(0).setDepth(105);
-      addText(this, x + 18, y - 18, key, 10, '#e9d7b2', {
-        fontFamily: SERIF, fontStyle: 'bold', align: 'center', backgroundColor: '#354148', padding: { x: 3, y: 1 },
+      const keyBadge = addText(this, x + 17, y - 20, key, 9, '#e5e0d5', {
+        fontFamily: SERIF, fontStyle: 'bold', align: 'center', backgroundColor: '#252b48', padding: { x: 4, y: 2 },
       }).setOrigin(0.5).setScrollFactor(0).setDepth(106);
-      this.skillWidgets.push({ x, y, key, kind, cooldownMs, icon, ring, timer });
+      const focus = this.add.graphics().setScrollFactor(0).setDepth(107);
+      const hitArea = this.add.zone(x, y, 68, 68).setScrollFactor(0).setDepth(108)
+        .setInteractive({ useHandCursor: true });
+      const widget: SkillWidget = { x, y, key, kind, cooldownMs, icon, ring, timer, keyBadge, background, focus, hitArea, hovered: false };
+      hitArea.on('pointerover', () => {
+        widget.hovered = true;
+        this.updateSkillHud(this.time.now);
+      });
+      hitArea.on('pointerout', () => {
+        widget.hovered = false;
+        this.updateSkillHud(this.time.now);
+      });
+      hitArea.on('pointerdown', () => this.activateSkill(widget));
+      this.skillWidgets.push(widget);
     }
   }
 
@@ -486,50 +613,99 @@ export class ActionAdventureScene extends Phaser.Scene {
   private createPausePanel() {
     this.pausePanel = this.add.container(0, 0).setScrollFactor(0).setDepth(200).setVisible(false);
     const veil = this.add.rectangle(GAME_WIDTH / 2, GAME_HEIGHT / 2, GAME_WIDTH, GAME_HEIGHT, 0x07090d, 0.68);
-    const panel = drawPanel(this, GAME_WIDTH / 2 - 216, GAME_HEIGHT / 2 - 108, 432, 216, 0x141a20, 0.98, 20);
-    const title = addText(this, GAME_WIDTH / 2, GAME_HEIGHT / 2 - 58, '旅途暫歇', 30, '#f1e5cf', { fontFamily: SERIF, align: 'center' }).setOrigin(0.5);
-    const hint = addText(this, GAME_WIDTH / 2, GAME_HEIGHT / 2 + 4, '按 Esc 繼續　・　R 從本夜重新開始', 15, '#d0c5b3', { fontFamily: SERIF, align: 'center' }).setOrigin(0.5);
-    this.pausePanel.add([veil, panel, title, hint]);
+    const centerX = GAME_WIDTH / 2;
+    const centerY = GAME_HEIGHT / 2;
+    const panel = drawPanel(this, centerX - 292, centerY - 132, 584, 264, COLORS.panel, 0.98, 18);
+    const title = addText(this, centerX, centerY - 91, '旅途暫歇', 28, '#e5e0d5', { fontFamily: SERIF, align: 'center' }).setOrigin(0.5);
+    const primaryHelp = addText(this, centerX, centerY - 32, 'A / D 或 ← / → 移動　・　Space 跳躍　・　靠近石門按 E', 14, '#e5e0d5', { fontFamily: SERIF, align: 'center' }).setOrigin(0.5);
+    const skillHelp = addText(this, centerX, centerY + 9, 'Shift 閃避　・　X 提燈斬　・　C 星火　・　Tab 選技能 / Enter 使用', 14, '#c6c4bc', { fontFamily: SERIF, align: 'center' }).setOrigin(0.5);
+    const hint = addText(this, centerX, centerY + 74, '按 Esc 繼續旅程', 15, '#f1c66d', { fontFamily: SERIF, align: 'center' }).setOrigin(0.5);
+    this.pausePanel.add([veil, panel, title, primaryHelp, skillHelp, hint]);
   }
 
   private updateHud() {
+    this.nightText.setText(`第 ${this.run.stageIndex + 1} 夜`);
+    this.areaText.setText(this.encounter.areaName);
     this.healthText.setText(`${Math.ceil(this.state.playerHealth)} / ${this.state.maxPlayerHealth}`);
     this.lanternText.setText(`${Math.floor(this.state.lanternEnergy)} / ${this.state.maxLanternEnergy}`);
     this.currencyText.setText(`${this.profile.currency}`);
-    this.drawMeter(this.healthBar, 48, 72, 282, 8, this.state.playerHealth / this.state.maxPlayerHealth, 0xc36f68);
-    this.drawMeter(this.lanternBar, 48, 98, 282, 8, this.state.lanternEnergy / this.state.maxLanternEnergy, 0xd7ad5b);
+    this.drawMeter(this.healthBar, 48, 72, 282, 8, this.state.playerHealth / this.state.maxPlayerHealth, COLORS.health);
+    this.drawMeter(this.lanternBar, 48, 98, 282, 8, this.state.lanternEnergy / this.state.maxLanternEnergy, COLORS.energy);
     this.enemyNameText.setText(this.enemyDefeated ? `${this.encounter.name}　・　已擊退` : this.encounter.name);
     this.drawMeter(this.enemyBar, GAME_WIDTH / 2 - 128, 54, 256, 8, this.state.enemyHealth / this.state.maxEnemyHealth, 0xa4585d);
     this.enemyIntentText.setText(this.enemyDefeated
-      ? `通往下一夜的石門已甦醒　・　獎勵 ${ENCOUNTER_REWARDS[this.run.stageIndex]} 夜行幣`
-      : this.enemyWindupUntil > 0 ? `危險　・　${this.encounter.attackName} 即將落下` : `敵人意圖　・　${this.encounter.attackName}`);
+      ? `夜行幣已散落　・　獎勵 ${ENCOUNTER_REWARDS[this.run.stageIndex]} 枚`
+      : this.enemyWindupUntil > 0
+        ? `即將攻擊　・　${this.encounter.attackName}　${this.encounter.attackDamage}`
+        : `敵人意圖　・　${this.encounter.attackName}　${this.encounter.attackDamage}`);
     this.enemyIntentText.setColor(this.enemyWindupUntil > 0 ? '#f08b78' : '#c6b9a2');
-    this.objectiveText.setText(this.enemyDefeated ? '前往石門　・　按 E 穿越' : '擊退守衛，喚醒石門');
+    this.drawEnemyIntentIcon();
+    const gateX = LEVEL_WIDTH - 145;
+    const nearGate = Math.abs(this.player.x - gateX) <= 110;
+    this.objectiveText.setText(this.enemyDefeated
+      ? nearGate ? '按 E 穿越石門' : '前往已甦醒的石門'
+      : '擊退守衛，喚醒石門');
+    this.objectiveText.setColor(this.enemyDefeated && nearGate ? '#f1c66d' : '#e5e0d5');
+  }
+
+  private drawEnemyIntentIcon() {
+    this.enemyIntentIcon.clear();
+    if (this.enemyDefeated) return;
+    const color = this.enemyWindupUntil > 0 ? COLORS.red : COLORS.border;
+    this.enemyIntentIcon.lineStyle(2, color, 0.9);
+    this.enemyIntentIcon.lineBetween(527, 78, 539, 91);
+    this.enemyIntentIcon.lineBetween(533, 77, 526, 84);
+    this.enemyIntentIcon.lineBetween(536, 88, 543, 82);
+    this.enemyIntentIcon.lineBetween(523, 80, 527, 76);
+    this.enemyIntentIcon.lineBetween(539, 93, 543, 89);
   }
 
   private updateSkillHud(time: number) {
     const cooldownEnds = { dash: this.nextDashAt, slash: this.nextMeleeAt, spell: this.nextSpellAt };
-    for (const widget of this.skillWidgets) {
+    let tooltipWidget: SkillWidget | undefined;
+    for (let index = 0; index < this.skillWidgets.length; index += 1) {
+      const widget = this.skillWidgets[index];
       const remaining = Math.max(0, cooldownEnds[widget.kind] - time);
-      const ready = remaining === 0;
+      const needsEnergy = widget.kind === 'spell' && this.state.lanternEnergy < ACTION_RULES.spellCost;
+      const ready = remaining === 0 && !needsEnergy && !this.enemyDefeated;
       const progress = Phaser.Math.Clamp(1 - remaining / widget.cooldownMs, 0, 1);
-      widget.icon.setAlpha(ready ? 1 : 0.34);
-      widget.timer.setText(ready ? '' : `${(remaining / 1_000).toFixed(1)}`);
+      widget.icon.setAlpha(ready ? 1 : needsEnergy ? 0.46 : 0.34);
+      widget.timer.setText(remaining > 0 ? `${(remaining / 1_000).toFixed(1)}` : needsEnergy ? '不足' : '');
+      widget.timer.setColor(needsEnergy ? '#c97878' : '#e5e0d5');
+      widget.background.setStrokeStyle(2, ready ? COLORS.border : needsEnergy ? COLORS.red : 0x858891, ready ? 0.88 : 0.72);
       widget.ring.clear();
-      widget.ring.lineStyle(3, ready ? 0xd3b67b : 0x9aa5a6, ready ? 0.94 : 0.82);
-      if (ready) {
+      widget.ring.lineStyle(3, ready ? COLORS.energy : needsEnergy ? COLORS.red : 0x858891, ready ? 0.94 : 0.82);
+      if (remaining === 0) {
         widget.ring.strokeCircle(widget.x, widget.y, 29);
       } else if (progress > 0.01) {
         widget.ring.beginPath();
         widget.ring.arc(widget.x, widget.y, 29, -90, -90 + progress * 360, false);
         widget.ring.strokePath();
       }
+      const focused = index === this.skillFocusIndex;
+      widget.focus.clear();
+      if (focused) {
+        widget.focus.lineStyle(2, COLORS.energy, 0.96);
+        widget.focus.strokeCircle(widget.x, widget.y, 34);
+      }
+      if (widget.hovered || focused) tooltipWidget = widget;
     }
+    if (!tooltipWidget) {
+      this.skillTooltip.setAlpha(0);
+      return;
+    }
+    const activeWidget = tooltipWidget;
+    const remaining = Math.max(0, cooldownEnds[activeWidget.kind] - time);
+    const name = activeWidget.kind === 'dash' ? '迅影閃避' : activeWidget.kind === 'slash' ? '提燈斬' : '星火';
+    const state = remaining > 0 ? `冷卻 ${(remaining / 1_000).toFixed(1)} 秒`
+      : activeWidget.kind === 'spell' && this.state.lanternEnergy < ACTION_RULES.spellCost ? `燈火不足 ${ACTION_RULES.spellCost}`
+        : this.enemyDefeated ? '本夜戰鬥已結束' : '可使用';
+    this.skillTooltip.setText(`${name}　・　${state}`).setPosition(activeWidget.x, 575).setAlpha(1);
   }
 
   private drawMeter(graphics: Phaser.GameObjects.Graphics, x: number, y: number, width: number, height: number, ratio: number, color: number) {
     graphics.clear();
-    graphics.fillStyle(0x283138, 0.96);
+    graphics.fillStyle(COLORS.panelRaised, 0.96);
     graphics.fillRoundedRect(x, y, width, height, height / 2);
     graphics.fillStyle(color, 0.96);
     graphics.fillRoundedRect(x, y, Math.max(0, width * Phaser.Math.Clamp(ratio, 0, 1)), height, height / 2);
@@ -622,12 +798,30 @@ export class ActionAdventureScene extends Phaser.Scene {
     this.showMessage(`${message}　-${amount}`, 760);
     if (this.state.enemyHealth <= 0) {
       this.enemyDefeated = true;
-      this.enemy.setAlpha(0.38);
-      this.enemyShadow.setAlpha(0.25);
       this.enemyWindupUntil = 0;
       this.enemyTelegraph.clear();
       this.gateGlow.setFillStyle(0xffd77f, 0.66);
+      this.enemyProjectile?.destroy();
+      this.enemyProjectile = null;
       this.dropCoins();
+      this.tweens.killTweensOf(this.enemy);
+      this.tweens.killTweensOf(this.enemyAura);
+      if (this.reducedMotion) {
+        this.enemy.destroy();
+        this.enemyShadow.destroy();
+        this.enemyAura.destroy();
+      } else {
+        this.tweens.add({
+          targets: [this.enemy, this.enemyShadow, this.enemyAura],
+          alpha: 0,
+          duration: 420,
+          onComplete: () => {
+            this.enemy.destroy();
+            this.enemyShadow.destroy();
+            this.enemyAura.destroy();
+          },
+        });
+      }
       this.showMessage('守衛倒下，夜行幣散落在地', 2_100);
     }
   }
@@ -790,6 +984,18 @@ export class ActionAdventureScene extends Phaser.Scene {
 
   private handleKeyDown(event: KeyboardEvent) {
     if (event.repeat) return;
+    if (event.code === 'Tab' && !this.isPaused && !this.hasResolved && this.skillWidgets.length > 0) {
+      event.preventDefault();
+      const direction = event.shiftKey ? -1 : 1;
+      this.skillFocusIndex = (this.skillFocusIndex + direction + this.skillWidgets.length) % this.skillWidgets.length;
+      this.updateSkillHud(this.time.now);
+      return;
+    }
+    if (event.code === 'Enter' && this.skillFocusIndex >= 0 && !this.isPaused && !this.hasResolved) {
+      event.preventDefault();
+      this.activateSkill(this.skillWidgets[this.skillFocusIndex]);
+      return;
+    }
     if (event.code === 'Escape' && !this.hasResolved) {
       this.isPaused = !this.isPaused;
       this.pausePanel.setVisible(this.isPaused);
@@ -804,6 +1010,15 @@ export class ActionAdventureScene extends Phaser.Scene {
       return;
     }
     if (event.code === 'KeyE' && !this.isPaused && !this.hasResolved) this.interactWithGate();
+  }
+
+  private activateSkill(widget: SkillWidget) {
+    if (this.isPaused || this.hasResolved) return;
+    const time = this.time.now;
+    if (widget.kind === 'dash') this.dash(time);
+    else if (widget.kind === 'slash') this.melee(time);
+    else this.castSpell(time);
+    this.updateSkillHud(time);
   }
 
   private interactWithGate() {

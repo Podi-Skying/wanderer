@@ -85,8 +85,8 @@ export class MenuScene extends Phaser.Scene {
     prologueButton.hitArea.setDepth(6);
 
     drawPanel(this, 108, 592, 420, 67, 0x17242a, 0.76, 13);
-    addText(this, 128, 607, '橫向捲軸　・　即時動作戰鬥', 16, '#e7d9bc', { fontFamily: SERIF });
-    addText(this, 128, 631, 'A / D 移動，Space 跳躍，X 攻擊，C 施法' , 13, '#b8ad9a', { fontFamily: SERIF });
+    addText(this, 128, 607, '橫向捲軸　・　即時動作戰鬥', 16, '#e5e0d5', { fontFamily: SERIF });
+    addText(this, 128, 631, 'A / D 或方向鍵移動　・　Space 跳躍　・　戰鬥中可用滑鼠操作技能', 13, '#b8b4ad', { fontFamily: SERIF });
 
     addText(this, 1_155, 663, '第一章　霧林之門', 15, '#dfd0b1', {
       fontFamily: SERIF,
