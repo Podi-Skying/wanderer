@@ -457,8 +457,24 @@ func _process(_delta: float) -> void:
 	if shot_dir == "" or smoke_total <= 0:
 		return
 	var frame := smoke_total - smoke_frames
-	if frame in SHOT_FRAMES and not shots_taken.has(frame):
+	if frame in SHOT_FRAMES or _doll_in_view():
+		if shots_taken.has(frame):
+			return
 		shots_taken[frame] = true
 		var image := get_viewport().get_texture().get_image()
 		if image != null:
 			image.save_png("%s/f_%04d.png" % [shot_dir, frame])
+
+
+## 截圖用：第一次有稻草傀儡走進鏡頭時多截一張，確認它的圖有載入
+var doll_shot_done := false
+
+
+func _doll_in_view() -> bool:
+	if doll_shot_done:
+		return false
+	for doll in enemies:
+		if doll.alive() and absf(doll.position.x - camera.position.x) < 260.0:
+			doll_shot_done = true
+			return true
+	return false
