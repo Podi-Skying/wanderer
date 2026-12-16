@@ -94,7 +94,7 @@ export interface TutorialHint {
 
 /** 走到這些位置時在畫面下方出現一次的操作提示 */
 export const TUTORIAL_HINTS: readonly TutorialHint[] = [
-  { x: 520, text: 'Space 跳躍　・　再按一次二段跳', padText: 'A 跳躍　・　再按一次二段跳' },
+  { x: 520, text: 'Space 跳躍　・　按久一點跳得更高', padText: 'A 跳躍　・　按久一點跳得更高' },
   { x: 1_250, text: 'Shift 閃避　・　閃避瞬間不會受傷，可以穿過荊棘', padText: 'LB 閃避　・　閃避瞬間不會受傷，可以穿過荊棘' },
   { x: 1_850, text: 'X 提燈斬　・　連按三下打出三段連擊', padText: 'X 提燈斬　・　連按三下打出三段連擊' },
   { x: 2_450, text: '按住 V 舉燈　・　燈光會照出沙文鋪成的路', padText: '按住 RT 舉燈　・　燈光會照出沙文鋪成的路' },

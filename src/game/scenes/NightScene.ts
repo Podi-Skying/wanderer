@@ -1,15 +1,12 @@
 import Phaser from 'phaser';
 import { GAME_HEIGHT, GAME_WIDTH } from '../config';
 import { ACTION_RULES, canJumpFromGroundGrace, COMBAT_FEEL, cutJumpVelocity, hasBufferedJump } from '../data/actionTuning';
-import {
-  BOSS_LINES, ENEMY_SPAWNS, GROUND_SEGMENTS, LAMP_STANDS, LEDGES, MOTH, MOTH_SPAWNS, NIGHT_ONE, THORN_CYCLE, THORN_ROWS,
-  thornsOut, TUTORIAL_HINTS, VEILED_PLATFORMS, veiledPlatformSolid, type EnemySpawn, type LampStandDefinition,
-} from '../data/nightOneLevel';
+import { MOTH, THORN_CYCLE, thornsOut, veiledPlatformSolid, type LampStandDefinition } from '../data/nightOneLevel';
+import { abilitiesBefore, nightAt, NIGHTS, type NightDefinition, type NightEnemySpawn } from '../data/nights';
 import { lanternLightRadius } from '../systems/actionCombat';
 import {
-  advanceAdventure, collectStarSand, createAdventureRun, loadAdventureProfile, recordEncounterVictory,
-  saveAdventureCheckpoint, saveAdventureProfile, STONE_GATE_CHAPTER_ID, unlockQSkill, unlockStoryChapter,
-  type AdventureProfile, type AdventureRun,
+  clearAdventureCheckpoint, collectStarSand, createAdventureRun, loadAdventureProfile, saveAdventureCheckpoint,
+  saveAdventureProfile, STONE_GATE_CHAPTER_ID, unlockQSkill, type AdventureProfile, type AdventureRun,
 } from '../systems/adventure';
 import {
   createEnemyBrain, damageEnemyBrain, exposeShell, stepEnemy, stepMoth, type EnemyBrain, type MothState,
@@ -18,20 +15,27 @@ import {
   advanceCombo, cancelCombo, comboDamageFor, createComboState, isFinisher, markHitResolved, pressAttack, type ComboState,
 } from '../systems/meleeCombo';
 import {
-  awakenBoss, createStoneGateBoss, damageBoss, exposeBossShell, slamHits, stepBoss, STONE_GATE,
-  type BossAttack, type BossEvent, type BossState,
-} from '../systems/stoneGateBoss';
+  awakenNightBoss, bossWindupMs, chargeHits, createBoss, damageNightBoss, exposeNightBossShell, groundSlamHits, stepNightBoss,
+  volleyTargets, type BossAttack, type BossDefinition, type BossEvent, type BossState,
+} from '../systems/bossBrain';
+import {
+  ABILITIES, completeNight, grantAbility, hasAbility, nightIndexOf, type AbilityId,
+} from '../systems/journey';
+import {
+  canAirDash, inkLineLaunch, maxJumps, nearestInkHook, puppetBreaksWall, QUICKSAND_SINK_LIMIT_PX, quicksandAt,
+  quicksandEffect, type InkHook,
+} from '../systems/traversal';
+import { STONE_GATE_BOSS } from '../systems/stoneGateBoss';
 import { addText, COLORS, SERIF } from '../ui/draw';
 
 /**
- * 第 1 夜垂直切片：霧林邊境 → 石門守像。
- * 一個連續的橫向關卡，取代原本「一場景一隻敵人」的第 1 夜。
- * 第 2 夜之後仍交給 ActionAdventureScene。
+ * 七夜共用的橫向關卡場景。關卡內容全部來自 data/nights.ts：
+ * 進場時依存檔的 nightIndex 讀出那一夜，蓋地形、燈臺、敵人與頭目。
+ * 第一夜就是垂直切片（霧林邊境 → 石門守像）；第七夜打完旅程結束。
  */
 
-const G = NIGHT_ONE.groundTop;
+const G = 600;
 const HERO_SCALE = 0.22;
-const BOSS_SCALE = 360 / 512;
 const DASH_SPEED = COMBAT_FEEL.dashDistancePx / (COMBAT_FEEL.dashDurationMs / 1_000);
 const MAX_HEALTH = ACTION_RULES.maxPlayerHealth;
 const MAX_ENERGY = ACTION_RULES.maxLanternEnergy;
@@ -41,7 +45,7 @@ type KeyMap = Record<KeyName, Phaser.Input.Keyboard.Key>;
 type PadButtons = { jump: boolean; dash: boolean; melee: boolean; starfire: boolean; skill: boolean; interact: boolean; pause: boolean; raise: boolean };
 
 interface EnemyActor {
-  spawn: EnemySpawn;
+  spawn: NightEnemySpawn;
   brain: EnemyBrain;
   sprite: Phaser.GameObjects.Image;
   shell: Phaser.GameObjects.Graphics;
@@ -78,9 +82,10 @@ interface MistWave {
   right: number;
   hitDone: boolean;
   view: Phaser.GameObjects.Graphics;
+  damage: number;
 }
 
-export class NightOneScene extends Phaser.Scene {
+export class NightScene extends Phaser.Scene {
   private run!: AdventureRun;
   private profile!: AdventureProfile;
   private keys!: KeyMap;
@@ -116,7 +121,7 @@ export class NightOneScene extends Phaser.Scene {
   private poseFrame = 0;
   private nextStarfireAt = 0;
   private nextSkillAt = 0;
-  private lastSafeX: number = NIGHT_ONE.heroStartX;
+  private lastSafeX = 160;
   private raised = false;
   private lastRaisedAt = Number.NEGATIVE_INFINITY;
   private combo: ComboState = createComboState();
@@ -136,7 +141,11 @@ export class NightOneScene extends Phaser.Scene {
   private hintsShown = new Set<number>();
   private currentLamp: LampStandDefinition | null = null;
 
-  private boss: BossState = createStoneGateBoss();
+  private night: NightDefinition = NIGHTS[0];
+  private bossDef: BossDefinition = STONE_GATE_BOSS;
+  private bossScale = 360 / 512;
+  private bossX = 0;
+  private boss: BossState = createBoss(STONE_GATE_BOSS);
   private bossSprite!: Phaser.GameObjects.Image;
   private bossHeart!: Phaser.GameObjects.Graphics;
   private bossCrack!: Phaser.GameObjects.Graphics;
@@ -150,6 +159,20 @@ export class NightOneScene extends Phaser.Scene {
   private telegraphEndsAt = 0;
   private telegraphStartedAt = 0;
   private stoneGateGlow!: Phaser.GameObjects.Image;
+  private charge: { from: number; to: number; startedAt: number; durationMs: number; damage: number; hitDone: boolean } | null = null;
+  private chargeTarget = 0;
+  private volleyMarks: { x: number; view: Phaser.GameObjects.Ellipse }[] = [];
+
+  private blocks!: Phaser.Physics.Arcade.StaticGroup;
+  private brokenBlocks = new Set<number>();
+  private blockViews: Phaser.GameObjects.Graphics[] = [];
+  private poolFloors!: Phaser.Physics.Arcade.StaticGroup;
+  private terrainFx!: Phaser.GameObjects.Graphics;
+  private sinkDepth = 0;
+  private swimming = false;
+  private zipHook: InkHook | null = null;
+  private zipUntil = 0;
+  private inkLine!: Phaser.GameObjects.Graphics;
 
   private hud!: Phaser.GameObjects.Graphics;
   private sandText!: Phaser.GameObjects.Text;
@@ -159,17 +182,27 @@ export class NightOneScene extends Phaser.Scene {
   private pausePanel!: Phaser.GameObjects.Container;
 
   constructor() {
-    super('NightOneScene');
+    super('NightScene');
   }
 
   create() {
-    this.resetFields();
     this.run = (this.registry.get('adventureRun') as AdventureRun | undefined) ?? createAdventureRun();
     this.profile = (this.registry.get('adventureProfile') as AdventureProfile | undefined) ?? loadAdventureProfile();
+    this.night = nightAt(nightIndexOf(this.run));
+    // 舊存檔或直接跳關時，補上前面幾夜應有的能力
+    abilitiesBefore(this.night.index).forEach((id) => { this.run = grantAbility(this.run, id); });
+    this.run = { ...this.run, nightIndex: this.night.index };
+    this.registry.set('adventureRun', this.run);
+    this.bossDef = this.night.boss.def;
+    this.bossX = this.night.bossX;
+    this.resetFields();
     this.health = Phaser.Math.Clamp(this.run.playerHealth || MAX_HEALTH, 1, MAX_HEALTH);
     this.energy = Phaser.Math.Clamp(this.run.checkpoint?.lanternEnergy ?? MAX_ENERGY, 0, MAX_ENERGY);
     this.reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    this.physics.world.setBounds(0, 0, NIGHT_ONE.width, GAME_HEIGHT + 400);
+    this.physics.world.setBounds(0, 0, this.night.width, GAME_HEIGHT + 400);
+    const bossSource = this.textures.exists(this.night.boss.look.texture)
+      ? this.textures.get(this.night.boss.look.texture).getSourceImage().height : 512;
+    this.bossScale = this.night.boss.look.height / (bossSource || 512);
 
     this.createTextures();
     this.createBackground();
@@ -190,19 +223,26 @@ export class NightOneScene extends Phaser.Scene {
       this.currentLamp = spawnLamp;
       this.litLamps.add(spawnLamp.id);
       this.lampsSpoken.add(spawnLamp.id);
-      LAMP_STANDS.filter((stand) => stand.x <= spawnLamp.x).forEach((stand) => {
+      this.night.lamps.filter((stand) => stand.x <= spawnLamp.x).forEach((stand) => {
         this.litLamps.add(stand.id);
         this.lampsSpoken.add(stand.id);
       });
       this.refreshLampViews();
-      this.hintsShown = new Set(TUTORIAL_HINTS.map((_, index) => index).filter((index) => TUTORIAL_HINTS[index].x < spawnLamp.x));
+      this.hintsShown = new Set(this.night.hints.map((_, index) => index).filter((index) => this.night.hints[index].x < spawnLamp.x));
     }
 
-    this.cameras.main.setBounds(0, 0, NIGHT_ONE.width, GAME_HEIGHT);
+    this.cameras.main.setBounds(0, 0, this.night.width, GAME_HEIGHT);
     this.cameras.main.startFollow(this.player, true, 0.09, 0.08);
     this.cameras.main.setFollowOffset(-120, 40);
     this.cameras.main.fadeIn(500, 5, 8, 12);
-    this.showMessage(spawnLamp ? `${spawnLamp.name}　・　燈火帶你回來了` : '第一夜　霧林邊境', 2_600);
+    if (spawnLamp) {
+      this.showMessage(`${spawnLamp.name}　・　燈火帶你回來了`, 2_600);
+    } else {
+      this.speak([
+        `${this.night.ordinal}　${this.night.area}`,
+        `${this.night.storyteller}〈${this.night.story}〉`,
+      ], 2_000);
+    }
   }
 
   private resetFields() {
@@ -221,7 +261,15 @@ export class NightOneScene extends Phaser.Scene {
     this.rocks = [];
     this.mistWave = null;
     this.telegraphAttack = null;
-    this.boss = createStoneGateBoss();
+    this.boss = createBoss(this.bossDef);
+    this.charge = null;
+    this.volleyMarks = [];
+    this.brokenBlocks = new Set();
+    this.blockViews = [];
+    this.sinkDepth = 0;
+    this.swimming = false;
+    this.zipHook = null;
+    this.zipUntil = 0;
     this.arenaLocked = false;
     this.combo = createComboState();
     this.facing = 1;
@@ -236,7 +284,7 @@ export class NightOneScene extends Phaser.Scene {
     this.poseUntil = 0;
     this.nextStarfireAt = 0;
     this.nextSkillAt = 0;
-    this.lastSafeX = NIGHT_ONE.heroStartX;
+    this.lastSafeX = this.night.heroStartX;
     this.raised = false;
     this.lastRaisedAt = Number.NEGATIVE_INFINITY;
     this.paused = false;
@@ -246,9 +294,10 @@ export class NightOneScene extends Phaser.Scene {
   /** 從存檔的燈臺位置決定出生點；第 1 夜頭目關直接從石門前燈臺開始 */
   private spawnLamp(): LampStandDefinition | null {
     const checkpointX = this.run.checkpoint?.x;
-    const saved = LAMP_STANDS.find((stand) => stand.x === checkpointX);
+    const saved = this.night.lamps.find((stand) => stand.x === checkpointX);
     if (saved) return saved;
-    if (this.run.stageIndex === 1) return LAMP_STANDS[LAMP_STANDS.length - 1];
+    // 舊存檔：第一夜的 stageIndex 1 代表已經打到石門守像前
+    if (this.night.index === 0 && this.run.stageIndex === 1) return this.night.lamps[this.night.lamps.length - 1];
     return null;
   }
 
@@ -334,20 +383,23 @@ export class NightOneScene extends Phaser.Scene {
   }
 
   private createBackground() {
-    this.add.rectangle(0, 0, GAME_WIDTH, GAME_HEIGHT, 0x0b1418).setOrigin(0).setScrollFactor(0).setDepth(-20);
+    const palette = this.night.palette;
+    this.add.rectangle(0, 0, GAME_WIDTH, GAME_HEIGHT, palette.sky).setOrigin(0).setScrollFactor(0).setDepth(-20);
     const farKey = this.textures.exists('n1-far') ? 'n1-far' : 'mist-far';
     const midKey = this.textures.exists('n1-mid') ? 'n1-mid' : 'mist-mid';
     this.farLayer = this.add.tileSprite(0, 0, GAME_WIDTH, GAME_HEIGHT, farKey).setOrigin(0).setScrollFactor(0).setDepth(-19);
     this.midLayer = this.add.tileSprite(0, 0, GAME_WIDTH, GAME_HEIGHT, midKey).setOrigin(0).setScrollFactor(0).setDepth(-18);
     this.midLayer.setAlpha(0.92);
+    this.farLayer.setTint(palette.farTint);
+    this.midLayer.setTint(palette.midTint);
     for (let i = 0; i < 2; i += 1) {
       const fog = this.add.tileSprite(0, 330 + i * 150, GAME_WIDTH, 260, 'n1-mist')
         .setOrigin(0).setScrollFactor(0).setDepth(-17 + i * 30).setAlpha(i === 0 ? 0.32 : 0.18)
-        .setTileScale(4, 1.2);
+        .setTileScale(4, 1.2).setTint(palette.fogTint);
       this.fogLayers.push(fog);
     }
     this.fgLayer = this.add.tileSprite(0, 0, GAME_WIDTH, GAME_HEIGHT, 'mist-fg').setOrigin(0).setScrollFactor(0).setDepth(40);
-    this.fgLayer.setAlpha(0.82);
+    this.fgLayer.setAlpha(0.82).setTint(palette.midTint);
 
     // 飄浮的燈塵
     this.add.particles(0, 0, 'n1-dot', {
@@ -358,42 +410,45 @@ export class NightOneScene extends Phaser.Scene {
   }
 
   private createLevel() {
+    const palette = this.night.palette;
     this.ground = this.physics.add.staticGroup();
     this.ledges = this.physics.add.staticGroup();
     this.veiled = this.physics.add.staticGroup();
+    this.blocks = this.physics.add.staticGroup();
+    this.poolFloors = this.physics.add.staticGroup();
     const art = this.add.graphics().setDepth(5);
 
-    GROUND_SEGMENTS.forEach(({ from, to }) => {
+    this.night.ground.forEach(({ from, to }) => {
       const width = to - from;
       const block = this.add.rectangle(from, G, width, 160, 0x000000, 0).setOrigin(0);
       this.physics.add.existing(block, true);
       this.ground.add(block);
-      art.fillStyle(0x141c1c, 1);
+      art.fillStyle(palette.ground, 1);
       art.fillRect(from, G, width, GAME_HEIGHT - G + 40);
-      art.fillStyle(0x24332e, 1);
+      art.fillStyle(palette.groundTop, 1);
       art.fillRect(from, G, width, 10);
-      art.lineStyle(2, 0x6f8f74, 0.55);
+      art.lineStyle(2, palette.groundLine, 0.55);
       art.lineBetween(from, G + 1, to, G + 1);
       for (let x = from + 12; x < to - 8; x += 22) {
         const h = 6 + ((x * 37) % 11);
-        art.lineStyle(1.5, 0x557563, 0.65);
+        art.lineStyle(1.5, palette.grass, 0.65);
         art.lineBetween(x, G + 2, x + 3, G - h);
       }
-      art.fillStyle(0x0b1112, 1);
+      art.fillStyle(0x000000, 0.35);
       art.fillRect(from, G + 60, width, GAME_HEIGHT);
     });
 
-    LEDGES.forEach(({ x, y, width }) => {
+    this.night.ledges.forEach(({ x, y, width }) => {
       const block = this.add.rectangle(x, y, width, 18, 0x000000, 0).setOrigin(0);
       this.physics.add.existing(block, true);
       this.ledges.add(block);
-      art.fillStyle(0x2c2a24, 1);
+      art.fillStyle(palette.ledge, 1);
       art.fillRoundedRect(x, y, width, 18, 5);
-      art.lineStyle(2, 0xa99062, 0.6);
+      art.lineStyle(2, palette.ledgeLine, 0.6);
       art.lineBetween(x + 6, y + 2, x + width - 6, y + 2);
     });
 
-    VEILED_PLATFORMS.forEach(({ x, y, width }) => {
+    this.night.veiled.forEach(({ x, y, width }) => {
       const block = this.add.rectangle(x, y, width, 16, 0x000000, 0).setOrigin(0);
       this.physics.add.existing(block, true);
       this.veiled.add(block);
@@ -408,21 +463,96 @@ export class NightOneScene extends Phaser.Scene {
       }
       this.veiledViews.push(view);
     });
+    if (this.night.veiled.length > 0) {
+      // 斷路底下的沙文刻痕：提示這裡有東西
+      const xs = this.night.veiled.map((platform) => platform.x + platform.width / 2);
+      const center = (Math.min(...xs) + Math.max(...xs)) / 2;
+      const hint = this.add.graphics().setDepth(4);
+      hint.lineStyle(1, 0xc6a568, 0.25);
+      for (let i = 0; i < 6; i += 1) hint.strokeCircle(center, G + 40, 30 + i * 14);
+    }
 
-    THORN_ROWS.forEach(({ x, width }) => {
+    this.night.thorns.forEach(({ x, width }) => {
       const view = this.add.graphics().setDepth(6);
       view.setData('x', x).setData('width', width);
       this.thornViews.push(view);
     });
 
-    // 斷路底下的沙文刻痕：提示這裡有東西
-    const hint = this.add.graphics().setDepth(4);
-    hint.lineStyle(1, 0xc6a568, 0.25);
-    for (let i = 0; i < 6; i += 1) hint.strokeCircle(2_920, G + 40, 30 + i * 14);
+    // 流沙：淺的只是拖慢，深的沒有沙行會被吞下去
+    this.night.quicksand.forEach(({ from, to, deep }) => {
+      art.fillStyle(deep ? 0x8a6a3c : 0xb08a52, 1);
+      art.fillRect(from, G - 2, to - from, 14);
+      for (let x = from + 10; x < to - 10; x += 26) {
+        art.lineStyle(1.5, deep ? 0x5a4426 : 0xd8b878, 0.7);
+        art.beginPath();
+        art.arc(x, G + 6, 9, Math.PI, Math.PI * 2);
+        art.strokePath();
+      }
+    });
+
+    // 實心方塊：高台與裂牆
+    this.night.blocks.forEach((def, index) => {
+      const top = G - def.height;
+      const block = this.add.rectangle(def.x, top, def.width, def.height, 0x000000, 0).setOrigin(0);
+      block.setData('blockIndex', index);
+      this.physics.add.existing(block, true);
+      this.blocks.add(block);
+      const view = this.add.graphics().setDepth(5);
+      view.fillStyle(def.breakable ? palette.ledge : palette.ground, 1);
+      view.fillRect(def.x, top, def.width, def.height);
+      view.lineStyle(2, palette.ledgeLine, 0.6);
+      view.strokeRect(def.x, top, def.width, def.height);
+      if (def.breakable) {
+        // 裂紋
+        view.lineStyle(2, 0xf1c66d, 0.55);
+        for (let y = top + 30; y < G - 20; y += 70) {
+          view.beginPath();
+          view.moveTo(def.x + 8, y);
+          view.lineTo(def.x + def.width / 2, y + 22);
+          view.lineTo(def.x + def.width - 10, y + 8);
+          view.lineTo(def.x + def.width / 2 + 6, y + 44);
+          view.strokePath();
+        }
+      } else {
+        view.fillStyle(palette.groundTop, 1);
+        view.fillRect(def.x, top, def.width, 8);
+      }
+      this.blockViews[index] = view;
+    });
+
+    // 水池：有星潛時池底是實的，可以游過去
+    const canDive = hasAbility(this.run, 'starDive');
+    this.night.pools.forEach(({ from, to, depth }) => {
+      if (canDive) {
+        const floor = this.add.rectangle(from, G + depth, to - from, 40, 0x000000, 0).setOrigin(0);
+        this.physics.add.existing(floor, true);
+        this.poolFloors.add(floor);
+      }
+      const water = this.add.graphics().setDepth(11);
+      water.fillStyle(this.night.id === 'ink-tower' ? 0x101014 : 0x1c3a5a, 0.72);
+      water.fillRect(from, G + 14, to - from, GAME_HEIGHT - G);
+      water.lineStyle(2, 0xbfd8ff, 0.5);
+      for (let x = from; x < to; x += 40) water.lineBetween(x, G + 16, x + 20, G + 12);
+      art.fillStyle(palette.ground, 1);
+      art.fillRect(from, G + depth + 4, to - from, GAME_HEIGHT);
+    });
+
+    // 墨鉤
+    this.night.hooks.forEach(({ x, y }) => {
+      art.lineStyle(2, palette.ledgeLine, 0.5);
+      art.lineBetween(x, 0, x, y - 14);
+      art.fillStyle(0x1a1a1e, 1);
+      art.fillCircle(x, y, 14);
+      art.lineStyle(3, 0xf1c66d, 0.9);
+      art.strokeCircle(x, y, 14);
+    });
+
+    this.terrainFx = this.add.graphics().setDepth(11);
+    this.inkLine = this.add.graphics().setDepth(12);
   }
 
   private createLampStands() {
-    LAMP_STANDS.forEach((stand) => {
+    this.night.lamps.forEach((stand) => {
       const view = this.add.image(stand.x, G, 'n1-lamp').setOrigin(0.5, 1).setDepth(6);
       this.lampViews.set(stand.id, view);
       const glow = this.add.image(stand.x, G - 128, 'n1-glow').setBlendMode(Phaser.BlendModes.ADD)
@@ -432,18 +562,21 @@ export class NightOneScene extends Phaser.Scene {
   }
 
   private refreshLampViews() {
-    LAMP_STANDS.forEach((stand) => {
+    this.night.lamps.forEach((stand) => {
       const glow = this.children.getByName(`${stand.id}-glow`) as Phaser.GameObjects.Image | null;
       glow?.setAlpha(this.litLamps.has(stand.id) ? 0.95 : 0);
     });
   }
 
   private createEnemies() {
-    ENEMY_SPAWNS.forEach((spawn) => {
-      const sprite = this.add.image(spawn.x, G, 'fog-straw-doll-model').setOrigin(0.5, 0.97).setDepth(7);
-      const baseScale = (160 / 512) * spawn.scale;
+    this.night.enemies.forEach((spawn) => {
+      const texture = this.textures.exists(spawn.look.texture) ? spawn.look.texture : 'fog-straw-doll-model';
+      const sprite = this.add.image(spawn.x, G, texture).setOrigin(0.5, 0.97).setDepth(7);
+      const sourceHeight = this.textures.get(texture).getSourceImage().height || 512;
+      const baseScale = (spawn.look.height / sourceHeight) * spawn.scale;
       sprite.setScale(baseScale);
       if (spawn.archetype.shelled) sprite.setTint(0x9fb0b4);
+      else if (spawn.look.tint !== undefined) sprite.setTint(spawn.look.tint);
       const shell = this.add.graphics().setDepth(8);
       const glint = this.add.image(spawn.x, G - 140, 'n1-glow').setBlendMode(Phaser.BlendModes.ADD)
         .setDepth(9).setScale(0.18).setAlpha(0);
@@ -451,7 +584,7 @@ export class NightOneScene extends Phaser.Scene {
         spawn, brain: createEnemyBrain(spawn.archetype), sprite, shell, glint, x: spawn.x, baseScale, pushVelocity: 0,
       });
     });
-    MOTH_SPAWNS.forEach(({ x, y }) => {
+    this.night.moths.forEach(({ x, y }) => {
       const glow = this.add.image(0, 0, 'n1-glow').setBlendMode(Phaser.BlendModes.ADD).setScale(0.22).setAlpha(0.8);
       const wings = this.add.graphics();
       wings.fillStyle(0xd8d0b8, 0.85);
@@ -465,29 +598,30 @@ export class NightOneScene extends Phaser.Scene {
   }
 
   private createBoss() {
-    this.stoneGateGlow = this.add.image(NIGHT_ONE.stoneGateX, G - 170, 'n1-glow').setBlendMode(Phaser.BlendModes.ADD)
+    this.stoneGateGlow = this.add.image(this.night.exitX, G - 170, 'n1-glow').setBlendMode(Phaser.BlendModes.ADD)
       .setDepth(4).setScale(2.2).setAlpha(0);
     const gate = this.add.graphics().setDepth(4);
-    gate.fillStyle(0x2c3233, 1);
-    gate.fillRect(NIGHT_ONE.stoneGateX - 110, G - 360, 40, 360);
-    gate.fillRect(NIGHT_ONE.stoneGateX + 70, G - 360, 40, 360);
-    gate.fillRect(NIGHT_ONE.stoneGateX - 130, G - 390, 260, 40);
-    gate.lineStyle(2, 0xc6a568, 0.35);
-    gate.strokeRect(NIGHT_ONE.stoneGateX - 70, G - 350, 140, 350);
+    gate.fillStyle(this.night.palette.ledge, 1);
+    gate.fillRect(this.night.exitX - 110, G - 360, 40, 360);
+    gate.fillRect(this.night.exitX + 70, G - 360, 40, 360);
+    gate.fillRect(this.night.exitX - 130, G - 390, 260, 40);
+    gate.lineStyle(2, this.night.palette.ledgeLine, 0.35);
+    gate.strokeRect(this.night.exitX - 70, G - 350, 140, 350);
 
     this.bossCrack = this.add.graphics().setDepth(6).setBlendMode(Phaser.BlendModes.ADD);
-    this.bossSprite = this.add.image(NIGHT_ONE.bossX, G + 6, 'stone-gate-sentinel-model').setOrigin(0.5, 1)
-      .setDepth(7).setScale(BOSS_SCALE).setTint(0x8a9190);
+    const look = this.night.boss.look;
+    this.bossSprite = this.add.image(this.bossX, G + 6, look.texture).setOrigin(0.5, 1)
+      .setDepth(7).setScale(this.bossScale).setTint(look.tint ?? 0x8a9190);
     this.bossHeart = this.add.graphics().setDepth(8);
     this.arenaWall = this.add.graphics().setDepth(7).setVisible(false);
     this.arenaWall.fillStyle(0x1c2224, 1);
-    this.arenaWall.fillRect(NIGHT_ONE.arenaLeft - 30, G - 420, 40, 420);
+    this.arenaWall.fillRect(this.night.arenaLeft - 30, G - 420, 40, 420);
     this.arenaWall.lineStyle(2, 0xc6a568, 0.5);
-    this.arenaWall.strokeRect(NIGHT_ONE.arenaLeft - 30, G - 420, 40, 420);
+    this.arenaWall.strokeRect(this.night.arenaLeft - 30, G - 420, 40, 420);
   }
 
   private createPlayer() {
-    this.player = this.physics.add.sprite(NIGHT_ONE.heroStartX, G, 'white-cat-clean', 0)
+    this.player = this.physics.add.sprite(this.night.heroStartX, G, 'white-cat-clean', 0)
       .setOrigin(0.5, 1).setScale(HERO_SCALE).setDepth(10);
     const body = this.player.body as Phaser.Physics.Arcade.Body;
     body.setSize(140, 290).setOffset(186, 210);
@@ -502,6 +636,9 @@ export class NightOneScene extends Phaser.Scene {
     this.physics.add.collider(this.player, this.ledges, undefined, oneWay);
     this.physics.add.collider(this.player, this.veiled, undefined, (playerObject, platformObject) =>
       veiledPlatformSolid(this.raised, this.lastRaisedAt, this.time.now) && oneWay(playerObject, platformObject));
+    this.physics.add.collider(this.player, this.blocks, undefined, (_playerObject, blockObject) =>
+      !this.brokenBlocks.has((blockObject as Phaser.GameObjects.Rectangle).getData('blockIndex') as number));
+    this.physics.add.collider(this.player, this.poolFloors);
 
     if (!this.anims.exists('n1-cat-run')) {
       this.anims.create({
@@ -535,7 +672,9 @@ export class NightOneScene extends Phaser.Scene {
       fontFamily: SERIF, align: 'center', shadow: { color: '#05080c', blur: 8, fill: true, offsetX: 0, offsetY: 2 },
     }).setOrigin(0.5, 1).setDepth(101).setVisible(false);
     this.bossBar = this.add.graphics().setScrollFactor(0).setDepth(100).setVisible(false);
-    this.bossName = addText(this, GAME_WIDTH / 2, GAME_HEIGHT - 58, '石門守像', 16, '#e9dcc0', { fontFamily: SERIF })
+    addText(this, 58, 130, `${this.night.ordinal}　${this.night.area}`, 13, '#b9ad94', { fontFamily: SERIF })
+      .setOrigin(0, 0.5).setScrollFactor(0).setDepth(100);
+    this.bossName = addText(this, GAME_WIDTH / 2, GAME_HEIGHT - 58, this.bossDef.name, 16, '#e9dcc0', { fontFamily: SERIF })
       .setOrigin(0.5).setScrollFactor(0).setDepth(100).setVisible(false);
   }
 
@@ -543,11 +682,21 @@ export class NightOneScene extends Phaser.Scene {
     const shade = this.add.rectangle(0, 0, GAME_WIDTH, GAME_HEIGHT, 0x05080c, 0.72).setOrigin(0);
     const title = addText(this, GAME_WIDTH / 2, 260, '暫停', 30, '#f1e7d0', { fontFamily: SERIF }).setOrigin(0.5);
     const help = addText(this, GAME_WIDTH / 2, 360, [
-      'A / D 移動　Space 跳躍（可二段跳）　Shift 閃避',
-      'X 提燈斬（三段連擊）　C 星火　按住 V 舉燈　E 燈臺',
+      'A / D 移動　Space 跳躍　Shift 閃避',
+      'X 提燈斬（三段連擊）　C 星火　按住 V 舉燈　E 燈臺／墨線　Q 篇章',
+      `已得能力：${this.abilityNames() || '還沒有'}`,
       'Esc 繼續　・　M 回主選單',
     ].join('\n'), 16, '#cfc5b1', { fontFamily: SERIF, align: 'center', lineSpacing: 12 }).setOrigin(0.5);
     this.pausePanel = this.add.container(0, 0, [shade, title, help]).setScrollFactor(0).setDepth(200).setVisible(false);
+  }
+
+  private abilityNames() {
+    return (Object.keys(ABILITIES) as AbilityId[]).filter((id) => hasAbility(this.run, id))
+      .map((id) => ABILITIES[id].name).join('、');
+  }
+
+  private has(id: AbilityId) {
+    return hasAbility(this.run, id);
   }
 
   private bindInput() {
@@ -574,6 +723,13 @@ export class NightOneScene extends Phaser.Scene {
       world.drawDebug = !world.drawDebug;
       world.debugGraphic.setVisible(world.drawDebug);
       if (!world.drawDebug) world.debugGraphic.clear();
+      return;
+    }
+    if (import.meta.env.DEV && event.code === 'F2' && !this.resolved) {
+      // 開發用：直接打倒這一夜的頭目，測試整趟旅程
+      event.preventDefault();
+      this.boss = { ...this.boss, mode: 'idle', health: 1, phase: 3, shellIntact: false };
+      this.hitBoss(999, this.time.now);
       return;
     }
     if (event.code === 'Escape' && !this.resolved) {
@@ -703,8 +859,10 @@ export class NightOneScene extends Phaser.Scene {
       this.lastGroundedAt = time;
       this.jumpCount = 0;
       this.airDashUsed = false;
-      if (this.isOverGround(this.player.x)) this.lastSafeX = this.player.x;
+      if (this.isOverGround(this.player.x) && this.sinkDepth === 0 && !this.swimming) this.lastSafeX = this.player.x;
     }
+    const sand = quicksandEffect(grounded ? quicksandAt(this.night.quicksand, this.player.x) : null, this.has('sandWalk'));
+    this.updateTerrain(time, delta, grounded, sand.sinkPxPerSecond);
 
     const left = this.keys.A.isDown || this.keys.LEFT.isDown || stickX < -0.3;
     const right = this.keys.D.isDown || this.keys.RIGHT.isDown || stickX > 0.3;
@@ -722,7 +880,9 @@ export class NightOneScene extends Phaser.Scene {
     this.raised = wantsRaise;
 
     const dashing = time < this.dashUntil;
-    if (dashing) {
+    if (time < this.zipUntil && this.zipHook) {
+      this.updateZip(time);
+    } else if (dashing) {
       body.setAllowGravity(false);
       body.setVelocity(this.dashDirection * DASH_SPEED, 0);
       if (Math.floor(time / 40) % 2 === 0) this.spawnAfterimage();
@@ -732,18 +892,27 @@ export class NightOneScene extends Phaser.Scene {
         // 受傷擊退中不接受方向鍵
       } else {
         const attacking = this.combo.phase === 'windup' || this.combo.phase === 'active';
-        const speed = attacking && grounded ? ACTION_RULES.walkSpeed * 0.25 : ACTION_RULES.walkSpeed;
+        const speed = (attacking && grounded ? ACTION_RULES.walkSpeed * 0.25 : ACTION_RULES.walkSpeed)
+          * sand.speedMultiplier * (this.swimming ? 0.7 : 1);
         body.setVelocityX(input * speed);
         if (input !== 0 && !attacking) this.facing = input;
       }
 
+      // 走下平台沒跳過，也算用掉第一跳；有紙鳶才有第二跳
+      const jumpsUsed = this.jumpCount === 0 && !grounded && time - this.lastGroundedAt > ACTION_RULES.coyoteTimeMs ? 1 : this.jumpCount;
       if (hasBufferedJump(this.jumpBufferedAt, time)) {
-        if (canJumpFromGroundGrace(grounded, this.lastGroundedAt, time) && this.jumpCount === 0) {
-          body.setVelocityY(ACTION_RULES.jumpVelocity);
+        if (this.swimming) {
+          // 星潛：在水裡按跳躍往上划
+          body.setVelocityY(-420);
+          this.jumpBufferedAt = Number.NEGATIVE_INFINITY;
+          this.ring(this.player.x, this.player.y - 10, 0xbfd8ff, 50);
+        } else if (canJumpFromGroundGrace(grounded, this.lastGroundedAt, time) && this.jumpCount === 0) {
+          body.setVelocityY(ACTION_RULES.jumpVelocity * sand.jumpMultiplier);
           this.jumpCount = 1;
           this.jumpBufferedAt = Number.NEGATIVE_INFINITY;
+          this.sinkDepth = 0;
           this.dust(this.player.x, G);
-        } else if (this.jumpCount < 2 && !grounded) {
+        } else if (jumpsUsed < maxJumps(this.has('paperKite')) && !grounded) {
           body.setVelocityY(ACTION_RULES.doubleJumpVelocity);
           this.jumpCount = 2;
           this.jumpBufferedAt = Number.NEGATIVE_INFINITY;
@@ -752,17 +921,21 @@ export class NightOneScene extends Phaser.Scene {
       }
     }
 
-    // 掉進坑：扣血，回到最後站穩的地方
-    if (this.player.y > GAME_HEIGHT + 120) {
+    // 掉進坑（或被深流沙吞下去）：扣血，回到最後站穩的地方
+    if (this.player.y > GAME_HEIGHT + 120 || this.sinkDepth >= QUICKSAND_SINK_LIMIT_PX) {
       this.player.setPosition(this.lastSafeX - this.facing * 40, G - 4);
       body.setVelocity(0, 0);
+      this.sinkDepth = 0;
+      this.zipHook = null;
       this.hurtPlayer(ACTION_RULES.fallDamage, 0, true);
     }
-    if (this.arenaLocked && this.player.x < NIGHT_ONE.arenaLeft + 20) {
-      this.player.x = NIGHT_ONE.arenaLeft + 20;
+    if (dashing && this.has('puppetThrust')) this.tryBreakWalls();
+    if (this.arenaLocked && this.player.x < this.night.arenaLeft + 20) {
+      this.player.x = this.night.arenaLeft + 20;
       body.setVelocityX(Math.max(0, body.velocity.x));
     }
-    this.player.x = Phaser.Math.Clamp(this.player.x, 20, NIGHT_ONE.width - 20);
+    this.player.x = Phaser.Math.Clamp(this.player.x, 20, this.night.width - 20);
+    if (this.zipHook === null && this.inkLine.alpha === 1) this.inkLine.clear();
 
     // 畫面
     this.player.setFlipX(this.facing < 0);
@@ -800,7 +973,104 @@ export class NightOneScene extends Phaser.Scene {
   }
 
   private isOverGround(x: number) {
-    return GROUND_SEGMENTS.some(({ from, to }) => x > from + 30 && x < to - 30);
+    const onGround = this.night.ground.some(({ from, to }) => x > from + 30 && x < to - 30);
+    const onBlock = this.night.blocks.some((block, index) => !block.breakable && !this.brokenBlocks.has(index)
+      && x > block.x + 10 && x < block.x + block.width - 10);
+    return onGround || onBlock;
+  }
+
+  /** 流沙下陷、水池游泳的畫面與物理 */
+  private updateTerrain(time: number, delta: number, grounded: boolean, sinkPxPerSecond: number) {
+    const body = this.player.body as Phaser.Physics.Arcade.Body;
+    this.terrainFx.clear();
+    if (sinkPxPerSecond > 0 && grounded) {
+      this.sinkDepth = Math.min(QUICKSAND_SINK_LIMIT_PX, this.sinkDepth + sinkPxPerSecond * (delta / 1_000));
+      if (this.sinkDepth > 8) this.showHintOnce(-10, '深流沙會把你吞下去　・　快跳出來');
+    } else if (!grounded || sinkPxPerSecond === 0) {
+      this.sinkDepth = Math.max(0, this.sinkDepth - 120 * (delta / 1_000));
+    }
+    if (this.sinkDepth > 0) {
+      this.terrainFx.fillStyle(0x8a6a3c, 0.95);
+      this.terrainFx.fillEllipse(this.player.x, G - this.sinkDepth / 2, 90, this.sinkDepth + 12);
+    }
+
+    const pool = this.night.pools.find(({ from, to }) => this.player.x > from && this.player.x < to);
+    const inWater = Boolean(pool) && this.player.y > G + 10 && this.has('starDive');
+    if (inWater !== this.swimming) {
+      this.swimming = inWater;
+      body.setGravityY(inWater ? -880 : 0);
+      if (inWater) {
+        this.ring(this.player.x, G + 12, 0xbfd8ff, 80);
+        this.showHintOnce(-11, '星潛　・　在水裡按跳躍往上划');
+      }
+    }
+    if (this.swimming) {
+      body.setMaxVelocityY(260);
+      this.jumpCount = 1;
+      this.airDashUsed = false;
+      if (Math.floor(time / 300) % 3 === 0) this.terrainFx.fillStyle(0xbfd8ff, 0.5).fillCircle(this.player.x + 10, this.player.y - 70, 3);
+    } else {
+      body.setMaxVelocityY(900);
+    }
+  }
+
+  /** 影偶：閃避撞上裂牆就把牆撞碎 */
+  private tryBreakWalls() {
+    const front = this.player.x + this.facing * 24;
+    this.night.blocks.forEach((block, index) => {
+      if (!block.breakable || this.brokenBlocks.has(index)) return;
+      const wallX = this.facing > 0 ? block.x : block.x + block.width;
+      if (!puppetBreaksWall(true, true, front, wallX, this.facing)) return;
+      this.brokenBlocks.add(index);
+      this.blockViews[index]?.destroy();
+      this.burst(block.x + block.width / 2, G - block.height / 2, this.night.palette.ledgeLine, 30);
+      this.hitStop(90);
+      if (!this.reducedMotion) this.cameras.main.shake(180, 0.006);
+      this.showHintOnce(-12, '影偶撞碎了裂牆');
+    });
+  }
+
+  /** 墨線：空中靠近墨鉤按 E */
+  private tryInkLine() {
+    const body = this.player.body as Phaser.Physics.Arcade.Body;
+    const grounded = body.blocked.down || body.touching.down;
+    if (grounded || this.resolved) return false;
+    const hook = nearestInkHook(this.night.hooks, this.player.x, this.player.y - 40, this.has('inkLine'));
+    if (!hook) return false;
+    this.zipHook = hook;
+    this.zipUntil = this.time.now + 420;
+    this.dashUntil = 0;
+    body.setAllowGravity(false);
+    this.ring(hook.x, hook.y, 0xf1c66d, 60);
+    return true;
+  }
+
+  private updateZip(time: number) {
+    const hook = this.zipHook;
+    const body = this.player.body as Phaser.Physics.Arcade.Body;
+    if (!hook) return;
+    const dx = hook.x - this.player.x;
+    const dy = hook.y + 60 - this.player.y;
+    const distance = Math.hypot(dx, dy);
+    this.inkLine.clear();
+    this.inkLine.lineStyle(3, 0x111114, 1);
+    this.inkLine.lineBetween(this.player.x, this.player.y - 60, hook.x, hook.y);
+    this.inkLine.lineStyle(1, 0xf1c66d, 0.8);
+    this.inkLine.lineBetween(this.player.x, this.player.y - 60, hook.x, hook.y);
+    if (distance < 40 || time >= this.zipUntil - 16) {
+      const launch = inkLineLaunch(this.player.x, this.player.y, { x: hook.x + Math.sign(dx || this.facing) * 200, y: hook.y });
+      body.setAllowGravity(true);
+      body.setVelocity(launch.vx, launch.vy);
+      this.facing = Math.sign(launch.vx) || this.facing;
+      this.zipHook = null;
+      this.zipUntil = 0;
+      this.jumpCount = 1;
+      this.airDashUsed = false;
+      this.tweens.add({ targets: this.inkLine, alpha: 0, duration: 160, onComplete: () => { this.inkLine.clear(); this.inkLine.setAlpha(1); } });
+      return;
+    }
+    body.setAllowGravity(false);
+    body.setVelocity((dx / distance) * 900, (dy / distance) * 900);
   }
 
   private lanternPoint() {
@@ -812,7 +1082,7 @@ export class NightOneScene extends Phaser.Scene {
     if (this.resolved || now < this.nextDashAt || now < this.hurtUntil) return;
     const body = this.player.body as Phaser.Physics.Arcade.Body;
     const grounded = body.blocked.down || body.touching.down;
-    if (!grounded && this.airDashUsed) return;
+    if (!canAirDash(grounded || this.swimming, this.airDashUsed, this.has('mistStep'))) return;
     if (!grounded) this.airDashUsed = true;
     const left = this.keys.A.isDown || this.keys.LEFT.isDown;
     const right = this.keys.D.isDown || this.keys.RIGHT.isDown;
@@ -1081,7 +1351,8 @@ export class NightOneScene extends Phaser.Scene {
           this.showMessage('夜殼碎了　・　現在打它會造成兩倍傷害', 1_400);
           this.burst(enemy.x, G - 70, 0xdfe8e4, 16);
           enemy.shell.clear();
-          enemy.sprite.clearTint();
+          if (enemy.spawn.look.tint !== undefined) enemy.sprite.setTint(enemy.spawn.look.tint);
+          else enemy.sprite.clearTint();
         }
       }
 
@@ -1241,12 +1512,17 @@ export class NightOneScene extends Phaser.Scene {
   // ───────────────────────── 燈臺與提示 ─────────────────────────
 
   private nearLamp() {
-    return LAMP_STANDS.find((stand) => Math.abs(this.player.x - stand.x) < 80 && this.player.y > G - 80) ?? null;
+    return this.night.lamps.find((stand) => Math.abs(this.player.x - stand.x) < 80 && this.player.y > G - 80) ?? null;
   }
 
   private updateLamps() {
     const lamp = this.nearLamp();
-    if (lamp) {
+    const body = this.player.body as Phaser.Physics.Arcade.Body;
+    const hook = !(body.blocked.down || body.touching.down) && !this.zipHook
+      ? nearestInkHook(this.night.hooks, this.player.x, this.player.y - 40, this.has('inkLine')) : null;
+    if (hook) {
+      this.promptText.setText(`${this.usingPad ? '十字鍵上' : 'E'}　墨線`).setPosition(hook.x, hook.y - 22).setVisible(true);
+    } else if (lamp) {
       const key = this.usingPad ? '十字鍵上' : 'E';
       this.promptText.setText(`${key}　點燈・記錄旅途`).setPosition(lamp.x, G - 170).setVisible(true);
     } else {
@@ -1255,6 +1531,7 @@ export class NightOneScene extends Phaser.Scene {
   }
 
   private tryInteract() {
+    if (this.tryInkLine()) return;
     const lamp = this.nearLamp();
     if (!lamp || this.resolved) return;
     this.health = MAX_HEALTH;
@@ -1278,7 +1555,7 @@ export class NightOneScene extends Phaser.Scene {
   }
 
   private updateHints() {
-    TUTORIAL_HINTS.forEach((hint, index) => {
+    this.night.hints.forEach((hint, index) => {
       if (this.hintsShown.has(index) || this.player.x < hint.x) return;
       this.hintsShown.add(index);
       this.showHint(this.usingPad ? hint.padText : hint.text, 4_200);
@@ -1313,34 +1590,39 @@ export class NightOneScene extends Phaser.Scene {
 
   // ───────────────────────── 頭目 ─────────────────────────
 
+  private slamReach() {
+    return this.bossDef.attacks.slam?.reach ?? 360;
+  }
+
   private bossActive() {
     return this.boss.mode !== 'dormant' && this.boss.mode !== 'awakening' && this.boss.mode !== 'defeated';
   }
 
   private bossBox() {
-    return new Phaser.Geom.Rectangle(NIGHT_ONE.bossX - 120, G - 330 + this.bossSprite.y - (G + 6), 240, 330);
+    return new Phaser.Geom.Rectangle(this.bossX - 120, G - 330 + this.bossSprite.y - (G + 6), 240, 330);
   }
 
   private heartPoint() {
-    return { x: NIGHT_ONE.bossX, y: this.bossSprite.y - 190 };
+    return { x: this.bossX, y: this.bossSprite.y - 190 };
   }
 
   private updateBoss(time: number, delta: number) {
-    if (!this.arenaLocked && this.player.x > NIGHT_ONE.arenaGateX && this.boss.mode === 'dormant') {
+    if (!this.arenaLocked && this.player.x > this.night.arenaGateX && this.boss.mode === 'dormant') {
       this.arenaLocked = true;
       this.arenaWall.setVisible(true).setAlpha(0);
       this.tweens.add({ targets: this.arenaWall, alpha: 1, duration: 400 });
       this.cameras.main.stopFollow();
-      this.cameras.main.pan(NIGHT_ONE.arenaLeft + GAME_WIDTH / 2, GAME_HEIGHT / 2, 700, 'Sine.easeInOut');
-      this.boss = awakenBoss(this.boss, time);
+      this.cameras.main.pan(this.night.arenaLeft + GAME_WIDTH / 2, GAME_HEIGHT / 2, 700, 'Sine.easeInOut');
+      this.boss = awakenNightBoss(this.bossDef, this.boss, time);
       this.bossSprite.setTint(0xb7bdb8);
       this.tweens.add({ targets: this.bossSprite, y: G - 4, duration: 200, yoyo: true, repeat: 3 });
       if (!this.reducedMotion) this.cameras.main.shake(800, 0.004);
-      this.speak(BOSS_LINES.intro, 1_900);
+      this.speak(this.night.boss.lines.intro, 1_900);
+      saveAdventureCheckpoint(this.run, this.profile);
     }
     if (this.boss.mode === 'dormant') return;
 
-    const result = stepBoss(this.boss, time);
+    const result = stepNightBoss(this.bossDef, this.boss, time);
     this.boss = result.state;
     result.events.forEach((event) => this.onBossEvent(event, time));
 
@@ -1349,7 +1631,7 @@ export class NightOneScene extends Phaser.Scene {
       const heart = this.heartPoint();
       const lit = this.raised && Phaser.Math.Distance.Between(lantern.x, lantern.y, heart.x, heart.y)
         <= lanternLightRadius(this.energy, true) + 40;
-      const exposure = exposeBossShell(this.boss, lit, delta, time);
+      const exposure = exposeNightBossShell(this.bossDef, this.boss, lit, delta, time);
       this.boss = exposure.state;
       if (exposure.broke) this.onBossEvent({ type: 'shellBroken' }, time);
     }
@@ -1357,14 +1639,16 @@ export class NightOneScene extends Phaser.Scene {
     this.drawBossTelegraph(time);
     this.updateRocks(time);
     this.updateMistWave(delta);
+    this.updateCharge(time);
     this.drawBossHeart(time);
 
     // 頭目身體接觸
     if (this.bossActive() && this.boss.mode !== 'kneel' && this.boss.mode !== 'stagger'
-      && Phaser.Geom.Rectangle.Overlaps(this.playerBox(), new Phaser.Geom.Rectangle(NIGHT_ONE.bossX - 80, G - 260, 160, 260))) {
-      this.hurtPlayer(10, NIGHT_ONE.bossX);
+      && Phaser.Geom.Rectangle.Overlaps(this.playerBox(), new Phaser.Geom.Rectangle(this.bossX - 80, G - 260, 160, 260))) {
+      this.hurtPlayer(10, this.bossX);
     }
     this.bossSprite.setAlpha(1);
+    if (!this.charge && this.bossActive()) this.bossSprite.setFlipX(this.player.x > this.bossX);
     this.drawBossBar();
   }
 
@@ -1384,8 +1668,17 @@ export class NightOneScene extends Phaser.Scene {
         } else if (event.attack === 'rockfall') {
           this.spawnRocks(event.count);
           this.tweens.add({ targets: this.bossSprite, angle: -3, duration: event.durationMs / 2, yoyo: true });
+        } else if (event.attack === 'charge') {
+          const { arenaLeft, arenaRight } = this.night;
+          this.chargeTarget = this.player.x < this.bossX ? arenaLeft + 200 : arenaRight - 200;
+          this.bossSprite.setFlipX(this.chargeTarget > this.bossX);
+          this.tweens.add({ targets: this.bossSprite, angle: this.chargeTarget > this.bossX ? -6 : 6, duration: event.durationMs * 0.8 });
+          this.showHintOnce(-20, `${this.bossDef.name}要衝過來了　・　跳起來或閃避`);
+        } else if (event.attack === 'volley') {
+          this.spawnVolleyMarks(event.count);
+          this.tweens.add({ targets: this.bossSprite, y: G - 14, duration: event.durationMs * 0.7, ease: 'Sine.easeOut' });
         } else {
-          this.tweens.add({ targets: this.bossSprite, scaleX: BOSS_SCALE * 1.06, duration: event.durationMs, ease: 'Sine.easeIn' });
+          this.tweens.add({ targets: this.bossSprite, scaleX: this.bossScale * 1.06, duration: event.durationMs, ease: 'Sine.easeIn' });
         }
         break;
       case 'strike':
@@ -1395,16 +1688,25 @@ export class NightOneScene extends Phaser.Scene {
           this.tweens.killTweensOf(this.bossSprite);
           this.tweens.add({ targets: this.bossSprite, y: G + 6, duration: 70, ease: 'Quad.easeIn' });
           if (!this.reducedMotion) this.cameras.main.shake(260, 0.009);
-          this.burst(NIGHT_ONE.bossX - 180, G - 10, 0xb6ab92, 14);
-          this.burst(NIGHT_ONE.bossX + 180, G - 10, 0xb6ab92, 14);
+          this.burst(this.bossX - 180, G - 10, 0xb6ab92, 14);
+          this.burst(this.bossX + 180, G - 10, 0xb6ab92, 14);
           const body = this.player.body as Phaser.Physics.Arcade.Body;
           const grounded = body.blocked.down || body.touching.down || body.bottom > G - 18;
-          if (slamHits(NIGHT_ONE.bossX, this.player.x, grounded, event.reach)) this.hurtPlayer(event.damage, NIGHT_ONE.bossX);
+          if (groundSlamHits(this.bossX, this.player.x, grounded, event.reach)) this.hurtPlayer(event.damage, this.bossX);
         } else if (event.attack === 'rockfall') {
           this.dropRocks(event.damage);
+        } else if (event.attack === 'charge') {
+          this.tweens.killTweensOf(this.bossSprite);
+          this.bossSprite.setAngle(0);
+          this.charge = {
+            from: this.bossX, to: this.chargeTarget, startedAt: time, durationMs: 460, damage: event.damage, hitDone: false,
+          };
+        } else if (event.attack === 'volley') {
+          this.tweens.add({ targets: this.bossSprite, y: G + 6, duration: 120 });
+          this.fireVolley(event.damage);
         } else {
-          this.tweens.add({ targets: this.bossSprite, scaleX: BOSS_SCALE, duration: 120 });
-          this.startMistWave();
+          this.tweens.add({ targets: this.bossSprite, scaleX: this.bossScale, duration: 120 });
+          this.startMistWave(event.damage);
         }
         break;
       case 'kneel':
@@ -1412,16 +1714,18 @@ export class NightOneScene extends Phaser.Scene {
           onComplete: () => this.time.delayedCall(event.durationMs - 300, () => {
             this.tweens.add({ targets: this.bossSprite, y: G + 6, angle: 0, duration: 260 });
           }) });
-        this.showHintOnce(-3, '石門守像跪下喘息了　・　趁現在');
+        this.showHintOnce(-3, `${this.bossDef.name}跪下喘息了　・　趁現在`);
         break;
       case 'phase':
         this.telegraphAttack = null;
         this.bossCrack.clear();
         this.clearRocks();
+        this.clearVolleyMarks();
+        this.charge = null;
         this.tweens.killTweensOf(this.bossSprite);
-        this.bossSprite.setPosition(NIGHT_ONE.bossX, G + 6).setAngle(0).setScale(BOSS_SCALE);
+        this.bossSprite.setPosition(this.bossX, G + 6).setAngle(0).setScale(this.bossScale);
         if (!this.reducedMotion) this.cameras.main.shake(900, 0.006);
-        this.showMessage(event.phase === 2 ? BOSS_LINES.phaseTwo : BOSS_LINES.phaseThree, 2_200);
+        this.showMessage(event.phase === 2 ? this.night.boss.lines.phaseTwo : this.night.boss.lines.phaseThree, 2_200);
         if (event.phase === 3) this.bossSprite.setTint(0xd9a58a);
         break;
       case 'shellGrown':
@@ -1435,8 +1739,10 @@ export class NightOneScene extends Phaser.Scene {
         this.mistWave?.view.destroy();
         this.mistWave = null;
         this.tweens.killTweensOf(this.bossSprite);
-        this.bossSprite.setPosition(NIGHT_ONE.bossX, G + 30).setAngle(6).setScale(BOSS_SCALE);
-        this.showMessage('夜殼碎裂　・　石門守像動彈不得，傷害加倍', 1_800);
+        this.bossSprite.setPosition(this.bossX, G + 30).setAngle(6).setScale(this.bossScale);
+        this.charge = null;
+        this.clearVolleyMarks();
+        this.showMessage(`夜殼碎裂　・　${this.bossDef.name}動彈不得，傷害加倍`, 1_800);
         this.time.delayedCall(COMBAT_FEEL.shellBreakStaggerMs, () => {
           if (this.boss.mode !== 'defeated') this.tweens.add({ targets: this.bossSprite, y: G + 6, angle: 0, duration: 300 });
         });
@@ -1450,11 +1756,11 @@ export class NightOneScene extends Phaser.Scene {
   }
 
   private hitBoss(damage: number, now: number) {
-    const result = damageBoss(this.boss, damage, now);
+    const result = damageNightBoss(this.bossDef, this.boss, damage, now);
     this.boss = result.state;
     if (result.blockedByShell) {
       this.ring(this.heartPoint().x, this.heartPoint().y, 0x8fb2c4, 60);
-      this.showHintOnce(-4, '門心的夜殼擋住了攻擊　・　舉燈照它 1.2 秒');
+      this.showHintOnce(-4, '夜殼擋住了攻擊　・　舉燈照它');
       return;
     }
     if (result.dealt > 0) {
@@ -1463,7 +1769,7 @@ export class NightOneScene extends Phaser.Scene {
         if (this.boss.phase === 3) this.bossSprite.setTint(0xd9a58a);
         else this.bossSprite.clearTint();
       });
-      this.damageNumber(NIGHT_ONE.bossX + Phaser.Math.Between(-60, 60), G - 340, result.dealt);
+      this.damageNumber(this.bossX + Phaser.Math.Between(-60, 60), G - 340, result.dealt);
       this.burst(this.player.x + this.facing * 70, this.player.y - 60, 0xffd98f, 6);
     }
     result.events.forEach((event) => this.onBossEvent(event, now));
@@ -1475,25 +1781,32 @@ export class NightOneScene extends Phaser.Scene {
     const progress = Phaser.Math.Clamp((time - this.telegraphStartedAt) / Math.max(1, this.telegraphEndsAt - this.telegraphStartedAt), 0, 1);
     if (this.telegraphAttack === 'slam') {
       // 地面裂紋光：從守像腳下往兩側亮開，範圍就是拳擊的範圍
-      const reach = STONE_GATE.slamReach * progress;
+      const reach = this.slamReach() * progress;
       this.bossCrack.lineStyle(4, 0xffb366, 0.35 + progress * 0.6);
       for (let side = -1; side <= 1; side += 2) {
-        let x = NIGHT_ONE.bossX;
+        let x = this.bossX;
         let y = G + 4;
         this.bossCrack.beginPath();
         this.bossCrack.moveTo(x, y);
         for (let i = 1; i <= 8; i += 1) {
-          x = NIGHT_ONE.bossX + side * (reach * i) / 8;
+          x = this.bossX + side * (reach * i) / 8;
           y = G + 4 + ((i % 2) * 6 - 3);
           this.bossCrack.lineTo(x, y);
         }
         this.bossCrack.strokePath();
       }
       this.bossCrack.fillStyle(0xffb366, 0.12 * progress);
-      this.bossCrack.fillRect(NIGHT_ONE.bossX - STONE_GATE.slamReach, G - 40, STONE_GATE.slamReach * 2, 40);
+      this.bossCrack.fillRect(this.bossX - this.slamReach(), G - 40, this.slamReach() * 2, 40);
+    } else if (this.telegraphAttack === 'charge') {
+      const left = Math.min(this.bossX, this.chargeTarget);
+      const right = Math.max(this.bossX, this.chargeTarget);
+      this.bossCrack.fillStyle(this.night.palette.attack, 0.08 + progress * 0.22);
+      this.bossCrack.fillRect(left, G - 70, right - left, 70);
+      this.bossCrack.lineStyle(3, 0xffb366, 0.3 + progress * 0.6);
+      this.bossCrack.lineBetween(left, G - 2, right, G - 2);
     } else if (this.telegraphAttack === 'mistWave') {
-      this.bossCrack.fillStyle(0xb9d2cf, 0.1 + progress * 0.25);
-      this.bossCrack.fillEllipse(NIGHT_ONE.bossX, G - 30, 200 + progress * 260, 70);
+      this.bossCrack.fillStyle(this.night.palette.attack, 0.1 + progress * 0.25);
+      this.bossCrack.fillEllipse(this.bossX, G - 30, 200 + progress * 260, 70);
     }
   }
 
@@ -1501,19 +1814,20 @@ export class NightOneScene extends Phaser.Scene {
     this.clearRocks();
     const xs = [this.player.x];
     for (let i = 1; i < count; i += 1) {
-      xs.push(Phaser.Math.Between(NIGHT_ONE.arenaLeft + 80, NIGHT_ONE.arenaRight - 120));
+      xs.push(Phaser.Math.Between(this.night.arenaLeft + 80, this.night.arenaRight - 120));
     }
     xs.forEach((x) => {
-      const clamped = Phaser.Math.Clamp(x, NIGHT_ONE.arenaLeft + 60, NIGHT_ONE.arenaRight - 60);
+      const clamped = Phaser.Math.Clamp(x, this.night.arenaLeft + 60, this.night.arenaRight - 60);
       const shadow = this.add.ellipse(clamped, G + 2, 20, 8, 0x000000, 0.25).setDepth(6);
-      this.tweens.add({ targets: shadow, width: 90, height: 18, fillAlpha: 0.6, duration: STONE_GATE.rockfallWindupMs });
+      this.tweens.add({ targets: shadow, width: 90, height: 18, fillAlpha: 0.6, duration: bossWindupMs(this.bossDef, 'rockfall', this.boss.phase) });
       this.rocks.push({ x: clamped, shadow, stone: null });
     });
   }
 
   private dropRocks(damage: number) {
     this.rocks.forEach((rock) => {
-      const stone = this.add.image(rock.x, -60, 'n1-rock').setDepth(9).setAngle(Phaser.Math.Between(0, 90));
+      const stone = this.add.image(rock.x, -60, 'n1-rock').setDepth(9).setAngle(Phaser.Math.Between(0, 90))
+        .setTint(this.night.palette.attack);
       rock.stone = stone;
       this.tweens.add({
         targets: stone, y: G - 22, duration: 240, ease: 'Quad.easeIn',
@@ -1533,14 +1847,75 @@ export class NightOneScene extends Phaser.Scene {
     this.rocks = [];
   }
 
+  /** 衝撞：守像從一側衝到另一側，跳起來或閃避的無敵時間可以躲過 */
+  private updateCharge(time: number) {
+    const charge = this.charge;
+    if (!charge) return;
+    const t = Phaser.Math.Clamp((time - charge.startedAt) / charge.durationMs, 0, 1);
+    const previous = this.bossX;
+    this.bossX = Phaser.Math.Linear(charge.from, charge.to, t * t);
+    this.bossSprite.setX(this.bossX);
+    if (Math.floor(time / 50) % 2 === 0) this.dust(this.bossX, G);
+    const body = this.player.body as Phaser.Physics.Arcade.Body;
+    const height = G - body.bottom;
+    if (!charge.hitDone && chargeHits(previous, this.bossX, this.player.x, height) && time >= this.invulnerableUntil) {
+      charge.hitDone = true;
+      this.hurtPlayer(charge.damage, previous);
+    }
+    if (t >= 1) {
+      this.charge = null;
+      if (!this.reducedMotion) this.cameras.main.shake(200, 0.005);
+      this.burst(this.bossX, G - 30, this.night.palette.attack, 12);
+    }
+  }
+
+  /** 彈幕：地上先亮出落點，再從頭目身上拋過去 */
+  private spawnVolleyMarks(count: number) {
+    this.clearVolleyMarks();
+    volleyTargets(count, this.player.x, this.night.arenaLeft, this.night.arenaRight).forEach((x) => {
+      const view = this.add.ellipse(x, G + 2, 16, 6, this.night.palette.attack, 0.2).setDepth(6);
+      this.tweens.add({ targets: view, width: 96, height: 18, fillAlpha: 0.65, duration: 500 });
+      this.volleyMarks.push({ x, view });
+    });
+  }
+
+  private fireVolley(damage: number) {
+    const marks = this.volleyMarks;
+    this.volleyMarks = [];
+    marks.forEach((mark, index) => {
+      const shot = this.add.image(this.bossX, G - 220, 'n1-glow').setBlendMode(Phaser.BlendModes.ADD)
+        .setTint(this.night.palette.attack).setScale(0.3).setDepth(9);
+      const fromX = this.bossX;
+      const state = { t: 0 };
+      this.tweens.add({
+        targets: state, t: 1, duration: 520, delay: index * 70, ease: 'Linear',
+        onUpdate: () => {
+          shot.x = Phaser.Math.Linear(fromX, mark.x, state.t);
+          shot.y = Phaser.Math.Linear(G - 220, G - 20, state.t) - Math.sin(state.t * Math.PI) * 180;
+        },
+        onComplete: () => {
+          this.burst(mark.x, G - 12, this.night.palette.attack, 8);
+          if (Math.abs(this.player.x - mark.x) < 50 && this.player.y > G - 200) this.hurtPlayer(damage, mark.x);
+          shot.destroy();
+          this.tweens.add({ targets: mark.view, alpha: 0, duration: 260, onComplete: () => mark.view.destroy() });
+        },
+      });
+    });
+  }
+
+  private clearVolleyMarks() {
+    this.volleyMarks.forEach((mark) => mark.view.destroy());
+    this.volleyMarks = [];
+  }
+
   private updateRocks(_time: number) {
     // 落石由補間動畫處理；保留這個方法讓之後加更多落石樣式
   }
 
-  private startMistWave() {
+  private startMistWave(damage: number) {
     this.mistWave?.view.destroy();
     const view = this.add.graphics().setDepth(9);
-    this.mistWave = { left: NIGHT_ONE.bossX - 60, right: NIGHT_ONE.bossX + 60, hitDone: false, view };
+    this.mistWave = { left: this.bossX - 60, right: this.bossX + 60, hitDone: false, view, damage };
   }
 
   private updateMistWave(delta: number) {
@@ -1551,7 +1926,7 @@ export class NightOneScene extends Phaser.Scene {
     wave.right += step;
     wave.view.clear();
     [wave.left, wave.right].forEach((x) => {
-      wave.view.fillStyle(0xcfe2df, 0.45);
+      wave.view.fillStyle(this.night.palette.attack, 0.45);
       wave.view.fillEllipse(x, G - 34, 70, 72);
       wave.view.fillStyle(0xe8f4f1, 0.6);
       wave.view.fillEllipse(x, G - 26, 40, 46);
@@ -1561,10 +1936,10 @@ export class NightOneScene extends Phaser.Scene {
     if (!wave.hitDone && low && (Math.abs(this.player.x - wave.left) < 34 || Math.abs(this.player.x - wave.right) < 34)) {
       if (this.time.now >= this.invulnerableUntil) {
         wave.hitDone = true;
-        this.hurtPlayer(STONE_GATE.mistWaveDamage, NIGHT_ONE.bossX);
+        this.hurtPlayer(wave.damage, this.bossX);
       }
     }
-    if (wave.left < NIGHT_ONE.arenaLeft - 80 && wave.right > NIGHT_ONE.arenaRight + 80) {
+    if (wave.left < this.night.arenaLeft - 80 && wave.right > this.night.arenaRight + 80) {
       wave.view.destroy();
       this.mistWave = null;
     }
@@ -1584,7 +1959,7 @@ export class NightOneScene extends Phaser.Scene {
         const angle = (Math.PI * 2 * i) / 6 + time / 2_000;
         g.lineBetween(x + Math.cos(angle) * 20, y + Math.sin(angle) * 20, x + Math.cos(angle) * 44, y + Math.sin(angle) * 44);
       }
-      const progress = this.boss.shellExposureMs / STONE_GATE.shellBreakMs;
+      const progress = this.boss.shellExposureMs / this.bossDef.shellBreakMs;
       if (progress > 0) {
         g.lineStyle(5, 0xffe2a0, 1);
         g.beginPath();
@@ -1605,7 +1980,7 @@ export class NightOneScene extends Phaser.Scene {
     const width = 640;
     const x = (GAME_WIDTH - width) / 2;
     const y = GAME_HEIGHT - 40;
-    const ratio = this.boss.health / STONE_GATE.maxHealth;
+    const ratio = this.boss.health / this.bossDef.maxHealth;
     g.fillStyle(0x05080c, 0.7);
     g.fillRoundedRect(x - 6, y - 6, width + 12, 18, 6);
     g.fillStyle(0x6d2f2a, 1);
@@ -1613,7 +1988,7 @@ export class NightOneScene extends Phaser.Scene {
     g.fillStyle(0xd88a6a, 1);
     g.fillRect(x, y, width * ratio, 3);
     g.lineStyle(1, 0xc6a568, 0.7);
-    [STONE_GATE.phaseTwoAt, STONE_GATE.phaseThreeAt].forEach((mark) => g.lineBetween(x + width * mark, y - 3, x + width * mark, y + 9));
+    [this.bossDef.phaseTwoAt, this.bossDef.phaseThreeAt].forEach((mark) => g.lineBetween(x + width * mark, y - 3, x + width * mark, y + 9));
     g.strokeRect(x, y, width, 6);
   }
 
@@ -1632,35 +2007,39 @@ export class NightOneScene extends Phaser.Scene {
     this.tweens.killTweensOf(this.bossSprite);
     if (!this.reducedMotion) this.cameras.main.shake(1_200, 0.006);
     this.tweens.add({ targets: this.bossSprite, alpha: 0, y: G + 120, angle: 8, duration: 1_600, ease: 'Quad.easeIn' });
-    this.burst(NIGHT_ONE.bossX, G - 160, 0xb6ab92, 40);
+    this.burst(this.bossX, G - 160, 0xb6ab92, 40);
 
-    this.profile = unlockStoryChapter(unlockQSkill(this.profile), STONE_GATE_CHAPTER_ID);
+    this.charge = null;
+    this.clearVolleyMarks();
+    this.bossSprite.setX(this.bossX);
+    const night = this.night;
+    // 第一夜的篇章《石門之息》同時解鎖 Q 技能
+    if (night.chapterId === STONE_GATE_CHAPTER_ID) this.profile = unlockQSkill(this.profile);
+    const result = completeNight(this.run, this.profile, night.index, this.health, night.reward, night.chapterId);
     this.time.delayedCall(1_400, () => {
       this.tweens.add({ targets: this.stoneGateGlow, alpha: 1, duration: 1_600 });
       this.cameras.main.flash(500, 255, 230, 180);
-      this.speak(BOSS_LINES.ending, 2_700, () => this.finishNight());
+      const lines = [...night.boss.lines.ending];
+      if (result.reward > 0) lines.push(`星沙 +${result.reward}`);
+      if (night.reward) lines.push(ABILITIES[night.reward].hint);
+      this.speak(lines, 2_700, () => this.finishNight(result.run, result.profile, result.journeyComplete));
     });
   }
 
-  private finishNight() {
-    // 把第 1 夜的兩個關卡（草偶、石門守像）都記為勝利，再交給第 2 夜
-    let run = this.run;
-    let profile = this.profile;
-    while (run.status === 'active' && run.stageIndex <= 1) {
-      const receipt = recordEncounterVictory(run, profile, this.health);
-      profile = receipt.profile;
-      run = receipt.run;
-      if (run.stageIndex >= 1 || run.status !== 'active') break;
-      run = advanceAdventure(run);
-    }
-    const nextRun = { ...advanceAdventure(run), playerHealth: Math.max(this.health, 60) };
+  private finishNight(run: AdventureRun, profile: AdventureProfile, journeyComplete: boolean) {
+    this.run = run;
     this.profile = profile;
     saveAdventureProfile(profile);
     this.registry.set('adventureProfile', profile);
-    this.registry.set('adventureRun', nextRun);
-    saveAdventureCheckpoint(nextRun, profile);
+    this.registry.set('adventureRun', run);
     this.cameras.main.fadeOut(900, 5, 8, 12);
-    this.time.delayedCall(950, () => this.scene.start('ActionAdventureScene'));
+    if (journeyComplete) {
+      clearAdventureCheckpoint();
+      this.time.delayedCall(950, () => this.scene.start('RunSummaryScene'));
+      return;
+    }
+    saveAdventureCheckpoint(run, profile);
+    this.time.delayedCall(950, () => this.scene.restart());
   }
 
   // ───────────────────────── 畫面效果 ─────────────────────────
@@ -1673,12 +2052,12 @@ export class NightOneScene extends Phaser.Scene {
   private drawDarkness() {
     const camera = this.cameras.main;
     this.darkness.clear();
-    this.darkness.fill(0x03060a, 0.58);
+    this.darkness.fill(0x03060a, this.night.palette.darkness);
     const lantern = this.lanternPoint();
     const radius = lanternLightRadius(this.energy, this.raised) * 1.25;
     this.lightBrush.setScale(radius / 128);
     this.darkness.erase(this.lightBrush, lantern.x - camera.scrollX, lantern.y - camera.scrollY);
-    LAMP_STANDS.forEach((stand) => {
+    this.night.lamps.forEach((stand) => {
       if (!this.litLamps.has(stand.id)) return;
       const sx = stand.x - camera.scrollX;
       if (sx < -300 || sx > GAME_WIDTH + 300) return;
@@ -1687,11 +2066,11 @@ export class NightOneScene extends Phaser.Scene {
     });
     if (this.stoneGateGlow.alpha > 0.05) {
       this.lightBrush.setScale(4 * this.stoneGateGlow.alpha);
-      this.darkness.erase(this.lightBrush, NIGHT_ONE.stoneGateX - camera.scrollX, G - 170 - camera.scrollY);
+      this.darkness.erase(this.lightBrush, this.night.exitX - camera.scrollX, G - 170 - camera.scrollY);
     }
     if (this.telegraphAttack === 'slam') {
       this.lightBrush.setScale(2.4);
-      this.darkness.erase(this.lightBrush, NIGHT_ONE.bossX - camera.scrollX, G - camera.scrollY);
+      this.darkness.erase(this.lightBrush, this.bossX - camera.scrollX, G - camera.scrollY);
     }
   }
 

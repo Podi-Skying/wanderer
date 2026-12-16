@@ -15,6 +15,10 @@ export interface AdventureRun {
   claimedRewardIds: string[];
   checkpoint?: { x: number; y: number; lanternEnergy: number };
   status: AdventureStatus;
+  /** 七夜旅程（NightScene）目前在第幾夜，0 起算；見 systems/journey.ts */
+  nightIndex?: number;
+  /** 打倒頭目得到的探索能力 */
+  abilities?: string[];
 }
 
 export interface AdventureCheckpoint {

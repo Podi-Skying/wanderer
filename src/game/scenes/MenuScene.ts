@@ -1,8 +1,10 @@
 import Phaser from 'phaser';
 import { GAME_HEIGHT, GAME_WIDTH } from '../config';
 import {
-  clearAdventureCheckpoint, createAdventureRun, loadAdventureCheckpoint, loadAdventureProfile, type AdventureRun,
+  clearAdventureCheckpoint, createAdventureRun, loadAdventureCheckpoint, loadAdventureProfile,
 } from '../systems/adventure';
+import { nightAt } from '../data/nights';
+import { nightIndexOf } from '../systems/journey';
 import { addButton, addText, COLORS, drawPanel, SERIF } from '../ui/draw';
 
 export class MenuScene extends Phaser.Scene {
@@ -69,20 +71,21 @@ export class MenuScene extends Phaser.Scene {
       fontFamily: SERIF,
     });
 
-    addText(this, 114, 459, `星沙 ${profile.starSand}　・　本機保存`, 14, '#d2b77d', { fontFamily: SERIF });
+    const resumeNight = checkpoint ? nightAt(nightIndexOf(checkpoint.run)) : null;
+    addText(this, 114, 459, resumeNight
+      ? `星沙 ${profile.starSand}　・　旅途停在${resumeNight.ordinal}　${resumeNight.area}`
+      : `星沙 ${profile.starSand}　・　本機保存`, 14, '#d2b77d', { fontFamily: SERIF });
 
     const startAdventure = () => {
       this.registry.set('adventureRun', checkpoint?.run ?? createAdventureRun());
       if (checkpoint) this.registry.set('adventureProfile', checkpoint.profile);
       else clearAdventureCheckpoint();
       this.cameras.main.fadeOut(280, 12, 18, 22);
-      // 第 1 夜（草偶與石門守像）走新的連續關卡，第 2 夜之後沿用原本的場景
-      const run = (this.registry.get('adventureRun') as AdventureRun | undefined);
-      const nextScene = run && run.stageIndex >= 2 ? 'ActionAdventureScene' : 'NightOneScene';
-      this.time.delayedCall(280, () => this.scene.start(nextScene));
+      // 七夜都在 NightScene；存檔裡的 nightIndex 決定從哪一夜開始
+      this.time.delayedCall(280, () => this.scene.start('NightScene'));
     };
 
-    const button = addButton(this, 111, 498, 240, 58, checkpoint ? '從燈臺繼續' : '踏上五夜旅程', startAdventure, true);
+    const button = addButton(this, 111, 498, 240, 58, checkpoint ? '從燈臺繼續' : '踏上七夜旅程', startAdventure, true);
     button.container.setDepth(5);
     button.hitArea.setDepth(6);
 
