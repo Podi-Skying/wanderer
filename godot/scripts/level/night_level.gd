@@ -13,6 +13,8 @@ const LEDGE_LINE := Color8(0xa9, 0x90, 0x62)
 
 var veiled_alpha := 0.0
 var thorns_now := 0.0
+## 打倒頭目的時間；之後石門縫裡透光，門上的沙文一行一行亮起來
+var gate_lit_at := -1.0
 var lit_lamps := {}
 var arena_wall: StaticBody2D
 var arena_wall_view: Polygon2D
@@ -71,6 +73,12 @@ func light_lamp(id: String) -> void:
 	queue_redraw()
 
 
+## 結局時主迴圈不更新關卡，只讓石門的光繼續動
+func tick_time(now: float) -> void:
+	thorns_now = now
+	queue_redraw()
+
+
 func tick(now: float, veiled_solid_alpha: float) -> void:
 	thorns_now = now
 	veiled_alpha = veiled_solid_alpha
@@ -125,6 +133,40 @@ func _draw() -> void:
 	if arena_wall.get_collision_layer_value(1):
 		draw_rect(Rect2(NightOne.ARENA_LEFT - 30.0, G - 420.0, 40.0, 420.0), Color8(0x1c, 0x22, 0x24))
 		draw_rect(Rect2(NightOne.ARENA_LEFT - 30.0, G - 420.0, 40.0, 420.0), Color(0.78, 0.65, 0.41, 0.5), false, 2.0)
-	# 打倒頭目後的石門
-	draw_rect(Rect2(NightOne.STONE_GATE_X - 50.0, G - 260.0, 100.0, 260.0), Color8(0x26, 0x2b, 0x2a))
-	draw_rect(Rect2(NightOne.STONE_GATE_X - 50.0, G - 260.0, 100.0, 260.0), Color(0.78, 0.65, 0.41, 0.35), false, 3.0)
+	_draw_stone_gate()
+
+
+## 頭目身後的石門（暫代圖，等 ChatGPT 的正式美術）
+func _draw_stone_gate() -> void:
+	var gx := NightOne.STONE_GATE_X
+	var stone := Color8(0x4b, 0x50, 0x4c)
+	var stone_light := Color8(0x5e, 0x63, 0x5d)
+	var moss := Color8(0x4f, 0x5c, 0x3c)
+	for px in [gx - 84.0, gx + 52.0]:
+		draw_rect(Rect2(px, G - 300.0, 32.0, 300.0), stone)
+		draw_rect(Rect2(px - 4.0, G - 312.0, 40.0, 14.0), stone_light)
+		draw_rect(Rect2(px - 4.0, G - 14.0, 40.0, 14.0), stone_light)
+		for k in 5:
+			draw_line(Vector2(px + 3.0, G - 60.0 * (k + 1)), Vector2(px + 29.0, G - 60.0 * (k + 1) + 4.0), Color(0, 0, 0, 0.25), 2.0)
+	draw_rect(Rect2(gx - 100.0, G - 346.0, 200.0, 38.0), stone_light)
+	draw_rect(Rect2(gx - 100.0, G - 312.0, 200.0, 6.0), Color(0, 0, 0, 0.3))
+	for m in [Vector2(gx - 92.0, G - 346.0), Vector2(gx - 30.0, G - 348.0), Vector2(gx + 70.0, G - 345.0)]:
+		draw_circle(m, 10.0, moss)
+		draw_line(m, m + Vector2(2.0, 46.0), moss, 2.0)
+	# 門板
+	var door := Rect2(gx - 52.0, G - 306.0, 104.0, 306.0)
+	draw_rect(door, Color8(0x2c, 0x32, 0x30))
+	var lit := 0.0 if gate_lit_at < 0.0 else clampf((thorns_now - gate_lit_at) / 1500.0, 0.0, 1.0)
+	draw_line(Vector2(gx, G - 306.0), Vector2(gx, G), Color(1.0, 0.8, 0.45, 0.15 + 0.75 * lit), 2.0 + 4.0 * lit)
+	# 沙文：打倒頭目後一行一行亮
+	for row in 7:
+		var row_lit := 0.0
+		if gate_lit_at >= 0.0:
+			row_lit = clampf((thorns_now - gate_lit_at - 800.0 - row * 450.0) / 450.0, 0.0, 1.0)
+		var y := G - 270.0 + row * 36.0
+		var color := Color(0.78, 0.65, 0.41, 0.18).lerp(Color(1.0, 0.86, 0.55, 0.95), row_lit)
+		for side in [-1.0, 1.0]:
+			var x0: float = gx + side * 12.0
+			for c in 3:
+				var cx: float = x0 + side * (c * 12.0)
+				draw_line(Vector2(cx, y), Vector2(cx + side * 7.0, y - 5.0 + (c % 2) * 9.0), color, 1.5)

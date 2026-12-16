@@ -138,6 +138,7 @@ func _physics_process(delta: float) -> void:
 			return
 	if finished:
 		hud.tick(now)
+		level.tick_time(now)
 		# 結局字幕跑完才接受重新開始，免得連按攻擊的人一打倒頭目就被重開
 		var can_restart := now - finished_at > 9000.0 and smoke_total == 0
 		if can_restart and (Input.is_action_just_pressed("interact") or Input.is_action_just_pressed("jump")):
@@ -378,6 +379,7 @@ func _on_boss_defeated() -> void:
 	finished_at = now
 	arena_locked = false
 	level.lock_arena(false)
+	level.gate_lit_at = now
 	hud.say(NightOne.BOSS_LINES.ending, now)
 	hud.show_center("第一夜　完\n\n按 Space 再玩一次")
 
