@@ -380,6 +380,7 @@ func _on_boss_defeated() -> void:
 	arena_locked = false
 	level.lock_arena(false)
 	level.gate_lit_at = now
+	hud.boss_ratio = -1.0
 	hud.say(NightOne.BOSS_LINES.ending, now)
 	hud.show_center("第一夜　完\n\n按 Space 再玩一次")
 
