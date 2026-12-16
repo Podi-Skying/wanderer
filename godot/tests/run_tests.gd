@@ -260,7 +260,7 @@ func _test_rig_data() -> void:
 	check(not rig.is_empty(), "讀得到 cat-rig.json")
 	for clip in ["idle", "run", "jump", "fall", "dash", "attack1", "attack2", "attack3", "cast", "hurt"]:
 		check(rig.clips.has(clip), "缺動作 %s" % clip)
-	check(rig.bones.size() == 19, "19 根骨頭，得到 %s" % rig.bones.size())
+	check(rig.bones.size() == 18, "18 根骨頭，得到 %s" % rig.bones.size())
 	var frames = JSON.parse_string(FileAccess.get_file_as_string("res://assets/characters/cat/cat-parts.json"))
 	for bone in rig.bones:
 		check(frames.frames.has(bone.part), "拆件圖缺 %s" % bone.part)

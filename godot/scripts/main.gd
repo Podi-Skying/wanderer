@@ -228,7 +228,7 @@ func _update_enemies(delta_ms: float) -> void:
 				hud.show_banner("夜殼碎了", now, 1200.0)
 		for event in doll.tick(now, delta_ms, player):
 			if event.type == "strike":
-				var dx := player.global_position.x - doll.position.x
+				var dx: float = player.global_position.x - doll.position.x
 				var in_front: bool = signf(dx) == float(event.direction) or absf(dx) < 20.0
 				var same_floor := absf(player.global_position.y - doll.position.y) < 150.0
 				if in_front and absf(dx) <= float(event.reach) and same_floor:
