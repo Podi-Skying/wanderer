@@ -1,25 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import {
-  addRewardCard,
-  advanceAdventure,
   createAdventureProfile,
   createAdventureRun,
   collectStarSand,
   clearAdventureCheckpoint,
-  healAdventureRun,
   loadAdventureProfile,
   loadAdventureCheckpoint,
-  recordAdventureDefeat,
-  recordEncounterVictory,
   saveAdventureProfile,
   saveAdventureCheckpoint,
-  upgradeDeckCard,
   PROFILE_STORAGE_KEY,
   CHECKPOINT_STORAGE_KEY,
-  ADVENTURE_CARD_REWARDS,
   unlockQSkill,
-  unlockStoryChapter,
-  STONE_GATE_CHAPTER_ID,
 } from './adventure';
 
 class MemoryStorage implements Storage {
@@ -33,42 +24,7 @@ class MemoryStorage implements Storage {
   setItem(key: string, value: string) { this.values.set(key, String(value)); }
 }
 
-describe('adventure progression across five nights', () => {
-  it('awards each encounter star sand once and completes the final run', () => {
-    let run = createAdventureRun('test-run', 123);
-    let profile = createAdventureProfile();
-    const rewards = [10, 20, 10, 15, 15, 25];
-
-    rewards.forEach((reward, stageIndex) => {
-      const receipt = recordEncounterVictory(run, profile, 70 - stageIndex * 5);
-      expect(receipt.reward).toBe(reward);
-      run = receipt.run;
-      profile = receipt.profile;
-      expect(run.playerHealth).toBe(70 - stageIndex * 5);
-      const duplicate = recordEncounterVictory(run, profile, run.playerHealth);
-      expect(duplicate.reward).toBe(0);
-      expect(duplicate.profile.starSand).toBe(profile.starSand);
-      if (stageIndex < rewards.length - 1) run = advanceAdventure(run);
-    });
-
-    expect(profile.starSand).toBe(95);
-    expect(profile.claimedRewardIds).toHaveLength(6);
-    expect(profile.completedRuns).toBe(1);
-    expect(profile.bossWins).toBe(2);
-    expect(run.status).toBe('victory');
-  });
-
-  it('keeps already earned star sand when a later encounter ends the run', () => {
-    let run = createAdventureRun('loss-run', 42);
-    const first = recordEncounterVictory(run, createAdventureProfile(), 65);
-    run = advanceAdventure(first.run);
-    const defeated = recordAdventureDefeat(run);
-    expect(defeated.status).toBe('defeat');
-    expect(defeated.playerHealth).toBe(0);
-    expect(first.profile.starSand).toBe(10);
-    expect(first.profile.claimedRewardIds).toHaveLength(1);
-  });
-
+describe('adventure profile and saves', () => {
   it('adds collected star sand to both the active run and saved profile as whole units', () => {
     const run = createAdventureRun('star-sand-run', 8);
     const profile = createAdventureProfile();
@@ -83,23 +39,6 @@ describe('adventure progression across five nights', () => {
     expect(invalid.run).toBe(collected.run);
     expect(invalid.profile).toBe(collected.profile);
     expect(invalid.starSand).toBe(0);
-  });
-
-  it('adds a reward card, strengthens a chosen card, and caps healing', () => {
-    const run = createAdventureRun('growth-run', 11);
-    const expanded = addRewardCard(run, ADVENTURE_CARD_REWARDS[0]);
-    expect(expanded.deck).toHaveLength(run.deck.length + 1);
-    expect(expanded.deck.at(-1)?.id).toContain('reward-mooncut');
-    expect(addRewardCard(expanded, ADVENTURE_CARD_REWARDS[0])).toBe(expanded);
-
-    const starter = run.deck[0];
-    const upgraded = upgradeDeckCard(run, starter.id);
-    expect(upgraded.deck[0].effects[0]).toEqual({ type: 'damage', amount: 16 });
-    expect(upgraded.deck[0].name).toContain('強化1');
-    expect(upgradeDeckCard(upgraded, starter.id).deck[0].effects[0]).toEqual({ type: 'damage', amount: 20 });
-
-    const hurt = { ...run, playerHealth: 92 };
-    expect(healAdventureRun(hurt, 20).playerHealth).toBe(100);
   });
 
   it('saves and loads the local-only profile while rejecting malformed data', () => {
@@ -118,8 +57,6 @@ describe('adventure progression across five nights', () => {
     expect(profile.qSkillUnlocked).toBe(false);
     expect(unlockQSkill(profile).qSkillUnlocked).toBe(true);
     expect(unlockQSkill(unlockQSkill(profile))).toEqual(unlockQSkill(profile));
-    expect(unlockStoryChapter(profile, STONE_GATE_CHAPTER_ID).unlockedChapters).toEqual([STONE_GATE_CHAPTER_ID]);
-    expect(unlockStoryChapter(unlockStoryChapter(profile, STONE_GATE_CHAPTER_ID), STONE_GATE_CHAPTER_ID).unlockedChapters).toHaveLength(1);
 
     const storage = new MemoryStorage();
     storage.setItem(PROFILE_STORAGE_KEY, JSON.stringify({

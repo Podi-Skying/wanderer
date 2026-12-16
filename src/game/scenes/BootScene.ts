@@ -10,11 +10,6 @@ export class BootScene extends Phaser.Scene {
     this.showLoading();
     this.load.image('forest-passage', 'assets/forest-passage.png');
     this.load.image('traveler-model', 'assets/characters/traveler.png');
-    this.load.image('white-cat-front', 'assets/characters/white-cat-wanderer/front.png');
-    this.load.image('white-cat-left', 'assets/characters/white-cat-wanderer/left.png');
-    this.load.image('white-cat-right', 'assets/characters/white-cat-wanderer/right.png');
-    this.load.image('white-cat-back', 'assets/characters/white-cat-wanderer/back.png');
-    // 舊版有灰底的 action-atlas.png（2.7 MB）改由 ActionAdventureScene 自己載入，七夜旅程用不到
     this.load.spritesheet('white-cat-clean', 'assets/characters/white-cat-wanderer/action-atlas-clean.png', {
       frameWidth: 512,
       frameHeight: 512,

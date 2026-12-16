@@ -45,4 +45,3 @@ export const ENCOUNTERS: EnemyDefinition[] = [
   },
 ];
 
-export const ENCOUNTER_STAR_SAND_REWARDS = [10, 20, 10, 15, 15, 25] as const;

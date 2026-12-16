@@ -113,29 +113,28 @@ npm run preview
 art/blender/generate_assets.py         Blender 角色模型與透明圖輸出流程
 art/blender/thousand-nights-characters.blend   可編輯的 Blender 角色場景
 art/blender/thousand-nights-opening.blend       可編輯的 Blender VSE 開場動畫
-public/assets/characters/               四名角色遊戲圖與正側背三視圖
+public/assets/characters/               遊戲裡用到的角色圖與白貓骨架部件
 public/assets/opening-cinematic.mp4      15 秒主選單序章影片
 art/concepts/white-cat-wanderer/         新白貓旅人三視圖、動作稿與遊戲精靈圖
-src/game/scenes/ActionAdventureScene.ts  地形平台、怪物攻擊、技能冷卻 HUD、金幣拾取與石門流程
-src/game/scenes/                       主選單、動作冒險、舊卡牌戰鬥與旅程結算
-src/game/systems/actionCombat.ts        玩家生命、敵人生命、提燈能量與即時傷害
-src/game/systems/combat.ts             回合制戰鬥、敵人意圖與卡牌效果
-src/game/systems/exploration.ts        方向鍵移動、森林路徑邊界與視角朝向
-src/game/systems/adventure.ts          五戰流程、戰後成長、掉落金幣與本機貨幣保存
-src/game/ui/draw.ts                    卡牌、燈籠光暈與共用繪圖元件
+art/legacy/                              舊版三視圖與白貓單張圖，只留作參考
+src/game/scenes/                       開機、主選單、序章、七夜旅程（NightScene）與旅程結算
+src/game/data/nights.ts                七夜的地形、怪物、頭目與燈臺
+src/game/systems/                      敵人與頭目 AI、連段、移動能力、星沙、修繕、音效、白貓骨架
+src/game/systems/adventure.ts          本機存檔與星沙
+src/game/ui/draw.ts                    文字、面板與按鈕
 ```
 
 ## 原型範圍
 
-目前是單人可玩原型。夜行幣以 localStorage 保存在當前瀏覽器，不是雲端存檔。新角色精靈圖含待機、兩格跑步、跳躍、斬擊與施法六格；跑步循環仍是早期姿勢驗證，尚未完成多格逐幀動畫、受擊／死亡動畫、關卡地圖編輯器、音效、登入或雲端同步。舊牌組與獎勵場景保留供後續設計轉換。
+目前是單人可玩原型。夜行幣以 localStorage 保存在當前瀏覽器，不是雲端存檔。新角色精靈圖含待機、兩格跑步、跳躍、斬擊與施法六格；跑步循環仍是早期姿勢驗證，尚未完成多格逐幀動畫、受擊／死亡動畫、關卡地圖編輯器、音效、登入或雲端同步。
 
 新角色美術板位於 `art/concepts/white-cat-wanderer/`；附圖風格分析與玩法轉型方向見 `docs/side-scroller-art-direction.md`。
 
-## 角色三視圖
+## 角色三視圖（舊版參考圖，不會打包進網頁版）
 
 | 角色 | 正面 | 側面 | 背面 |
 | --- | --- | --- | --- |
-| 提燈旅人 | [PNG](public/assets/characters/turnarounds/traveler-front.png) | [PNG](public/assets/characters/turnarounds/traveler-side.png) | [PNG](public/assets/characters/turnarounds/traveler-back.png) |
-| 森林哥布林 | [PNG](public/assets/characters/turnarounds/forest-goblin-front.png) | [PNG](public/assets/characters/turnarounds/forest-goblin-side.png) | [PNG](public/assets/characters/turnarounds/forest-goblin-back.png) |
-| 霧影獵犬 | [PNG](public/assets/characters/turnarounds/mist-hound-front.png) | [PNG](public/assets/characters/turnarounds/mist-hound-side.png) | [PNG](public/assets/characters/turnarounds/mist-hound-back.png) |
-| 古樹守望者 | [PNG](public/assets/characters/turnarounds/ancient-guardian-front.png) | [PNG](public/assets/characters/turnarounds/ancient-guardian-side.png) | [PNG](public/assets/characters/turnarounds/ancient-guardian-back.png) |
+| 提燈旅人 | [PNG](art/legacy/turnarounds/traveler-front.png) | [PNG](art/legacy/turnarounds/traveler-side.png) | [PNG](art/legacy/turnarounds/traveler-back.png) |
+| 森林哥布林 | [PNG](art/legacy/turnarounds/forest-goblin-front.png) | [PNG](art/legacy/turnarounds/forest-goblin-side.png) | [PNG](art/legacy/turnarounds/forest-goblin-back.png) |
+| 霧影獵犬 | [PNG](art/legacy/turnarounds/mist-hound-front.png) | [PNG](art/legacy/turnarounds/mist-hound-side.png) | [PNG](art/legacy/turnarounds/mist-hound-back.png) |
+| 古樹守望者 | [PNG](art/legacy/turnarounds/ancient-guardian-front.png) | [PNG](art/legacy/turnarounds/ancient-guardian-side.png) | [PNG](art/legacy/turnarounds/ancient-guardian-back.png) |
