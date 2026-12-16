@@ -26,6 +26,7 @@ import {
   quicksandEffect, type InkHook,
 } from '../systems/traversal';
 import { STONE_GATE_BOSS } from '../systems/stoneGateBoss';
+import { loadSfxMuted, playSfx, saveSfxMuted, type SfxId } from '../systems/sfx';
 import {
   carrySand, dropSandOnDeath, LOST_SAND_PICKUP_PX, lostSandHere, recoverLostSand, settleSand,
 } from '../systems/lostSand';
@@ -126,6 +127,8 @@ export class NightScene extends Phaser.Scene {
   private nextSkillAt = 0;
   private lastSafeX = 160;
   private lostSandView: Phaser.GameObjects.Container | null = null;
+  private muted = loadSfxMuted();
+  private soundText!: Phaser.GameObjects.Text;
   private raised = false;
   private lastRaisedAt = Number.NEGATIVE_INFINITY;
   private combo: ComboState = createComboState();
@@ -693,12 +696,25 @@ export class NightScene extends Phaser.Scene {
       `已得能力：${this.abilityNames() || '還沒有'}`,
       'Esc 繼續　・　M 回主選單',
     ].join('\n'), 16, '#cfc5b1', { fontFamily: SERIF, align: 'center', lineSpacing: 12 }).setOrigin(0.5);
-    this.pausePanel = this.add.container(0, 0, [shade, title, help]).setScrollFactor(0).setDepth(200).setVisible(false);
+    this.soundText = addText(this, GAME_WIDTH / 2, 470, this.soundLabel(), 16, '#d2b77d', { fontFamily: SERIF }).setOrigin(0.5);
+    this.pausePanel = this.add.container(0, 0, [shade, title, help, this.soundText]).setScrollFactor(0).setDepth(200).setVisible(false);
   }
 
   private abilityNames() {
     return (Object.keys(ABILITIES) as AbilityId[]).filter((id) => hasAbility(this.run, id))
       .map((id) => ABILITIES[id].name).join('、');
+  }
+
+  private sfx(id: SfxId, volume = 1) {
+    if (this.muted) return;
+    const manager = this.sound as Phaser.Sound.WebAudioSoundManager;
+    if (!manager.context) return;
+    if (manager.context.state === 'suspended') void manager.context.resume();
+    playSfx(manager.context, manager.destination, id, volume);
+  }
+
+  private soundLabel() {
+    return `N　音效：${this.muted ? '關' : '開'}`;
   }
 
   private has(id: AbilityId) {
@@ -744,6 +760,12 @@ export class NightScene extends Phaser.Scene {
     }
     if (this.paused) {
       if (event.code === 'KeyM') this.scene.start('MenuScene');
+      if (event.code === 'KeyN') {
+        this.muted = !this.muted;
+        saveSfxMuted(this.muted);
+        this.soundText.setText(this.soundLabel());
+        this.sfx('menu');
+      }
       return;
     }
     if (this.resolved) return;
@@ -912,6 +934,7 @@ export class NightScene extends Phaser.Scene {
           // 星潛：在水裡按跳躍往上划
           body.setVelocityY(-420);
           this.jumpBufferedAt = Number.NEGATIVE_INFINITY;
+          this.sfx('splash', 0.5);
           this.ring(this.player.x, this.player.y - 10, 0xbfd8ff, 50);
         } else if (canJumpFromGroundGrace(grounded, this.lastGroundedAt, time) && this.jumpCount === 0) {
           body.setVelocityY(ACTION_RULES.jumpVelocity * sand.jumpMultiplier);
@@ -919,10 +942,12 @@ export class NightScene extends Phaser.Scene {
           this.jumpBufferedAt = Number.NEGATIVE_INFINITY;
           this.sinkDepth = 0;
           this.dust(this.player.x, G);
+          this.sfx('jump');
         } else if (jumpsUsed < maxJumps(this.has('paperKite')) && !grounded) {
           body.setVelocityY(ACTION_RULES.doubleJumpVelocity);
           this.jumpCount = 2;
           this.jumpBufferedAt = Number.NEGATIVE_INFINITY;
+          this.sfx('jump', 0.8);
           this.ring(this.player.x, this.player.y - 20, 0xf1c66d);
         }
       }
@@ -934,6 +959,7 @@ export class NightScene extends Phaser.Scene {
       body.setVelocity(0, 0);
       this.sinkDepth = 0;
       this.zipHook = null;
+      this.sfx('fall');
       this.hurtPlayer(ACTION_RULES.fallDamage, 0, true);
     }
     if (dashing && this.has('puppetThrust')) this.tryBreakWalls();
@@ -1008,6 +1034,7 @@ export class NightScene extends Phaser.Scene {
       body.setGravityY(inWater ? -880 : 0);
       if (inWater) {
         this.ring(this.player.x, G + 12, 0xbfd8ff, 80);
+        this.sfx('splash');
         this.showHintOnce(-11, '星潛　・　在水裡按跳躍往上划');
       }
     }
@@ -1029,6 +1056,7 @@ export class NightScene extends Phaser.Scene {
       const wallX = this.facing > 0 ? block.x : block.x + block.width;
       if (!puppetBreaksWall(true, true, front, wallX, this.facing)) return;
       this.brokenBlocks.add(index);
+      this.sfx('wallBreak');
       this.blockViews[index]?.destroy();
       this.burst(block.x + block.width / 2, G - block.height / 2, this.night.palette.ledgeLine, 30);
       this.hitStop(90);
@@ -1046,6 +1074,7 @@ export class NightScene extends Phaser.Scene {
     if (!hook) return false;
     this.zipHook = hook;
     this.zipUntil = this.time.now + 420;
+    this.sfx('zip');
     this.dashUntil = 0;
     body.setAllowGravity(false);
     this.ring(hook.x, hook.y, 0xf1c66d, 60);
@@ -1100,6 +1129,7 @@ export class NightScene extends Phaser.Scene {
     this.nextDashAt = now + COMBAT_FEEL.dashDurationMs + COMBAT_FEEL.dashCooldownMs;
     this.combo = cancelCombo();
     this.dust(this.player.x, this.player.y);
+    this.sfx('dash');
   }
 
   private tryAttack() {
@@ -1121,6 +1151,7 @@ export class NightScene extends Phaser.Scene {
       this.pose(4, COMBAT_FEEL.comboWindupMs + COMBAT_FEEL.comboActiveMs + 120);
       const body = this.player.body as Phaser.Physics.Arcade.Body;
       body.setVelocityX(this.facing * (isFinisher(step) ? 220 : 120));
+      this.sfx('swing', isFinisher(step) ? 1.2 : 1);
     }
     if (type === 'hitWindow') this.drawSlash(step);
   }
@@ -1176,6 +1207,7 @@ export class NightScene extends Phaser.Scene {
     }
 
     if (hitSomething) {
+      this.sfx(isFinisher(step) ? 'finisher' : 'hit');
       this.combo = markHitResolved(this.combo);
       this.energy = Math.min(MAX_ENERGY, this.energy + ACTION_RULES.lanternEnergyOnHit);
       this.hitStop(isFinisher(step) ? COMBAT_FEEL.finisherHitStopMs : COMBAT_FEEL.hitStopMs);
@@ -1285,6 +1317,7 @@ export class NightScene extends Phaser.Scene {
     const away = fromX === 0 ? -this.facing : Math.sign(this.player.x - fromX) || -this.facing;
     body.setVelocity(away * (COMBAT_FEEL.hurtKnockbackPx / 0.22), -260);
     this.hitStop(COMBAT_FEEL.hurtHitStopMs);
+    this.sfx('hurt');
     this.player.setTint(0xff9d8a);
     this.time.delayedCall(140, () => this.player.clearTint());
     if (!this.reducedMotion) this.cameras.main.shake(140, 0.005);
@@ -1341,6 +1374,7 @@ export class NightScene extends Phaser.Scene {
     this.registry.set('adventureRun', this.run);
     this.registry.set('adventureProfile', this.profile);
     this.ring(view.x, G - 30, 0xf2d27a, 90);
+    this.sfx('recover');
     view.destroy();
     this.lostSandView = null;
     if (result.recovered > 0) this.showMessage(`拾回遺沙　星沙 +${result.recovered}　・　點燈才算收好`, 2_000);
@@ -1537,6 +1571,7 @@ export class NightScene extends Phaser.Scene {
       }
       pickup.view.setPosition(pickup.x, pickup.y + Math.sin(time / 200 + pickup.x) * 2).setAngle(time / 8);
       if (toPlayer < 30) {
+        this.sfx(pickup.kind === 'shard' ? 'shard' : 'sand');
         if (pickup.kind === 'shard') {
           this.energy = Math.min(MAX_ENERGY, this.energy + COMBAT_FEEL.lampShardEnergy);
         } else {
@@ -1583,6 +1618,7 @@ export class NightScene extends Phaser.Scene {
     this.litLamps.add(lamp.id);
     this.refreshLampViews();
     this.ring(lamp.x, G - 128, 0xffe2a0, 120);
+    this.sfx('lamp');
     this.run = settleSand({ ...this.run, playerHealth: MAX_HEALTH, checkpoint: { x: lamp.x, y: G, lanternEnergy: MAX_ENERGY } });
     this.registry.set('adventureRun', this.run);
     this.registry.set('adventureProfile', this.profile);
@@ -1702,6 +1738,7 @@ export class NightScene extends Phaser.Scene {
         this.bossSprite.clearTint();
         break;
       case 'telegraph':
+        this.sfx('telegraph');
         this.telegraphAttack = event.attack;
         this.telegraphStartedAt = time;
         this.telegraphEndsAt = time + event.durationMs;
@@ -1724,6 +1761,7 @@ export class NightScene extends Phaser.Scene {
         }
         break;
       case 'strike':
+        this.sfx(({ slam: 'slam', rockfall: 'rock', mistWave: 'mist', charge: 'charge', volley: 'volley' } as const)[event.attack]);
         this.telegraphAttack = null;
         this.bossCrack.clear();
         if (event.attack === 'slam') {
@@ -1773,6 +1811,7 @@ export class NightScene extends Phaser.Scene {
       case 'shellGrown':
         break;
       case 'shellBroken':
+        this.sfx('shellBreak');
         this.burst(this.heartPoint().x, this.heartPoint().y, 0xffe9b8, 26);
         this.ring(this.heartPoint().x, this.heartPoint().y, 0xffe9b8, 160);
         this.telegraphAttack = null;
@@ -2048,6 +2087,7 @@ export class NightScene extends Phaser.Scene {
     body.setVelocityX(0);
     this.tweens.killTweensOf(this.bossSprite);
     if (!this.reducedMotion) this.cameras.main.shake(1_200, 0.006);
+    this.sfx('bossDown');
     this.tweens.add({ targets: this.bossSprite, alpha: 0, y: G + 120, angle: 8, duration: 1_600, ease: 'Quad.easeIn' });
     this.burst(this.bossX, G - 160, 0xb6ab92, 40);
 
@@ -2064,7 +2104,10 @@ export class NightScene extends Phaser.Scene {
       this.cameras.main.flash(500, 255, 230, 180);
       const lines = [...night.boss.lines.ending];
       if (result.reward > 0) lines.push(`星沙 +${result.reward}`);
-      if (night.reward) lines.push(ABILITIES[night.reward].hint);
+      if (night.reward) {
+        lines.push(ABILITIES[night.reward].hint);
+        this.time.delayedCall(300, () => this.sfx('ability'));
+      }
       this.speak(lines, 2_700, () => this.finishNight(result.run, result.profile, result.journeyComplete));
     });
   }
