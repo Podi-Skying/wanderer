@@ -284,7 +284,7 @@ func _test_rig_solve() -> void:
 func _test_assets() -> void:
 	for path in [
 		"res://assets/characters/cat/cat-parts.png",
-		"res://assets/enemies/fog-straw-doll.svg",
+		"res://assets/enemies/straw-doll-side.png",
 		"res://assets/enemies/stone-gate-sentinel.svg",
 		"res://assets/environment/far.png",
 		"res://assets/environment/mid.png",

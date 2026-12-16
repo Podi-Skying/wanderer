@@ -2,7 +2,9 @@ class_name StrawDoll
 extends Node2D
 ## 霧林草偶／霧殼草偶。行為在 EnemyBrain，這裡只負責移動、畫面與預警光。
 
-const TEXTURE_PATH := "res://assets/enemies/fog-straw-doll.svg"
+const TEXTURE_PATH := "res://assets/enemies/straw-doll-side.png"
+## 腳底中心在圖寬的 43%（鐮刀往右伸出去）
+const PIVOT_X := 0.43
 const LOOK_HEIGHT := 150.0
 
 var brain: EnemyBrain
@@ -33,7 +35,7 @@ func _ready() -> void:
 	sprite.centered = false
 	var s := LOOK_HEIGHT / float(texture.get_height()) * size_scale
 	sprite.scale = Vector2(s, s)
-	sprite.offset = Vector2(-texture.get_width() / 2.0, -texture.get_height() * 0.97)
+	sprite.offset = Vector2(-texture.get_width() * PIVOT_X, -texture.get_height() * 0.99)
 	if brain.arch.shelled:
 		sprite.modulate = Color8(0x9f, 0xb0, 0xb4)
 	add_child(sprite)
@@ -69,7 +71,7 @@ func tick(now: float, delta_ms: float, player: Player) -> Array:
 			position.x += float(event.direction) * float(event.lunge_px)
 	var face := -1.0 if brain.facing < 0 else 1.0
 	sprite.scale.x = absf(sprite.scale.x) * face
-	sprite.offset.x = -sprite.texture.get_width() / 2.0
+	sprite.offset.x = -sprite.texture.get_width() * PIVOT_X
 	var red := now < hit_flash_until
 	var base := Color8(0x9f, 0xb0, 0xb4) if brain.shell_intact else Color.WHITE
 	sprite.modulate = Color(1.0, 0.55, 0.5) if red else base
