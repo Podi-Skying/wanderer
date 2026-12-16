@@ -18,6 +18,8 @@ var shell_progress := 0.0
 var hit_flash_until := 0.0
 var sprite: Sprite2D
 var _now := 0.0
+var texture_path := TEXTURE_PATH
+var tint := Color.WHITE
 
 
 func setup(spawn: Dictionary) -> void:
@@ -27,18 +29,35 @@ func setup(spawn: Dictionary) -> void:
 	home_left = spawn.home_left
 	home_right = spawn.home_right
 	size_scale = float(spawn.scale)
+	texture_path = texture_for(str(arch.get("id", "")))
+	# 還沒有自己圖的敵人先借草偶的圖，染上這一夜給的顏色
+	var look: Dictionary = spawn.get("look", {})
+	if texture_path == TEXTURE_PATH and look.has("tint"):
+		tint = Color.hex((int(look.tint) << 8) | 0xff)
+
+
+## 草偶的鐮刀往右伸，腳在 43%；其他敵人的圖去背後裁切，腳在正中間
+func pivot_x() -> float:
+	return PIVOT_X if texture_path == TEXTURE_PATH else 0.5
+
+
+## 敵人有 ChatGPT 畫的側面圖（assets/enemies/<id>-side.png）就用，沒有就用草偶
+static func texture_for(id: String) -> String:
+	var path := "res://assets/enemies/%s-side.png" % id
+	return path if id != "" and ResourceLoader.exists(path) else TEXTURE_PATH
 
 
 func _ready() -> void:
 	sprite = Sprite2D.new()
-	var texture: Texture2D = load(TEXTURE_PATH)
+	var texture: Texture2D = load(texture_path)
 	sprite.texture = texture
 	sprite.centered = false
 	var s := LOOK_HEIGHT / float(texture.get_height()) * size_scale
 	sprite.scale = Vector2(s, s)
-	sprite.offset = Vector2(-texture.get_width() * PIVOT_X, -texture.get_height() * 0.99)
+	sprite.offset = Vector2(-texture.get_width() * pivot_x(), -texture.get_height() * 0.99)
+	sprite.modulate = tint
 	if brain.arch.shelled:
-		sprite.modulate = Color8(0x9f, 0xb0, 0xb4)
+		sprite.modulate = tint * Color8(0x9f, 0xb0, 0xb4)
 	add_child(sprite)
 
 
@@ -72,9 +91,9 @@ func tick(now: float, delta_ms: float, player: Player) -> Array:
 			position.x += float(event.direction) * float(event.lunge_px)
 	var face := -1.0 if brain.facing < 0 else 1.0
 	sprite.scale.x = absf(sprite.scale.x) * face
-	sprite.offset.x = -sprite.texture.get_width() * PIVOT_X
+	sprite.offset.x = -sprite.texture.get_width() * pivot_x()
 	var red := now < hit_flash_until
-	var base := Color8(0x9f, 0xb0, 0xb4) if brain.shell_intact else Color.WHITE
+	var base := (Color8(0x9f, 0xb0, 0xb4) if brain.shell_intact else Color.WHITE) * tint
 	sprite.modulate = Color(1.0, 0.55, 0.5) if red else base
 	if brain.mode == "stagger":
 		sprite.rotation = sin(now / 40.0) * 0.04

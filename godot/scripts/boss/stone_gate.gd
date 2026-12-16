@@ -41,10 +41,13 @@ func _ready() -> void:
 	position = Vector2(Night.BOSS_X, G + 6.0)
 	# 第二夜以後的頭目還沒有自己的圖，先用石門守像染上該夜的顏色
 	var look: Dictionary = Night.def.boss.look
-	if Night.index > 0 and look.has("tint"):
+	var own_art := "res://assets/bosses/night%d-boss-front.png" % (Night.index + 1)
+	var has_own := Night.index > 0 and ResourceLoader.exists(own_art)
+	if Night.index > 0 and look.has("tint") and not has_own:
 		base_tint = Color.hex((int(look.tint) << 8) | 0xff)
 	sprite = Sprite2D.new()
-	var texture: Texture2D = load(TEXTURE_PATH)
+	# 有 ChatGPT 畫的這一夜頭目（assets/bosses/night<N>-boss-front.png）就用，不然借石門守像
+	var texture: Texture2D = load(own_art if has_own else TEXTURE_PATH)
 	sprite.texture = texture
 	sprite.centered = false
 	base_scale = LOOK_HEIGHT / float(texture.get_height())

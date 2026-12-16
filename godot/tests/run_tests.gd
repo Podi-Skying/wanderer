@@ -460,4 +460,6 @@ func _test_prop_scatter() -> void:
 			ok = ok and a[i].name != a[i - 1].name and a[i].x - a[i - 1].x >= 200.0
 	check(ok, "都在範圍內、間距夠、不連著重複")
 	check(PropScatter.place([], 3000.0, 7, 200.0, 400.0, 1.0, 1.0).is_empty(), "沒零件就不排")
+	check(StrawDoll.texture_for("") == StrawDoll.TEXTURE_PATH, "沒名字的敵人用草偶圖")
+	check(StrawDoll.texture_for("no-such-enemy") == StrawDoll.TEXTURE_PATH, "還沒有圖的敵人借草偶圖")
 	check(PropScatter.read_set("res://assets/environment/forest/props", "none").is_empty(), "沒有零件組就回空的，照舊用整張圖")
