@@ -24,6 +24,13 @@ export class RunSummaryScene extends Phaser.Scene {
     if (backdrop instanceof Phaser.GameObjects.Image) backdrop.setTint(won ? 0xd6b87d : 0x677080);
     this.add.rectangle(GAME_WIDTH / 2, GAME_HEIGHT / 2, GAME_WIDTH, GAME_HEIGHT, 0x0c1118, 0.62).setDepth(-2);
     drawPanel(this, 350, 125, 580, 470, 0x11191f, 0.96, 22);
+    if (won && journey && this.textures.exists('white-cat-turn-back')) {
+      // 旅程走完：白貓背對著我們，走向天亮
+      const glow = this.add.circle(1_095, 300, 180, 0xf3d394, 0.16).setBlendMode(Phaser.BlendModes.ADD).setDepth(-1);
+      const cat = this.add.image(1_095, 690, 'white-cat-turn-back').setOrigin(0.5, 1).setScale(0.62).setTint(0xfff0d6).setAlpha(0);
+      this.tweens.add({ targets: cat, alpha: 1, y: 680, duration: 1_400, ease: 'Sine.easeOut' });
+      this.tweens.add({ targets: glow, alpha: { from: 0.08, to: 0.2 }, duration: 2_600, yoyo: true, repeat: -1 });
+    }
 
     addText(this, GAME_WIDTH / 2, 178, won ? (journey ? '第七夜　・　未眠宮' : '第五夜　・　霧林盡頭') : `第 ${currentEncounter.night} 夜　・　${currentEncounter.areaName}`, 16, '#d2b77d', {
       fontFamily: SERIF, align: 'center', letterSpacing: 2,

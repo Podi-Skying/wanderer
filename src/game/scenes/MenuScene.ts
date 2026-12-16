@@ -37,7 +37,10 @@ export class MenuScene extends Phaser.Scene {
     if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
       this.tweens.add({ targets: lanternGlow, alpha: { from: 0.8, to: 0.45 }, duration: 2_700, yoyo: true, repeat: -1 });
     }
-    if (this.textures.exists('white-cat-clean')) {
+    if (this.textures.exists('white-cat-turn-front')) {
+      // 設定圖的正面白貓當主視覺，提燈的光暈就在旁邊
+      this.add.image(875, 640, 'white-cat-turn-front').setOrigin(0.5, 1).setScale(0.66).setDepth(-2).setAlpha(0.97);
+    } else if (this.textures.exists('white-cat-clean')) {
       this.add.image(875, 625, 'white-cat-clean', 0)
         .setOrigin(0.5, 1).setScale(0.87).setDepth(-2).setAlpha(0.96);
     }

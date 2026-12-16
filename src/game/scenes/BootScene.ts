@@ -19,6 +19,9 @@ export class BootScene extends Phaser.Scene {
       frameWidth: 512,
       frameHeight: 512,
     });
+    // Kai 的設定圖去背後的正面、背面（art/scripts/turnaround-*.py）
+    this.load.image('white-cat-turn-front', 'assets/characters/white-cat-wanderer/turnaround/cat-front.png');
+    this.load.image('white-cat-turn-back', 'assets/characters/white-cat-wanderer/turnaround/cat-back.png');
     this.load.image('mist-far', 'assets/environment/mist-forest/far.png');
     this.load.image('mist-mid', 'assets/environment/mist-forest/mid.png');
     this.load.image('mist-fg', 'assets/environment/mist-forest/fg.png');
