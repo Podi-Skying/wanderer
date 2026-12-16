@@ -3,6 +3,7 @@ extends Node2D
 ## 時間一律用 now（毫秒），等於 HitStop 的遊戲時鐘：打擊停頓時它不走，所有計時一起暫停。
 
 const G := NightOne.GROUND_TOP
+const CAMERA_ZOOM := 1.2
 const SMOKE_FRAMES_ARG := "--smoke-frames="
 ## 自動建置在虛擬螢幕上截圖用：--shot-dir=資料夾，配合 --smoke-frames 在固定幾格存圖
 const SHOT_DIR_ARG := "--shot-dir="
@@ -79,6 +80,8 @@ func _ready() -> void:
 	camera.limit_bottom = 720
 	camera.position_smoothing_enabled = true
 	camera.position_smoothing_speed = 7.0
+	# 鏡頭拉近 1.2 倍：白貓在 720p 畫面上約 90px 高，接近一般橫向動作遊戲的 1/8 畫面高
+	camera.zoom = Vector2(CAMERA_ZOOM, CAMERA_ZOOM)
 	add_child(camera)
 	camera.make_current()
 	hud = Hud.new()
@@ -177,7 +180,8 @@ func _update_world(delta_ms: float) -> void:
 
 func _update_presentation() -> void:
 	var p := player.global_position
-	camera.position = Vector2(p.x + player.facing * 60.0, 360.0)
+	# 拉近後畫面只看得到 600px 高，鏡頭跟著主角上下移，地面留在畫面下方
+	camera.position = Vector2(p.x + player.facing * 60.0, clampf(p.y - 90.0, 300.0, 420.0))
 	if arena_locked:
 		camera.limit_left = int(NightOne.ARENA_LEFT)
 	lantern_light.position = player.lantern_point()

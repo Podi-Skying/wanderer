@@ -5,11 +5,6 @@ extends Node2D
 
 const G := NightOne.GROUND_TOP
 const GROUND_COLOR := Color8(0x14, 0x1c, 0x1c)
-const GROUND_TOP_COLOR := Color8(0x24, 0x33, 0x2e)
-const GROUND_LINE := Color8(0x6f, 0x8f, 0x74)
-const GRASS := Color8(0x55, 0x75, 0x63)
-const LEDGE := Color8(0x2c, 0x2a, 0x24)
-const LEDGE_LINE := Color8(0xa9, 0x90, 0x62)
 
 var veiled_alpha := 0.0
 var thorns_now := 0.0
@@ -19,9 +14,20 @@ var lit_lamps := {}
 var arena_wall: StaticBody2D
 var arena_wall_view: Polygon2D
 var lamp_lights := {}
+## ChatGPT 畫的霧林平台與燈柱（assets/environment/forest）
+const FOREST_DIR := "res://assets/environment/forest/"
+## 地面石塊、單向木棧板、燈柱在畫面上的縮放
+const GROUND_ART_SCALE := 0.8
+const LEDGE_ART_SCALE := 0.6
+const LAMP_ART_SCALE := 0.45
+var art := {}
+var art_meta := {}
 
 
 func _ready() -> void:
+	art_meta = JSON.parse_string(FileAccess.get_file_as_string(FOREST_DIR + "forest.json"))
+	for key in art_meta:
+		art[key] = load(FOREST_DIR + key + ".png")
 	for seg in NightOne.GROUND_SEGMENTS:
 		_add_body(Rect2(seg.from, G, seg.to - seg.from, 160.0), 1, false)
 	for ledge in NightOne.LEDGES:
@@ -33,7 +39,7 @@ func _ready() -> void:
 	for stand in NightOne.LAMP_STANDS:
 		var light := PointLight2D.new()
 		light.texture = LightTexture.radial()
-		light.position = Vector2(stand.x, G - 128.0)
+		light.position = lamp_glow_point(stand.x)
 		light.texture_scale = 2.2
 		light.energy = 1.1
 		light.color = Color(1.0, 0.82, 0.55)
@@ -89,17 +95,10 @@ func _draw() -> void:
 	for seg in NightOne.GROUND_SEGMENTS:
 		var w: float = seg.to - seg.from
 		draw_rect(Rect2(seg.from, G, w, 160.0), GROUND_COLOR)
-		draw_rect(Rect2(seg.from, G, w, 10.0), GROUND_TOP_COLOR)
-		draw_line(Vector2(seg.from, G + 1.0), Vector2(seg.to, G + 1.0), Color(GROUND_LINE, 0.55), 2.0)
-		var x: float = seg.from + 12.0
-		while x < seg.to - 8.0:
-			var h := 6.0 + float(int(x * 37.0) % 11)
-			draw_line(Vector2(x, G + 2.0), Vector2(x + 3.0, G - h), Color(GRASS, 0.65), 1.5)
-			x += 22.0
-		draw_rect(Rect2(seg.from, G + 60.0, w, 100.0), Color(0, 0, 0, 0.35))
+		_draw_ground_art(seg.from, seg.to)
+		draw_rect(Rect2(seg.from, G + 80.0, w, 80.0), Color(0, 0, 0, 0.35))
 	for ledge in NightOne.LEDGES:
-		draw_rect(Rect2(ledge.x, ledge.y, ledge.width, 18.0), LEDGE)
-		draw_line(Vector2(ledge.x + 6.0, ledge.y + 2.0), Vector2(ledge.x + ledge.width - 6.0, ledge.y + 2.0), Color(LEDGE_LINE, 0.6), 2.0)
+		_draw_piece("plank_mid", Vector2(ledge.x, ledge.y), LEDGE_ART_SCALE, ledge.width)
 	# 沙文平台：舉燈時亮起
 	for platform in NightOne.VEILED_PLATFORMS:
 		var a := veiled_alpha
@@ -121,14 +120,14 @@ func _draw() -> void:
 			var bx: float = row.x + k * 14.0
 			var tip := G - (34.0 if out else 8.0)
 			draw_colored_polygon(PackedVector2Array([Vector2(bx, G), Vector2(bx + 7.0, tip), Vector2(bx + 14.0, G)]), Color8(0x4a, 0x3a, 0x32) if out else Color8(0x2a, 0x26, 0x22))
-	# 燈臺
+	# 燈臺：ChatGPT 的燈柱，點亮後換成亮的那張
 	for stand in NightOne.LAMP_STANDS:
-		var sx: float = stand.x
-		draw_rect(Rect2(sx - 5.0, G - 120.0, 10.0, 120.0), Color8(0x3a, 0x33, 0x2a))
-		draw_rect(Rect2(sx - 22.0, G - 10.0, 44.0, 10.0), Color8(0x2c, 0x27, 0x20))
-		draw_rect(Rect2(sx - 16.0, G - 150.0, 32.0, 32.0), Color8(0x4a, 0x40, 0x32))
-		var lit: bool = lit_lamps.has(stand.id)
-		draw_circle(Vector2(sx, G - 134.0), 9.0, Color(1.0, 0.8, 0.45, 0.95) if lit else Color(0.4, 0.36, 0.3))
+		var key := "lamp_lit" if lit_lamps.has(stand.id) else "lamp_unlit"
+		var meta: Dictionary = art_meta[key]
+		var tex: Texture2D = art[key]
+		var size := Vector2(float(meta.w), float(meta.h)) * LAMP_ART_SCALE
+		var top_left := Vector2(float(stand.x) - float(meta.base_x) * LAMP_ART_SCALE, G + 4.0 - float(meta.base_y) * LAMP_ART_SCALE)
+		draw_texture_rect(tex, Rect2(top_left, size), false)
 	# 競技場的石牆
 	if arena_wall.get_collision_layer_value(1):
 		draw_rect(Rect2(NightOne.ARENA_LEFT - 30.0, G - 420.0, 40.0, 420.0), Color8(0x1c, 0x22, 0x24))
@@ -170,3 +169,47 @@ func _draw_stone_gate() -> void:
 			for c in 3:
 				var cx: float = x0 + side * (c * 12.0)
 				draw_line(Vector2(cx, y), Vector2(cx + side * 7.0, y - 5.0 + (c % 2) * 9.0), color, 1.5)
+
+
+## 燈籠在世界上的位置（燈光和點燈都用它）
+func lamp_glow_point(x: float) -> Vector2:
+	var meta: Dictionary = art_meta["lamp_lit"]
+	return Vector2(x + (float(meta.glow[0]) - float(meta.base_x)) * LAMP_ART_SCALE,
+		G + 4.0 + (float(meta.glow[1]) - float(meta.base_y)) * LAMP_ART_SCALE)
+
+
+## 畫一片平台圖：top_left.y 是可以站的表面；width > 0 時橫向拉到這個寬度
+func _draw_piece(key: String, surface_left: Vector2, scale_k: float, width: float = -1.0) -> float:
+	var meta: Dictionary = art_meta[key]
+	var w := float(meta.w) * scale_k if width <= 0.0 else width
+	var h := float(meta.h) * scale_k
+	var top := surface_left.y - float(meta.surface_y) * scale_k
+	draw_texture_rect(art[key], Rect2(surface_left.x, top, w, h), false)
+	return w
+
+
+## 地面上緣鋪石塊：坑邊用左右兩端的石塊，中間重複中段（每片疊 10px 蓋住接縫）
+func _draw_ground_art(from_x: float, to_x: float) -> void:
+	var k := GROUND_ART_SCALE
+	var left_w := float(art_meta.stone_left.w) * k
+	var right_w := float(art_meta.stone_right.w) * k
+	var mid_w := float(art_meta.stone_mid.w) * k
+	var start := from_x
+	var stop := to_x
+	if from_x > 0.0:
+		start = from_x + left_w - 12.0
+	if to_x < NightOne.WIDTH:
+		stop = to_x - right_w + 12.0
+	var x := start - (0.0 if from_x > 0.0 else 20.0)
+	while x < stop:
+		var w := minf(mid_w, stop - x + 10.0)
+		var meta: Dictionary = art_meta.stone_mid
+		var top := G - float(meta.surface_y) * k
+		# 最後一片只取需要的寬度，不壓扁
+		var src := Rect2(0, 0, w / k, float(meta.h))
+		draw_texture_rect_region(art.stone_mid, Rect2(x, top, w, float(meta.h) * k), src)
+		x += mid_w - 10.0
+	if from_x > 0.0:
+		_draw_piece("stone_left", Vector2(from_x, G), k)
+	if to_x < NightOne.WIDTH:
+		_draw_piece("stone_right", Vector2(to_x - right_w, G), k)

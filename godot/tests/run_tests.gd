@@ -292,8 +292,14 @@ func _test_assets() -> void:
 		"res://assets/environment/mid.png",
 		"res://assets/environment/fg.png",
 		"res://assets/fonts/ui-font.ttf",
+		"res://assets/environment/forest/forest.json",
 	]:
-		check(ResourceLoader.exists(path), "缺素材 %s" % path)
+		check(ResourceLoader.exists(path) or FileAccess.file_exists(path), "缺素材 %s" % path)
+	var meta = JSON.parse_string(FileAccess.get_file_as_string("res://assets/environment/forest/forest.json"))
+	check(meta is Dictionary, "讀得到 forest.json")
+	if meta is Dictionary:
+		for key in ["plank_mid", "stone_left", "stone_mid", "stone_right", "lamp_lit", "lamp_unlit"]:
+			check(meta.has(key) and ResourceLoader.exists("res://assets/environment/forest/%s.png" % key), "霧林素材缺 %s" % key)
 	check(ResourceLoader.exists("res://main.tscn"), "主場景")
 
 
