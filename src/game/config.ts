@@ -3,6 +3,7 @@ import { BootScene } from './scenes/BootScene';
 import { MenuScene } from './scenes/MenuScene';
 import { PrologueScene } from './scenes/PrologueScene';
 import { ForestExploreScene } from './scenes/ForestExploreScene';
+import { ActionAdventureScene } from './scenes/ActionAdventureScene';
 import { BattleScene } from './scenes/BattleScene';
 import { RewardScene } from './scenes/RewardScene';
 import { RunSummaryScene } from './scenes/RunSummaryScene';
@@ -31,6 +32,10 @@ export const gameConfig: Phaser.Types.Core.GameConfig = {
     activePointers: 3,
     touch: { capture: true },
   },
-  scene: [BootScene, MenuScene, PrologueScene, ForestExploreScene, BattleScene, RewardScene, RunSummaryScene],
+  physics: {
+    default: 'arcade',
+    arcade: { gravity: { x: 0, y: 1_100 }, debug: false },
+  },
+  scene: [BootScene, MenuScene, PrologueScene, ForestExploreScene, ActionAdventureScene, BattleScene, RewardScene, RunSummaryScene],
   banner: false,
 };

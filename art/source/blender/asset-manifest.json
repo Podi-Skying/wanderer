@@ -52,7 +52,22 @@
         "back"
       ],
       "animation": "Directional idle poses with simple movement bob; no frame-by-frame walk cycle yet",
-      "game_use": "ForestExploreScene and BattleScene protagonist"
+      "game_use": "Legacy ForestExploreScene and BattleScene protagonist"
+    },
+    {
+      "name": "White cat gothic action-adventure redesign",
+      "source_tool": "OpenAI image generation; original character design guided by user-provided visual references",
+      "source_file": "art/concepts/white-cat-wanderer/turnaround.png",
+      "action_sheet": "art/concepts/white-cat-wanderer/action-key-poses.png",
+      "sprite_atlas": "art/concepts/white-cat-wanderer/action-atlas.png",
+      "game_files": [
+        "public/assets/characters/white-cat-wanderer/action-atlas.png"
+      ],
+      "format": ["png"],
+      "license": "Original project-created generated artwork; visual references supplied by the user and used only for broad style direction",
+      "views": ["front", "right profile", "back"],
+      "animation": "Six-frame pose atlas: idle, two run poses, jump, lantern slash, lantern spell; used for the playable action-adventure prototype",
+      "game_use": "MenuScene character preview and ActionAdventureScene player"
     }
   ]
 }

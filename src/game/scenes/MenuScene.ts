@@ -32,6 +32,10 @@ export class MenuScene extends Phaser.Scene {
     if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
       this.tweens.add({ targets: lanternGlow, alpha: { from: 0.8, to: 0.45 }, duration: 2_700, yoyo: true, repeat: -1 });
     }
+    if (this.textures.exists('white-cat-action')) {
+      this.add.image(875, 625, 'white-cat-action', 0)
+        .setOrigin(0.5, 1).setScale(0.87).setDepth(-2).setAlpha(0.96);
+    }
 
     addText(this, 112, 174, '千夜之境　・　序章', 16, '#d2b77d', {
       fontFamily: SERIF,
@@ -67,7 +71,7 @@ export class MenuScene extends Phaser.Scene {
     const startAdventure = () => {
       this.registry.set('adventureRun', createAdventureRun());
       this.cameras.main.fadeOut(280, 12, 18, 22);
-      this.time.delayedCall(280, () => this.scene.start('ForestExploreScene'));
+      this.time.delayedCall(280, () => this.scene.start('ActionAdventureScene'));
     };
 
     const button = addButton(this, 111, 498, 240, 58, '踏上五夜旅程', startAdventure, true);
@@ -81,8 +85,8 @@ export class MenuScene extends Phaser.Scene {
     prologueButton.hitArea.setDepth(6);
 
     drawPanel(this, 108, 592, 420, 67, 0x17242a, 0.76, 13);
-    addText(this, 128, 607, '方向鍵探索　・　卡牌回合戰鬥', 16, '#e7d9bc', { fontFamily: SERIF });
-    addText(this, 128, 631, '方向鍵 / WASD 移動，走近石門按 E 進入戰鬥' , 13, '#b8ad9a', { fontFamily: SERIF });
+    addText(this, 128, 607, '橫向捲軸　・　即時動作戰鬥', 16, '#e7d9bc', { fontFamily: SERIF });
+    addText(this, 128, 631, 'A / D 移動，Space 跳躍，X 攻擊，C 施法' , 13, '#b8ad9a', { fontFamily: SERIF });
 
     addText(this, 1_155, 663, '第一章　霧林之門', 15, '#dfd0b1', {
       fontFamily: SERIF,
