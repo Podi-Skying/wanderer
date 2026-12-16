@@ -134,6 +134,9 @@ export class NightScene extends Phaser.Scene {
   private lampMenu: Phaser.GameObjects.Container | null = null;
   private lampMenuText!: Phaser.GameObjects.Text;
   private lampMenuIndex = 0;
+  /** 暫停與燈臺選單累積的時間；遊戲邏輯的時間扣掉它，暫停時敵人與頭目的計時不會偷跑 */
+  private pausedTotal = 0;
+  private pausedAt = 0;
   private soundText!: Phaser.GameObjects.Text;
   private raised = false;
   private lastRaisedAt = Number.NEGATIVE_INFINITY;
@@ -262,6 +265,11 @@ export class NightScene extends Phaser.Scene {
   private resetFields() {
     this.lampMenu = null;
     this.lampMenuIndex = 0;
+    this.pausedTotal = 0;
+    this.pausedAt = 0;
+    // 從暫停選單回主選單時，時鐘與物理可能還停著
+    this.time.paused = false;
+    if (this.physics.world?.isPaused) this.physics.world.resume();
     this.lostSandView = null;
     this.veiledViews = [];
     this.fogLayers = [];
@@ -652,7 +660,7 @@ export class NightScene extends Phaser.Scene {
     };
     this.physics.add.collider(this.player, this.ledges, undefined, oneWay);
     this.physics.add.collider(this.player, this.veiled, undefined, (playerObject, platformObject) =>
-      veiledPlatformSolid(this.raised, this.lastRaisedAt, this.time.now) && oneWay(playerObject, platformObject));
+      veiledPlatformSolid(this.raised, this.lastRaisedAt, this.now) && oneWay(playerObject, platformObject));
     this.physics.add.collider(this.player, this.blocks, undefined, (_playerObject, blockObject) =>
       !this.brokenBlocks.has((blockObject as Phaser.GameObjects.Rectangle).getData('blockIndex') as number));
     this.physics.add.collider(this.player, this.poolFloors);
@@ -721,6 +729,25 @@ export class NightScene extends Phaser.Scene {
     playSfx(manager.context, manager.destination, id, volume);
   }
 
+  /** 扣掉暫停時間的遊戲時間 */
+  private get now() {
+    return this.time.now - this.pausedTotal;
+  }
+
+  private freezeWorld(frozen: boolean) {
+    if (frozen) {
+      this.pausedAt = this.time.now;
+      this.physics.world.pause();
+      this.time.paused = true;
+      this.tweens.pauseAll();
+    } else {
+      this.pausedTotal += this.time.now - this.pausedAt;
+      this.time.paused = false;
+      this.tweens.resumeAll();
+      this.physics.world.resume();
+    }
+  }
+
   private get maxHealth() {
     return maxHealthFor(this.profile, BASE_HEALTH);
   }
@@ -767,7 +794,7 @@ export class NightScene extends Phaser.Scene {
       // 開發用：直接打倒這一夜的頭目，測試整趟旅程
       event.preventDefault();
       this.boss = { ...this.boss, mode: 'idle', health: 1, phase: 3, shellIntact: false };
-      this.hitBoss(999, this.time.now);
+      this.hitBoss(999, this.now);
       return;
     }
     if (this.lampMenu) {
@@ -795,7 +822,7 @@ export class NightScene extends Phaser.Scene {
     if (this.resolved) return;
     switch (event.code) {
       case 'Space': case 'KeyW': case 'ArrowUp':
-        this.jumpBufferedAt = this.time.now;
+        this.jumpBufferedAt = this.now;
         break;
       case 'ShiftLeft': case 'ShiftRight': case 'KeyL':
         this.tryDash();
@@ -824,7 +851,7 @@ export class NightScene extends Phaser.Scene {
 
   private cutJump() {
     const body = this.player.body as Phaser.Physics.Arcade.Body;
-    if (this.time.now >= this.dashUntil) body.setVelocityY(cutJumpVelocity(body.velocity.y));
+    if (this.now >= this.dashUntil) body.setVelocityY(cutJumpVelocity(body.velocity.y));
   }
 
   private readPad() {
@@ -851,13 +878,13 @@ export class NightScene extends Phaser.Scene {
   private togglePause() {
     this.paused = !this.paused;
     this.pausePanel.setVisible(this.paused);
-    if (this.paused) this.physics.world.pause();
-    else this.physics.world.resume();
+    this.freezeWorld(this.paused);
   }
 
   // ───────────────────────── 主迴圈 ─────────────────────────
 
-  update(time: number, delta: number) {
+  update(rawTime: number, delta: number) {
+    const time = rawTime - this.pausedTotal;
     const pad = this.readPad();
     if (pad.pressed.pause && !this.resolved) this.togglePause();
     this.updateBackground(time);
@@ -1103,7 +1130,7 @@ export class NightScene extends Phaser.Scene {
     const hook = nearestInkHook(this.night.hooks, this.player.x, this.player.y - 40, this.has('inkLine'));
     if (!hook) return false;
     this.zipHook = hook;
-    this.zipUntil = this.time.now + 420;
+    this.zipUntil = this.now + 420;
     this.sfx('zip');
     this.dashUntil = 0;
     body.setAllowGravity(false);
@@ -1144,7 +1171,7 @@ export class NightScene extends Phaser.Scene {
   }
 
   private tryDash() {
-    const now = this.time.now;
+    const now = this.now;
     if (this.resolved || now < this.nextDashAt || now < this.hurtUntil) return;
     const body = this.player.body as Phaser.Physics.Arcade.Body;
     const grounded = body.blocked.down || body.touching.down;
@@ -1163,8 +1190,8 @@ export class NightScene extends Phaser.Scene {
   }
 
   private tryAttack() {
-    if (this.resolved || this.time.now < this.hurtUntil || this.time.now < this.dashUntil) return;
-    const result = pressAttack(this.combo, this.time.now);
+    if (this.resolved || this.now < this.hurtUntil || this.now < this.dashUntil) return;
+    const result = pressAttack(this.combo, this.now);
     this.combo = result.state;
     result.events.forEach((event) => this.onComboEvent(event.type, event.step));
   }
@@ -1218,7 +1245,7 @@ export class NightScene extends Phaser.Scene {
     const step = this.combo.step;
     const damage = comboDamageFor(step);
     let hitSomething = false;
-    const now = this.time.now;
+    const now = this.now;
 
     this.enemies.forEach((enemy) => {
       if (enemy.brain.mode === 'dead') return;
@@ -1247,7 +1274,7 @@ export class NightScene extends Phaser.Scene {
   }
 
   private tryStarfire() {
-    const now = this.time.now;
+    const now = this.now;
     if (this.resolved || now < this.nextStarfireAt || now < this.hurtUntil) return;
     if (this.energy < COMBAT_FEEL.starfireCost) {
       this.showMessage('燈火不夠，星火點不起來', 900);
@@ -1298,7 +1325,7 @@ export class NightScene extends Phaser.Scene {
   }
 
   private tryChapterSkill() {
-    const now = this.time.now;
+    const now = this.now;
     if (this.resolved) return;
     if (!this.profile.qSkillUnlocked) {
       this.showMessage('篇章還沒取得　・　打倒石門守像後解鎖《石門之息》', 1_200);
@@ -1325,18 +1352,18 @@ export class NightScene extends Phaser.Scene {
 
   private pose(frame: number, durationMs: number) {
     this.poseFrame = frame;
-    this.poseUntil = this.time.now + durationMs;
+    this.poseUntil = this.now + durationMs;
   }
 
   private hitStop(durationMs: number) {
     if (this.reducedMotion) return;
-    this.hitStopUntil = Math.max(this.hitStopUntil, this.time.now + durationMs);
+    this.hitStopUntil = Math.max(this.hitStopUntil, this.now + durationMs);
   }
 
   // ───────────────────────── 受傷與死亡 ─────────────────────────
 
   private hurtPlayer(amount: number, fromX: number, ignoreInvulnerable = false) {
-    const now = this.time.now;
+    const now = this.now;
     if (this.resolved || (!ignoreInvulnerable && now < this.invulnerableUntil)) return;
     this.health = Math.max(0, this.health - amount);
     this.invulnerableUntil = now + COMBAT_FEEL.hurtInvulnerableMs;
@@ -1395,7 +1422,7 @@ export class NightScene extends Phaser.Scene {
       ? 'A 修繕　・　X 換一項　・　十字鍵上 離開'
       : '1／2／3 或 Space 修繕　・　W／S 選擇　・　E 離開', 14, '#a99d86', { fontFamily: SERIF }).setOrigin(0.5);
     this.lampMenu = this.add.container(0, 0, [shade, title, this.lampMenuText, help]).setScrollFactor(0).setDepth(210);
-    this.physics.world.pause();
+    this.freezeWorld(true);
     this.promptText.setVisible(false);
     this.refreshLampMenu();
     this.sfx('menu');
@@ -1443,7 +1470,7 @@ export class NightScene extends Phaser.Scene {
   private closeLampMenu() {
     this.lampMenu?.destroy();
     this.lampMenu = null;
-    this.physics.world.resume();
+    this.freezeWorld(false);
   }
 
   // ───────────────────────── 遺沙 ─────────────────────────
@@ -1650,7 +1677,7 @@ export class NightScene extends Phaser.Scene {
       const view = this.add.image(x + i * 8, y, kind === 'shard' ? 'n1-shard' : 'n1-sand').setDepth(9)
         .setBlendMode(Phaser.BlendModes.ADD);
       view.setData('amount', kind === 'sand' ? Math.min(2, amount - i * 2) : 1);
-      this.pickups.push({ kind, view, x: x + i * 8, y, vy: -220 - i * 20, bornAt: this.time.now });
+      this.pickups.push({ kind, view, x: x + i * 8, y, vy: -220 - i * 20, bornAt: this.now });
     }
   }
 
@@ -2116,7 +2143,7 @@ export class NightScene extends Phaser.Scene {
     const body = this.player.body as Phaser.Physics.Arcade.Body;
     const low = body.bottom > G - 70;
     if (!wave.hitDone && low && (Math.abs(this.player.x - wave.left) < 34 || Math.abs(this.player.x - wave.right) < 34)) {
-      if (this.time.now >= this.invulnerableUntil) {
+      if (this.now >= this.invulnerableUntil) {
         wave.hitDone = true;
         this.hurtPlayer(wave.damage, this.bossX);
       }
