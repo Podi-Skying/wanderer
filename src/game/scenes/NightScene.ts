@@ -31,6 +31,8 @@ import {
 } from '../systems/upgrades';
 import { loadSfxMuted, playSfx, saveSfxMuted, type SfxId } from '../systems/sfx';
 import { ambienceFor, startAmbience, type AmbienceHandle } from '../systems/ambience';
+import { CatRigView, catRigGhost } from '../objects/CatRigView';
+import type { CatClip } from '../systems/catRig';
 import {
   carrySand, dropSandOnDeath, LOST_SAND_PICKUP_PX, lostSandHere, recoverLostSand, settleSand,
 } from '../systems/lostSand';
@@ -127,6 +129,8 @@ export class NightScene extends Phaser.Scene {
   private hitStopUntil = 0;
   private poseUntil = 0;
   private poseFrame = 0;
+  private poseClip: CatClip = 'attack1';
+  private catRig: CatRigView | null = null;
   private nextStarfireAt = 0;
   private nextSkillAt = 0;
   private lastSafeX = 160;
@@ -677,6 +681,9 @@ export class NightScene extends Phaser.Scene {
         frameRate: 9, repeat: -1,
       });
     }
+    // Kai 的拆件圖做成的骨架動畫；圖沒載到時退回舊的單張圖
+    this.catRig = CatRigView.available(this) ? new CatRigView(this, this.player.x, this.player.y).setDepth(10) : null;
+    if (this.catRig) this.player.setVisible(false);
     this.lanternGlow = this.add.image(this.player.x, this.player.y - 60, 'n1-glow')
       .setBlendMode(Phaser.BlendModes.ADD).setDepth(11);
     this.slash = this.add.graphics().setDepth(12).setBlendMode(Phaser.BlendModes.ADD);
@@ -1075,10 +1082,19 @@ export class NightScene extends Phaser.Scene {
     this.player.setScale(HERO_SCALE, HERO_SCALE * (1 + breathe));
     const flicker = time < this.invulnerableUntil && time >= this.dashUntil && Math.floor(time / 70) % 2 === 0;
     this.player.setAlpha(flicker ? 0.45 : 1);
+    if (this.catRig) {
+      this.updateCatRig(time, dashing, grounded, body);
+      this.catRig.setAlpha(flicker ? 0.45 : 1);
+    }
 
     const radius = lanternLightRadius(this.energy, this.raised);
-    const lanternX = this.player.x + this.facing * 26;
-    const lanternY = this.player.y - (this.raised ? 112 : 58);
+    let lanternX = this.player.x + this.facing * 26;
+    let lanternY = this.player.y - (this.raised ? 112 : 58);
+    if (this.catRig) {
+      const ring = this.catRig.boneWorld('lantern');
+      lanternX = ring.x;
+      lanternY = ring.y + 9;
+    }
     this.lanternGlow.setPosition(lanternX, lanternY).setScale((radius / 128) * 0.9)
       .setAlpha(0.42 + Math.sin(time / 180) * 0.04 + (this.raised ? 0.18 : 0));
 
@@ -1232,7 +1248,8 @@ export class NightScene extends Phaser.Scene {
 
   private onComboEvent(type: 'swing' | 'hitWindow' | 'end', step: number) {
     if (type === 'swing') {
-      this.pose(4, COMBAT_FEEL.comboWindupMs + COMBAT_FEEL.comboActiveMs + 120);
+      this.pose(4, COMBAT_FEEL.comboWindupMs + COMBAT_FEEL.comboActiveMs + 120,
+        isFinisher(step) ? 'attack3' : step % 2 === 1 ? 'attack1' : 'attack2');
       const body = this.player.body as Phaser.Physics.Arcade.Body;
       body.setVelocityX(this.facing * (isFinisher(step) ? 220 : 120));
       this.sfx('swing', isFinisher(step) ? 1.2 : 1);
@@ -1377,9 +1394,26 @@ export class NightScene extends Phaser.Scene {
     if (this.bossActive() && Phaser.Geom.Rectangle.Overlaps(area, this.bossBox())) this.hitBoss(chapterDamageFor(this.profile, COMBAT_FEEL.chapterSkillDamage), now);
   }
 
-  private pose(frame: number, durationMs: number) {
+  private pose(frame: number, durationMs: number, clip: CatClip = 'cast') {
     this.poseFrame = frame;
+    this.poseClip = clip;
     this.poseUntil = this.now + durationMs;
+    this.catRig?.play(clip, this.now, { durationMs, restart: true, blendMs: 60 });
+  }
+
+  /** 依目前狀態選骨架動作 */
+  private updateCatRig(time: number, dashing: boolean, grounded: boolean, body: Phaser.Physics.Arcade.Body) {
+    const rig = this.catRig!;
+    let speed = 1;
+    if (time < this.hurtUntil) rig.play('hurt', time, { blendMs: 50 });
+    else if (time < this.poseUntil) rig.play(this.poseClip, time);
+    else if (dashing) rig.play('dash', time, { blendMs: 50 });
+    else if (!grounded) rig.play(body.velocity.y < 0 ? 'jump' : 'fall', time, { blendMs: 120 });
+    else if (Math.abs(body.velocity.x) > 20) {
+      rig.play('run', time, { blendMs: 110 });
+      speed = Phaser.Math.Clamp(Math.abs(body.velocity.x) / 260, 0.6, 1.4);
+    } else rig.play(this.raised ? 'cast' : 'idle', time, { blendMs: 160 });
+    rig.update(time, this.player.x, this.player.y, this.facing, speed);
   }
 
   private hitStop(durationMs: number) {
@@ -1403,7 +1437,8 @@ export class NightScene extends Phaser.Scene {
     this.hitStop(COMBAT_FEEL.hurtHitStopMs);
     this.sfx('hurt');
     this.player.setTint(0xff9d8a);
-    this.time.delayedCall(140, () => this.player.clearTint());
+    this.catRig?.flash(0xff9d8a);
+    this.time.delayedCall(140, () => { this.player.clearTint(); this.catRig?.flash(null); });
     if (!this.reducedMotion) this.cameras.main.shake(140, 0.005);
     if (this.health <= 0) this.die();
   }
@@ -1417,7 +1452,7 @@ export class NightScene extends Phaser.Scene {
     this.showMessage(drop.dropped > 0 ? `燈火熄了……　星沙 ${drop.dropped} 留在這裡` : '燈火熄了……', 1_600);
     const body = this.player.body as Phaser.Physics.Arcade.Body;
     body.setVelocity(0, 0);
-    this.tweens.add({ targets: this.player, alpha: 0, duration: 700 });
+    this.tweens.add({ targets: this.catRig ? [this.player, this.catRig.container] : this.player, alpha: 0, duration: 700 });
     this.cameras.main.fadeOut(1_100, 3, 5, 8);
     this.time.delayedCall(1_200, () => {
       const lamp = this.currentLamp;
@@ -2351,6 +2386,10 @@ export class NightScene extends Phaser.Scene {
   }
 
   private spawnAfterimage() {
+    if (this.catRig) {
+      catRigGhost(this, this.catRig, 9);
+      return;
+    }
     const ghost = this.add.image(this.player.x, this.player.y, 'white-cat-clean', 2).setOrigin(0.5, 1)
       .setScale(HERO_SCALE).setFlipX(this.facing < 0).setDepth(9).setTint(0xf1c66d).setAlpha(0.4)
       .setBlendMode(Phaser.BlendModes.ADD);

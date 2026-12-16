@@ -19,6 +19,8 @@ export class BootScene extends Phaser.Scene {
       frameWidth: 512,
       frameHeight: 512,
     });
+    // Kai 的拆件圖切成的骨架部件（art/scripts/parts_*.py），七夜裡的白貓用這套
+    this.load.atlas('white-cat-parts', 'assets/characters/white-cat-wanderer/rig/cat-parts.png', 'assets/characters/white-cat-wanderer/rig/cat-parts.json');
     // Kai 的設定圖去背後的正面、背面（art/scripts/turnaround-*.py）
     this.load.image('white-cat-turn-front', 'assets/characters/white-cat-wanderer/turnaround/cat-front.png');
     this.load.image('white-cat-turn-back', 'assets/characters/white-cat-wanderer/turnaround/cat-back.png');
