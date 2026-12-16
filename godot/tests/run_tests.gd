@@ -31,6 +31,7 @@ func _init() -> void:
 	_run("打擊停頓：時鐘暫停、重疊取長、有上限", _test_hit_stop)
 	_run("骨架：原生骨架動畫和舊計算一致", _test_rig_native_bake)
 	_run("七夜資料：都讀得到，第一夜和原本一樣", _test_nights_data)
+	_run("頭目：衝撞判定與彈幕落點", _test_charge_volley)
 	print("")
 	print("通過 %d 項，失敗 %d 項" % [passes, failures])
 	quit(1 if failures > 0 else 0)
@@ -378,3 +379,14 @@ func _test_nights_data() -> void:
 		check(Night.STONE_GATE_BOSS.patterns.size() == 3, "第 %d 夜頭目有三段招式" % (i + 1))
 		check(Night.GROUND_TOP == 600.0, "第 %d 夜地面高度和程式裡的 G 一樣" % (i + 1))
 	Night.load_night(0)
+
+
+func _test_charge_volley() -> void:
+	check(BossBrain.charge_hits(5000.0, 5100.0, 5150.0, 0.0), "路徑右邊 60 內會被撞")
+	check(not BossBrain.charge_hits(5000.0, 5100.0, 5170.0, 0.0), "超過放寬範圍不會被撞")
+	check(not BossBrain.charge_hits(5000.0, 5100.0, 5050.0, 80.0), "跳起來超過 70 就躲過")
+	var targets := BossBrain.volley_targets(4, 5600.0, 4720.0, 6000.0)
+	check(targets.size() == 4 and targets[0] == 5600.0, "第一發瞄準主角")
+	var inside := targets.all(func(x): return x >= 4780.0 and x <= 5940.0)
+	check(inside, "落點都在競技場內：%s" % [targets])
+	check(BossBrain.volley_targets(3, 100.0, 4720.0, 6000.0)[0] == 4780.0, "主角在場外時第一發夾回場內")

@@ -1,5 +1,5 @@
 extends Node2D
-## 第一夜「霧林邊境」的總指揮：蓋關卡、放主角與敵人、處理打擊判定、燈臺、頭目戰與結局。
+## 每一夜的總指揮（資料在 Night）：蓋關卡、放主角與敵人、處理打擊判定、燈臺、頭目戰與結局。
 ## 時間一律用 now（毫秒），等於 HitStop 的遊戲時鐘：打擊停頓時它不走，所有計時一起暫停。
 
 ## 地面頂端；七夜都是 600（Night.GROUND_TOP）
@@ -10,6 +10,8 @@ const SMOKE_FRAMES_ARG := "--smoke-frames="
 const SHOT_DIR_ARG := "--shot-dir="
 ## 從第幾夜開始（1 到 7），給測試和截圖用
 const NIGHT_ARG := "--night="
+## 指定夜晚只在第一次載入時套用，之後換夜靠 Night.load_night
+static var night_arg_used := false
 const SHOT_FRAMES := [30, 120, 200, 280, 330, 450, 600, 850]
 
 var now := 0.0
@@ -44,7 +46,8 @@ func _ready() -> void:
 			smoke_total = smoke_frames
 		elif arg.begins_with(SHOT_DIR_ARG):
 			shot_dir = arg.substr(SHOT_DIR_ARG.length())
-		elif arg.begins_with(NIGHT_ARG):
+		elif arg.begins_with(NIGHT_ARG) and not night_arg_used:
+			night_arg_used = true
 			Night.load_night(int(arg.substr(NIGHT_ARG.length())) - 1)
 	_build_background()
 	level = NightLevel.new()
@@ -91,7 +94,7 @@ func _ready() -> void:
 	camera.make_current()
 	hud = Hud.new()
 	add_child(hud)
-	hud.show_banner("第一夜　霧林邊境", 0.0, 3200.0)
+	hud.show_banner("%s　%s" % [Night.def.ordinal, Night.def.area], 0.0, 3200.0)
 
 
 func _build_background() -> void:
@@ -150,6 +153,7 @@ func _physics_process(delta: float) -> void:
 		# 結局字幕跑完才接受重新開始，免得連按攻擊的人一打倒頭目就被重開
 		var can_restart := now - finished_at > 9000.0 and smoke_total == 0
 		if can_restart and (Input.is_action_just_pressed("interact") or Input.is_action_just_pressed("jump")):
+			Night.load_night((Night.index + 1) % Night.count())
 			get_tree().reload_current_scene()
 		return
 	if now < dead_until:
@@ -189,7 +193,7 @@ func _update_presentation() -> void:
 	var cam_x := p.x + player.facing * 60.0
 	if arena_locked or (boss.active() and p.x > Night.ARENA_LEFT):
 		# 頭目戰：鏡頭放在主角和守像中間，兩個都看得到
-		cam_x = lerpf(p.x, Night.BOSS_X, 0.5)
+		cam_x = lerpf(p.x, boss.position.x, 0.5)
 	camera.position = Vector2(cam_x, clampf(p.y - 90.0, 300.0, 420.0))
 	if arena_locked:
 		camera.limit_left = int(Night.ARENA_LEFT)
@@ -395,7 +399,11 @@ func _on_boss_defeated() -> void:
 	level.gate_lit_at = now
 	hud.boss_ratio = -1.0
 	hud.say(Night.BOSS_LINES.ending, now)
-	hud.show_center("第一夜　完\n\n按 Space 再玩一次")
+	if Night.index < Night.count() - 1:
+		var next: Dictionary = Night.all[Night.index + 1]
+		hud.show_center("%s　完\n\n按 Space 前往%s「%s」" % [Night.def.ordinal, next.ordinal, next.area])
+	else:
+		hud.show_center("%s　完\n\n千夜旅人走完了七夜　・　按 Space 從第一夜再走一次" % Night.def.ordinal)
 
 
 func _on_player_down() -> void:

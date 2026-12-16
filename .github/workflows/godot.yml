@@ -41,6 +41,16 @@ jobs:
           if grep -E "SCRIPT ERROR|Parse Error|Failed to load script" smoke.log; then exit 1; fi
           grep -q "SMOKE_OK" smoke.log
 
+      - name: 第二到第七夜也各跑一次
+        run: |
+          set -o pipefail
+          for n in 2 3 4 5 6 7; do
+            echo "== 第 $n 夜 =="
+            timeout 180 godot --headless --path godot --fixed-fps 60 -- --smoke-frames=4200 "--night=$n" 2>&1 | tee "smoke$n.log" | grep -E "SMOKE|SCRIPT ERROR|Parse Error" || true
+            if grep -E "SCRIPT ERROR|Parse Error|Failed to load script" "smoke$n.log"; then exit 1; fi
+            grep -q "SMOKE_OK" "smoke$n.log"
+          done
+
       - name: 畫面截圖（虛擬螢幕、軟體算圖，失敗不擋建置）
         continue-on-error: true
         run: |

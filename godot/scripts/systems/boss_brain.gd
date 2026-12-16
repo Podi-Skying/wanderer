@@ -150,3 +150,22 @@ func expose_shell(lit: bool, delta_ms: float, now: float) -> Dictionary:
 ## 震地是否打中：只打地面上的人
 static func ground_slam_hits(boss_x: float, player_x: float, player_grounded: bool, reach: float) -> bool:
 	return player_grounded and absf(player_x - boss_x) <= reach
+
+
+## 衝撞：頭目這一格從 from_x 衝到 to_x，主角在路徑上（左右各放寬 60）且離地不到 70 就被撞到
+static func charge_hits(from_x: float, to_x: float, player_x: float, height_above_ground: float) -> bool:
+	var left := minf(from_x, to_x)
+	var right := maxf(from_x, to_x)
+	return player_x >= left - 60.0 and player_x <= right + 60.0 and height_above_ground < 70.0
+
+
+## 彈幕落點：第一發瞄準主角，其餘左右交錯平均散開，都留在競技場內
+static func volley_targets(count: int, player_x: float, arena_left: float, arena_right: float) -> Array:
+	var first := clampf(player_x, arena_left + 60.0, arena_right - 60.0)
+	var targets := [first]
+	var span := arena_right - arena_left - 120.0
+	for i in range(1, count):
+		var side := 1.0 if i % 2 == 0 else -1.0
+		var offset := side * ceilf(i / 2.0) * span / float(count + 1)
+		targets.append(clampf(first + offset, arena_left + 60.0, arena_right - 60.0))
+	return targets

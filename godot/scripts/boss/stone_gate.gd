@@ -26,13 +26,23 @@ var telegraph_start := 0.0
 var telegraph_until := 0.0
 var rocks: Array = []        # {"x", "state": "shadow"/"falling", "y", "damage", "done"}
 var wave = null              # {"left", "right", "damage", "hit_done"}
+## 第二夜起的招式：衝撞和彈幕
+var charge_target := 0.0
+var charge = null            # {"from", "to", "start", "dur", "damage", "hit_done"}
+var volley_marks: Array = [] # 地上的落點 x
+var shots: Array = []        # {"from", "to", "start", "damage", "done"}
 var shell_progress := 0.0
 var flash_until := 0.0
 var _now := 0.0
+var base_tint := Color.WHITE
 
 
 func _ready() -> void:
 	position = Vector2(Night.BOSS_X, G + 6.0)
+	# 第二夜以後的頭目還沒有自己的圖，先用石門守像染上該夜的顏色
+	var look: Dictionary = Night.def.boss.look
+	if Night.index > 0 and look.has("tint"):
+		base_tint = Color.hex((int(look.tint) << 8) | 0xff)
 	sprite = Sprite2D.new()
 	var texture: Texture2D = load(TEXTURE_PATH)
 	sprite.texture = texture
@@ -65,7 +75,11 @@ func tick(now: float, delta_ms: float, player: Player) -> void:
 		_handle(event, now, player)
 	_update_rocks(now, delta_ms, player)
 	_update_wave(delta_ms, player, now)
-	var tint := Color.WHITE  # 新圖本身已經上好色
+	_update_charge(now, player)
+	_update_shots(now, player)
+	if charge == null and active() and player != null:
+		sprite.flip_h = player.global_position.x > position.x
+	var tint := base_tint  # 新圖本身已經上好色
 	if brain.mode == "stagger" or brain.mode == "kneel":
 		tint = Color8(0xff, 0xd8, 0xb0)
 	if now < flash_until:
@@ -109,6 +123,11 @@ func _handle(event: Dictionary, now: float, player) -> void:
 			telegraph_until = now + float(event.duration_ms)
 			if event.attack == "rockfall" and player != null:
 				_spawn_rocks(int(event.count), player.global_position.x)
+			elif event.attack == "charge" and player != null:
+				charge_target = Night.ARENA_LEFT + 200.0 if player.global_position.x < position.x else Night.ARENA_RIGHT - 200.0
+				announce.emit("%s要衝過來了　・　跳起來或閃避" % brain.boss_def.name)
+			elif event.attack == "volley" and player != null:
+				volley_marks = BossBrain.volley_targets(int(event.count), player.global_position.x, Night.ARENA_LEFT, Night.ARENA_RIGHT)
 		"strike":
 			telegraph_attack = ""
 			match event.attack:
@@ -121,11 +140,22 @@ func _handle(event: Dictionary, now: float, player) -> void:
 						rock["damage"] = int(event.damage)
 				"mist_wave":
 					wave = {"left": position.x - 60.0, "right": position.x + 60.0, "damage": int(event.damage), "hit_done": false}
+				"charge":
+					charge = {"from": position.x, "to": charge_target, "start": now, "dur": 460.0, "damage": int(event.damage), "hit_done": false}
+				"volley":
+					for i in volley_marks.size():
+						shots.append({"from": position.x, "to": float(volley_marks[i]), "start": now + i * 70.0, "damage": int(event.damage), "done": false})
+					volley_marks.clear()
 		"phase":
+			charge = null
+			volley_marks.clear()
 			phase_changed.emit(int(event.phase))
 		"defeated":
 			rocks.clear()
 			wave = null
+			charge = null
+			shots.clear()
+			volley_marks.clear()
 			telegraph_attack = ""
 			defeated.emit()
 
@@ -171,6 +201,33 @@ func _update_wave(delta_ms: float, player: Player, now: float) -> void:
 		wave = null
 
 
+func _update_charge(now: float, player: Player) -> void:
+	if charge == null:
+		return
+	var t := clampf((now - float(charge.start)) / float(charge.dur), 0.0, 1.0)
+	var previous := position.x
+	position.x = lerpf(float(charge.from), float(charge.to), t * t)
+	if player != null and not charge.hit_done and not player.is_invulnerable(now):
+		var height := G - player.global_position.y
+		if BossBrain.charge_hits(previous, position.x, player.global_position.x, height):
+			charge["hit_done"] = true
+			hurt_player.emit(int(charge.damage), previous)
+	if t >= 1.0:
+		charge = null
+
+
+func _update_shots(now: float, player: Player) -> void:
+	for shot in shots:
+		if shot.done or now < float(shot.start):
+			continue
+		if now - float(shot.start) >= 520.0:
+			shot["done"] = true
+			var p := player.global_position if player != null else Vector2(-9999, 0)
+			if absf(p.x - float(shot.to)) < 50.0 and p.y > G - 200.0:
+				hurt_player.emit(int(shot.damage), float(shot.to))
+	shots = shots.filter(func(s): return not s.done)
+
+
 func _draw() -> void:
 	var origin := -position  # 用世界座標畫
 	var progress := 0.0
@@ -182,8 +239,24 @@ func _draw() -> void:
 		for i in 6:
 			var x := -reach + reach * 2.0 * (i + 0.5) / 6.0
 			draw_line(Vector2(x, -6), Vector2(x + 18.0 * progress, -14.0 - 10.0 * progress), Color(1.0, 0.7, 0.4, 0.3 + progress * 0.6), 2.0)
+	elif telegraph_attack == "charge":
+		var left := minf(0.0, charge_target - position.x)
+		var right := maxf(0.0, charge_target - position.x)
+		draw_rect(Rect2(left, -76.0, right - left, 70.0), Color(1.0, 0.6, 0.35, 0.08 + progress * 0.22))
+		draw_line(Vector2(left, -8), Vector2(right, -8), Color(1.0, 0.7, 0.4, 0.3 + progress * 0.6), 3.0)
 	elif telegraph_attack == "mist_wave":
 		_draw_ellipse(Vector2(0, -36), Vector2(100.0 + progress * 130.0, 35.0), Color(0.55, 0.57, 0.54, 0.1 + progress * 0.25))
+	for x in volley_marks:
+		_draw_ellipse(Vector2(float(x) + origin.x, -4), Vector2(8.0 + 40.0 * progress, 3.0 + 6.0 * progress), Color(1.0, 0.6, 0.35, 0.2 + 0.45 * progress))
+	for shot in shots:
+		var t := clampf((_now - float(shot.start)) / 520.0, 0.0, 1.0)
+		if _now < float(shot.start):
+			continue
+		var sx := lerpf(float(shot.from), float(shot.to), t) + origin.x
+		var sy := lerpf(G - 220.0, G - 20.0, t) - sin(t * PI) * 180.0 + origin.y
+		draw_circle(Vector2(sx, sy), 18.0, Color(1.0, 0.7, 0.4, 0.35))
+		draw_circle(Vector2(sx, sy), 9.0, Color(1.0, 0.92, 0.75, 0.9))
+		_draw_ellipse(Vector2(float(shot.to) + origin.x, -4), Vector2(48, 9), Color(1.0, 0.6, 0.35, 0.5))
 	for rock in rocks:
 		var local_x: float = float(rock.x) + origin.x
 		if rock.state == "shadow":
