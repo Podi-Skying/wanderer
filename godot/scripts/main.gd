@@ -1,12 +1,12 @@
 extends Node2D
 ## 第一夜「霧林邊境」的總指揮：蓋關卡、放主角與敵人、處理打擊判定、燈臺、頭目戰與結局。
-## 時間一律用 now（毫秒），由這裡往前推；打擊停頓時戰鬥更新暫停，但主角的移動計時照走。
+## 時間一律用 now（毫秒），等於 HitStop 的遊戲時鐘：打擊停頓時它不走，所有計時一起暫停。
 
 const G := NightOne.GROUND_TOP
 const SMOKE_FRAMES_ARG := "--smoke-frames="
 
 var now := 0.0
-var hitstop_until := 0.0
+var hitstop := HitStop.new()
 var level: NightLevel
 var player: Player
 var camera: Camera2D
@@ -117,7 +117,8 @@ func _add_layer(path: String, factor: float, z: int, alpha: float) -> Parallax2D
 
 func _physics_process(delta: float) -> void:
 	var delta_ms := delta * 1000.0
-	now += delta_ms
+	var frozen := hitstop.advance(delta_ms)
+	now = hitstop.clock_ms
 	if smoke_frames >= 0:
 		smoke_frames -= 1
 		_autopilot(smoke_total - smoke_frames)
@@ -138,7 +139,6 @@ func _physics_process(delta: float) -> void:
 	if now < dead_until:
 		hud.tick(now)
 		return
-	var frozen := now < hitstop_until
 	if frozen:
 		player.buffer_input_while_frozen(now)
 	else:
@@ -294,7 +294,7 @@ func _on_hit_window(step: int) -> void:
 			hud.show_banner("打不動　・　舉燈照門心的夜殼", now, 1200.0)
 	if landed:
 		player.energy = minf(Tuning.ACTION.max_energy, player.energy + 6.0)
-		hitstop_until = now + (Tuning.FEEL.finisher_hit_stop_ms if finisher else Tuning.FEEL.hit_stop_ms)
+		hitstop.request(Tuning.FEEL.finisher_hit_stop_ms if finisher else Tuning.FEEL.hit_stop_ms)
 
 
 func _hit_doll(doll: StrawDoll, damage: int, knock: float) -> bool:
@@ -349,7 +349,7 @@ func _update_starfires(delta_ms: float) -> void:
 func _hurt_player(amount: int, from_x: float, ignore_invulnerable: bool = false) -> bool:
 	if not player.hurt(amount, from_x, now, ignore_invulnerable):
 		return false
-	hitstop_until = now + Tuning.FEEL.hurt_hit_stop_ms
+	hitstop.request(Tuning.FEEL.hurt_hit_stop_ms)
 	if player.health <= 0:
 		_on_player_down()
 	return true

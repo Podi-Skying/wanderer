@@ -28,6 +28,7 @@ func _init() -> void:
 	_run("骨架：十個動作都在，部件都切得到", _test_rig_data)
 	_run("骨架：取樣與正向運算", _test_rig_solve)
 	_run("素材都載得到", _test_assets)
+	_run("打擊停頓：時鐘暫停、重疊取長、有上限", _test_hit_stop)
 	print("")
 	print("通過 %d 項，失敗 %d 項" % [passes, failures])
 	quit(1 if failures > 0 else 0)
@@ -293,3 +294,20 @@ func _test_assets() -> void:
 	]:
 		check(ResourceLoader.exists(path), "缺素材 %s" % path)
 	check(ResourceLoader.exists("res://main.tscn"), "主場景")
+
+
+func _test_hit_stop() -> void:
+	var stop := HitStop.new()
+	stop.advance(16.0)
+	check(is_equal_approx(stop.clock_ms, 16.0), "沒停頓時時鐘照走")
+	stop.request(60.0)
+	stop.request(40.0)
+	check(is_equal_approx(stop.frozen_left_ms, 60.0), "重疊時取比較長的，不疊加")
+	var frozen_frames := 0
+	for i in 10:
+		if stop.advance(16.0):
+			frozen_frames += 1
+	check(frozen_frames == 4, "60 毫秒大約停 4 格，實際 %d" % frozen_frames)
+	check(is_equal_approx(stop.clock_ms, 16.0 + 6 * 16.0), "停頓時時鐘不走")
+	stop.request(999.0)
+	check(is_equal_approx(stop.frozen_left_ms, HitStop.MAX_MS), "單次停頓有上限")
