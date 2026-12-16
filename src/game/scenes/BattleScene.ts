@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import { GAME_HEIGHT, GAME_WIDTH } from '../config';
 import { ENCOUNTERS } from '../data/enemies';
 import {
+  createAdventureProfile,
   createAdventureRun,
   recordAdventureDefeat,
   recordEncounterVictory,
@@ -883,8 +884,8 @@ export class BattleScene extends Phaser.Scene {
     }).setOrigin(0.5).setDepth(22);
     const isFinalBattle = this.run.stageIndex === ENCOUNTERS.length - 1;
     addText(this, GAME_WIDTH / 2, 339, won
-      ? `${this.encounter.name}倒下了。獲得 ${this.victoryReward} 枚夜行幣。`
-      : '這一夜的旅程到此為止；已取得的夜行幣仍會保留。', 17, '#d8cbb5', {
+      ? `${this.encounter.name}倒下了。獲得 ${this.victoryReward} 星沙。`
+      : '這一夜的旅程到此為止；已取得的星沙仍會保留。', 17, '#d8cbb5', {
       fontFamily: SERIF,
       align: 'center',
     }).setOrigin(0.5).setDepth(22);
@@ -909,9 +910,7 @@ export class BattleScene extends Phaser.Scene {
     this.outcomeRecorded = true;
     const profile = (this.registry.get('adventureProfile') as AdventureProfile | undefined);
     if (this.state.result === 'victory') {
-      const receipt = recordEncounterVictory(this.run, profile ?? {
-        version: 1, currency: 0, completedRuns: 0, bossWins: 0, claimedRewardIds: [],
-      }, this.state.playerHealth);
+      const receipt = recordEncounterVictory(this.run, profile ?? createAdventureProfile(), this.state.playerHealth);
       this.run = receipt.run;
       this.victoryReward = receipt.reward;
       this.registry.set('adventureRun', receipt.run);

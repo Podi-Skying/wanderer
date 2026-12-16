@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import { GAME_HEIGHT, GAME_WIDTH } from '../config';
-import { ENCOUNTERS, ENCOUNTER_REWARDS } from '../data/enemies';
+import { ENCOUNTERS, ENCOUNTER_STAR_SAND_REWARDS } from '../data/enemies';
 import {
   ADVENTURE_CARD_REWARDS,
   addRewardCard,
@@ -39,10 +39,10 @@ export class RewardScene extends Phaser.Scene {
     addText(this, GAME_WIDTH / 2, 78, `第 ${stage + 1} 戰後　・　${ENCOUNTERS[stage].name}`, 17, '#d2b77d', {
       fontFamily: SERIF, align: 'center', letterSpacing: 2,
     }).setOrigin(0.5);
-    addText(this, GAME_WIDTH / 2, 112, '夜行幣已收入旅人的行囊', 31, '#f4e6c9', {
+    addText(this, GAME_WIDTH / 2, 112, '星沙已收入旅人的行囊', 31, '#f4e6c9', {
       fontFamily: SERIF, fontStyle: '600', align: 'center',
     }).setOrigin(0.5);
-    addText(this, GAME_WIDTH / 2, 153, `本戰獲得 ${ENCOUNTER_REWARDS[stage]} 枚　・　旅程累計 ${this.run.earnedCurrency} 枚`, 15, '#d2b77d', {
+    addText(this, GAME_WIDTH / 2, 153, `本戰獲得 ${ENCOUNTER_STAR_SAND_REWARDS[stage]} 星沙　・　旅程累計 ${this.run.earnedStarSand} 星沙`, 15, '#d2b77d', {
       fontFamily: SERIF, align: 'center',
     }).setOrigin(0.5);
     addText(this, GAME_WIDTH / 2, 194, `旅人生命　${this.run.playerHealth} / ${this.run.maxPlayerHealth}`, 15, '#cfc5b2', {
@@ -55,16 +55,21 @@ export class RewardScene extends Phaser.Scene {
       }).setOrigin(0.5);
       this.showContinueButton();
     } else if (stage === 1) {
+      addText(this, GAME_WIDTH / 2, 343, '篇章「石門之息」已收入旅人的行囊。', 20, '#e7d9bc', {
+        fontFamily: SERIF, align: 'center',
+      }).setOrigin(0.5);
+      this.showContinueButton();
+    } else if (stage === 2) {
       addText(this, GAME_WIDTH / 2, 238, '選擇一張新卡加入本次旅程的牌組', 17, '#e7d9bc', {
         fontFamily: SERIF, align: 'center',
       }).setOrigin(0.5);
       this.showNewCardChoices();
-    } else if (stage === 2) {
+    } else if (stage === 3) {
       addText(this, GAME_WIDTH / 2, 238, '選擇一張牌強化；這項成長只保留在本次旅程', 17, '#e7d9bc', {
         fontFamily: SERIF, align: 'center',
       }).setOrigin(0.5);
       this.showUpgradeChoices();
-    } else if (stage === 3) {
+    } else if (stage === 4) {
       addText(this, GAME_WIDTH / 2, 250, '旅人可以選擇一份補給', 18, '#e7d9bc', {
         fontFamily: SERIF, align: 'center',
       }).setOrigin(0.5);

@@ -125,7 +125,8 @@ describe('turn-based card combat rules', () => {
   });
 
   it('makes the mist hound deal 16 damage on every third action', () => {
-    let state = createCombatState([], 101, ENCOUNTERS[2]);
+    const mistHound = ENCOUNTERS.find(({ id }) => id === 'mist-hound')!;
+    let state = createCombatState([], 101, mistHound);
     state = resolveEnemyTurn(beginEnemyTurn(state));
     expect(state.playerHealth).toBe(92);
     state = resolveEnemyTurn(beginEnemyTurn(state));
@@ -139,7 +140,7 @@ describe('turn-based card combat rules', () => {
   it('telegraphs and resolves the ancient guardian special attack after enrage', () => {
     const strongAttack: Card = { ...attack, id: 'threshold-hit', effects: [{ type: 'damage', amount: 6 }] };
     const initial = {
-      ...createCombatState([strongAttack], 101, ENCOUNTERS[4]),
+      ...createCombatState([strongAttack], 101, ENCOUNTERS.find(({ id }) => id === 'ancient-guardian')!),
       enemyHealth: 95,
       hand: [strongAttack],
       drawPile: [],

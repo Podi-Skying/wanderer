@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import { GAME_HEIGHT, GAME_WIDTH } from '../config';
 import { addButton, addText, COLORS, drawPanel, SERIF } from '../ui/draw';
 import { createAdventureProfile, type AdventureProfile, type AdventureRun } from '../systems/adventure';
+import { ENCOUNTERS } from '../data/enemies';
 
 export class RunSummaryScene extends Phaser.Scene {
   constructor() {
@@ -13,6 +14,7 @@ export class RunSummaryScene extends Phaser.Scene {
     const profile = (this.registry.get('adventureProfile') as AdventureProfile | undefined) ?? createAdventureProfile();
     this.registry.set('adventureProfile', profile);
     const won = run.status === 'victory';
+    const currentEncounter = ENCOUNTERS[Math.min(run.stageIndex, ENCOUNTERS.length - 1)];
     const backdrop = this.textures.exists('forest-passage')
       ? this.add.image(GAME_WIDTH / 2, GAME_HEIGHT / 2, 'forest-passage').setDisplaySize(1_440, 810)
       : this.add.rectangle(GAME_WIDTH / 2, GAME_HEIGHT / 2, GAME_WIDTH, GAME_HEIGHT, COLORS.ink);
@@ -21,7 +23,7 @@ export class RunSummaryScene extends Phaser.Scene {
     this.add.rectangle(GAME_WIDTH / 2, GAME_HEIGHT / 2, GAME_WIDTH, GAME_HEIGHT, 0x0c1118, 0.62).setDepth(-2);
     drawPanel(this, 350, 125, 580, 470, 0x11191f, 0.96, 22);
 
-    addText(this, GAME_WIDTH / 2, 178, won ? '第五夜　・　霧林盡頭' : '旅程暫歇　・　霧林仍在', 16, '#d2b77d', {
+    addText(this, GAME_WIDTH / 2, 178, won ? '第五夜　・　霧林盡頭' : `第 ${currentEncounter.night} 夜　・　${currentEncounter.areaName}`, 16, '#d2b77d', {
       fontFamily: SERIF, align: 'center', letterSpacing: 2,
     }).setOrigin(0.5);
     addText(this, GAME_WIDTH / 2, 226, won ? '千夜之門已然開啟' : '燈火尚存於故事之中', 34, won ? '#f4e6c9' : '#e5b2a5', {
@@ -32,13 +34,15 @@ export class RunSummaryScene extends Phaser.Scene {
       : `旅人在第 ${run.stageIndex + 1} 戰倒下。下一次出發時，牌組與生命會重新開始。`, 16, '#d8cbb5', {
       fontFamily: SERIF, align: 'center', wordWrap: { width: 490 },
     }).setOrigin(0.5);
-    addText(this, GAME_WIDTH / 2, 359, `本次旅程取得　${run.earnedCurrency} 枚夜行幣`, 18, '#e6c27e', {
+    addText(this, GAME_WIDTH / 2, 359, `本次旅程取得　${run.earnedStarSand} 星沙`, 18, '#e6c27e', {
       fontFamily: SERIF, align: 'center',
     }).setOrigin(0.5);
-    addText(this, GAME_WIDTH / 2, 397, `目前持有　${profile.currency} 枚　・　完成旅程 ${profile.completedRuns} 次`, 15, '#cfc5b2', {
+    addText(this, GAME_WIDTH / 2, 397, `目前持有　${profile.starSand} 星沙　・　完成旅程 ${profile.completedRuns} 次`, 15, '#cfc5b2', {
       fontFamily: SERIF, align: 'center',
     }).setOrigin(0.5);
-    addText(this, GAME_WIDTH / 2, 440, '夜行幣保存在這台裝置的瀏覽器中。', 13, '#9eaaad', {
+    addText(this, GAME_WIDTH / 2, 440, profile.unlockedChapters.includes('stone-gate-breath')
+      ? '已獲得篇章　「石門之息」　・　星沙保存在本機'
+      : '星沙保存在這台裝置的瀏覽器中。', 13, '#9eaaad', {
       fontFamily: SERIF, align: 'center',
     }).setOrigin(0.5);
 

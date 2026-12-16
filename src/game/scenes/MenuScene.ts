@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import { GAME_HEIGHT, GAME_WIDTH } from '../config';
-import { createAdventureRun, loadAdventureProfile } from '../systems/adventure';
+import { clearAdventureCheckpoint, createAdventureRun, loadAdventureCheckpoint, loadAdventureProfile } from '../systems/adventure';
 import { addButton, addText, COLORS, drawPanel, SERIF } from '../ui/draw';
 
 export class MenuScene extends Phaser.Scene {
@@ -10,6 +10,7 @@ export class MenuScene extends Phaser.Scene {
 
   create() {
     const profile = loadAdventureProfile();
+    const checkpoint = loadAdventureCheckpoint();
     this.registry.set('adventureProfile', profile);
     const backdrop = this.textures.exists('forest-passage')
       ? this.add.image(GAME_WIDTH / 2, GAME_HEIGHT / 2, 'forest-passage').setDisplaySize(1_440, 810)
@@ -59,22 +60,24 @@ export class MenuScene extends Phaser.Scene {
     divider.fillStyle(0xf0c77e, 0.95);
     divider.fillCircle(224, 346, 3);
 
-    addText(this, 112, 374, '每一個故事，都在等一個結局。', 24, '#f0e8d8', {
+    addText(this, 112, 374, '霧林邊境，通往停在第一千夜的沙城。', 18, '#f0e8d8', {
       fontFamily: SERIF,
     });
-    addText(this, 114, 419, '提起燈火，穿越被遺忘的夜。', 18, '#d0c4ad', {
+    addText(this, 114, 419, '每個區域都是說書人未完的故事；燈臺是他留下的燈。', 13, '#d0c4ad', {
       fontFamily: SERIF,
     });
 
-    addText(this, 114, 459, `夜行幣 ${profile.currency}　・　本機保存`, 14, '#d2b77d', { fontFamily: SERIF });
+    addText(this, 114, 459, `星沙 ${profile.starSand}　・　本機保存`, 14, '#d2b77d', { fontFamily: SERIF });
 
     const startAdventure = () => {
-      this.registry.set('adventureRun', createAdventureRun());
+      this.registry.set('adventureRun', checkpoint?.run ?? createAdventureRun());
+      if (checkpoint) this.registry.set('adventureProfile', checkpoint.profile);
+      else clearAdventureCheckpoint();
       this.cameras.main.fadeOut(280, 12, 18, 22);
       this.time.delayedCall(280, () => this.scene.start('ActionAdventureScene'));
     };
 
-    const button = addButton(this, 111, 498, 240, 58, '踏上五夜旅程', startAdventure, true);
+    const button = addButton(this, 111, 498, 240, 58, checkpoint ? '從燈臺繼續' : '踏上五夜旅程', startAdventure, true);
     button.container.setDepth(5);
     button.hitArea.setDepth(6);
 
@@ -86,7 +89,7 @@ export class MenuScene extends Phaser.Scene {
 
     drawPanel(this, 108, 592, 420, 67, 0x17242a, 0.76, 13);
     addText(this, 128, 607, '橫向捲軸　・　即時動作戰鬥', 16, '#e5e0d5', { fontFamily: SERIF });
-    addText(this, 128, 631, 'A / D 或方向鍵移動　・　Space 跳躍　・　戰鬥中可用滑鼠操作技能', 13, '#b8b4ad', { fontFamily: SERIF });
+    addText(this, 128, 631, 'A / D 移動　・　Space 跳躍　・　Shift 閃避　・　X 提燈斬　・　C 星火', 13, '#b8b4ad', { fontFamily: SERIF });
 
     addText(this, 1_155, 663, '第一章　霧林之門', 15, '#dfd0b1', {
       fontFamily: SERIF,

@@ -1,3 +1,7 @@
+import { ACTION_RULES } from '../data/actionTuning';
+
+export { ACTION_RULES } from '../data/actionTuning';
+
 export interface ActionCombatState {
   playerHealth: number;
   maxPlayerHealth: number;
@@ -6,18 +10,6 @@ export interface ActionCombatState {
   enemyHealth: number;
   maxEnemyHealth: number;
 }
-
-export const ACTION_RULES = {
-  maxPlayerHealth: 100,
-  maxLanternEnergy: 100,
-  meleeDamage: 18,
-  spellDamage: 24,
-  spellCost: 30,
-  lanternRegenPerSecond: 8,
-  fallDamage: 18,
-  enemyContactDamage: 12,
-  invulnerabilityMs: 850,
-} as const;
 
 export function createActionCombatState(playerHealth: number, enemyHealth: number): ActionCombatState {
   const safeEnemyHealth = Math.max(0, enemyHealth);
@@ -52,4 +44,28 @@ export function regenerateLantern(state: ActionCombatState, deltaMs: number): Ac
   if (!Number.isFinite(deltaMs) || deltaMs <= 0) return state;
   const amount = (ACTION_RULES.lanternRegenPerSecond * Math.min(deltaMs, 100)) / 1_000;
   return { ...state, lanternEnergy: Math.min(state.maxLanternEnergy, state.lanternEnergy + amount) };
+}
+
+export function drainLantern(state: ActionCombatState, deltaMs: number): ActionCombatState {
+  if (!Number.isFinite(deltaMs) || deltaMs <= 0) return state;
+  const amount = (ACTION_RULES.lanternHoldDrainPerSecond * Math.min(deltaMs, 100)) / 1_000;
+  return { ...state, lanternEnergy: Math.max(0, state.lanternEnergy - amount) };
+}
+
+export function refillLantern(state: ActionCombatState): ActionCombatState {
+  return state.lanternEnergy === state.maxLanternEnergy
+    ? state
+    : { ...state, lanternEnergy: state.maxLanternEnergy };
+}
+
+export function restoreLanternEnergy(state: ActionCombatState, amount: number): ActionCombatState {
+  if (!Number.isFinite(amount) || amount <= 0) return state;
+  return { ...state, lanternEnergy: Math.min(state.maxLanternEnergy, state.lanternEnergy + amount) };
+}
+
+export function lanternLightRadius(energy: number, raised = false) {
+  const ratio = Math.min(1, Math.max(0, energy / ACTION_RULES.maxLanternEnergy));
+  const radius = ACTION_RULES.lanternEmptyRadius
+    + (ACTION_RULES.lanternFullRadius - ACTION_RULES.lanternEmptyRadius) * ratio;
+  return raised && ratio > 0 ? radius * ACTION_RULES.lanternRaisedRadiusMultiplier : radius;
 }

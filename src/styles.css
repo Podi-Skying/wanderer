@@ -35,7 +35,10 @@ body {
   display: grid;
   place-items: center;
   padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
-  background: radial-gradient(ellipse at 50% 45%, #263b3a 0%, #141f24 65%, #0c1115 100%);
+  background:
+    linear-gradient(rgba(7, 11, 17, .48), rgba(7, 11, 17, .48)),
+    url('/assets/forest-passage.png') center / cover no-repeat,
+    #111722;
 }
 
 #game {

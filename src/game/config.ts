@@ -31,6 +31,7 @@ export const gameConfig: Phaser.Types.Core.GameConfig = {
   input: {
     activePointers: 3,
     touch: { capture: true },
+    gamepad: true,
   },
   physics: {
     default: 'arcade',

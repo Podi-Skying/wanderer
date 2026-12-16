@@ -17,6 +17,8 @@ export class BootScene extends Phaser.Scene {
       frameHeight: 512,
     });
     this.load.image('forest-goblin-model', '/assets/characters/forest-goblin.png');
+    this.load.image('fog-straw-doll-model', '/assets/characters/fog-straw-doll.svg');
+    this.load.image('stone-gate-sentinel-model', '/assets/characters/stone-gate-sentinel.svg');
     this.load.image('mist-hound-model', '/assets/characters/mist-hound.png');
     this.load.image('ancient-guardian-model', '/assets/characters/ancient-guardian.png');
     this.load.video('opening-cinematic', '/assets/opening-cinematic.mp4', true);
