@@ -1,4 +1,5 @@
 # 千夜旅人網頁版：PR 只檢查能不能建好；推上 main 時建好並用 GitHub Pages（GitHub Actions 來源）上線。
+# 網址根目錄是目前的 Phaser 版；Godot 版（正在轉移中）一起放在 /godot/ 當預覽。
 name: Web build
 
 on:
@@ -9,6 +10,10 @@ on:
 
 permissions:
   contents: read
+
+env:
+  GODOT_VERSION: 4.5.1
+  GODOT_RELEASE: stable
 
 concurrency:
   group: pages-${{ github.ref }}
@@ -26,6 +31,18 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npx tsc --noEmit && npx vite build --sourcemap false
+      - name: 安裝 Godot
+        run: bash .github/scripts/install-godot.sh
+      - name: 匯出 Godot 版到 /godot/
+        run: |
+          set -o pipefail
+          godot --headless --path godot --import 2>&1 | tail -3
+          mkdir -p godot/build/web
+          godot --headless --path godot --export-release "Web" build/web/index.html 2>&1 | tail -3
+          test -f godot/build/web/index.wasm
+          mkdir -p dist/godot
+          cp -r godot/build/web/. dist/godot/
+          ls -la dist/godot
       - if: github.event_name != 'pull_request'
         uses: actions/upload-pages-artifact@v3
         with:

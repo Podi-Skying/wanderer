@@ -6,9 +6,9 @@ name: Godot build
 on:
   push:
     branches: [main, "claude/**"]
-    paths: ["godot/**", ".github/workflows/godot.yml"]
+    paths: ["godot/**", ".github/workflows/godot.yml", ".github/scripts/**"]
   pull_request:
-    paths: ["godot/**", ".github/workflows/godot.yml"]
+    paths: ["godot/**", ".github/workflows/godot.yml", ".github/scripts/**"]
   workflow_dispatch:
 
 env:
@@ -23,18 +23,7 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: 下載 Godot 與匯出範本
-        run: |
-          set -euo pipefail
-          base="https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-${GODOT_RELEASE}"
-          curl -fsSL -o godot.zip "${base}/Godot_v${GODOT_VERSION}-${GODOT_RELEASE}_linux.x86_64.zip"
-          curl -fsSL -o templates.tpz "${base}/Godot_v${GODOT_VERSION}-${GODOT_RELEASE}_export_templates.tpz"
-          unzip -q godot.zip
-          sudo mv "Godot_v${GODOT_VERSION}-${GODOT_RELEASE}_linux.x86_64" /usr/local/bin/godot
-          dest="$HOME/.local/share/godot/export_templates/${GODOT_VERSION}.${GODOT_RELEASE}"
-          mkdir -p "$dest"
-          unzip -q templates.tpz
-          mv templates/* "$dest/"
-          godot --version
+        run: bash .github/scripts/install-godot.sh
 
       - name: 匯入素材
         run: godot --headless --path godot --import 2>&1 | tee import.log

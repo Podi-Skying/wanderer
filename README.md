@@ -2,6 +2,8 @@
 
 **▶ [點這裡直接在瀏覽器玩](https://podi-skying.github.io/wanderer/)**（電腦版 Chrome、Edge、Safari、Firefox 都可以，也支援手把）
 
+🧪 [Godot 4 版預覽（轉移中，目前只有第一夜）](https://podi-skying.github.io/wanderer/godot/)
+
 《千夜旅人》（Thousand Nights Wanderer）是一款哥德童話風格的橫向卷軸動作冒險遊戲。你是提著燈的白貓旅人，走過沙城的七個夜晚，把被說書人藏起來的故事一夜一夜點亮。
 
 ## 七個夜晚
