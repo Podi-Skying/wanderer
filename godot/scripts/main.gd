@@ -112,7 +112,12 @@ func _build_background() -> void:
 	sky.add_child(sky_rect)
 	add_child(sky)
 	# 每一夜用自己的色調蓋在霧林背景上，等 ChatGPT 畫好各夜背景再換圖
-	_add_layer("res://assets/environment/far.png", 0.15, -20, 1.0, Night.color("far_tint"))
+	# 這一夜有自己的遠景（例如沙路的 desert/far.png）就用，不然霧林遠景染色
+	var own_far := NightLevel.ground_set_dir(Night.index) + "far.png"
+	if NightLevel.ground_set_dir(Night.index) != "" and ResourceLoader.exists(own_far):
+		_add_layer(own_far, 0.15, -20, 1.0)
+	else:
+		_add_layer("res://assets/environment/far.png", 0.15, -20, 1.0, Night.color("far_tint"))
 	var trunks := PropScatter.read_set(PROPS_DIR, "trunk")
 	if trunks.is_empty():
 		_add_layer("res://assets/environment/mid.png", 0.4, -19, 0.92, Night.color("mid_tint"))
