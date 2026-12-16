@@ -305,6 +305,22 @@ func _test_assets() -> void:
 		for key in ["plank_mid", "stone_left", "stone_mid", "stone_right", "lamp_lit", "lamp_unlit"]:
 			check(meta.has(key) and ResourceLoader.exists("res://assets/environment/forest/%s.png" % key), "霧林素材缺 %s" % key)
 	check(ResourceLoader.exists("res://main.tscn"), "主場景")
+	_test_font_covers_text()
+
+
+func _test_font_covers_text() -> void:
+	# 字型是切出來的，新字串沒重切就會變成方塊
+	var font = load("res://assets/fonts/ui-font.ttf")
+	check(font is FontFile, "讀得到字型")
+	if not font is FontFile:
+		return
+	var text := FileAccess.get_file_as_string("res://data/nights.json")
+	var missing := {}
+	for i in text.length():
+		var code := text.unicode_at(i)
+		if code > 0x7F and not font.has_char(code):
+			missing[text[i]] = true
+	check(missing.is_empty(), "nights.json 的字字型都有：缺 %s" % "".join(missing.keys()))
 
 
 func _test_hit_stop() -> void:
