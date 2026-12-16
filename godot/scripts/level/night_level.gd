@@ -283,15 +283,45 @@ func _ellipse(center: Vector2, radii: Vector2, color: Color) -> void:
 
 
 ## 流沙、水池、石牆／裂牆、墨鉤（第二夜起）。先用程式畫，之後換 ChatGPT 的圖。
+## 流沙：表面微微起伏，中間往下陷、顏色較深，沙粒慢慢往中心流
+func _draw_quicksand(from_x: float, w: float, deep: bool) -> void:
+	var rim := Color8(0xc9, 0xa8, 0x72, 235)
+	var core := Color8(0x6e, 0x52, 0x30, 240) if deep else Color8(0x94, 0x74, 0x48, 235)
+	var mid_x := from_x + w / 2.0
+	var top: PackedVector2Array = []
+	var steps := maxi(int(w / 16.0), 4)
+	for k in steps + 1:
+		var x := from_x + w * k / steps
+		var edge := absf(x - mid_x) / (w / 2.0)
+		# 兩邊和地面齊平，越往中間越陷
+		var sag := (1.0 - edge * edge) * (10.0 if deep else 6.0)
+		top.append(Vector2(x, G - 2.0 + sag + sin(thorns_now / 420.0 + k * 0.7) * 1.5))
+	var body := top.duplicate()
+	body.append(Vector2(from_x + w, G + 44.0))
+	body.append(Vector2(from_x, G + 44.0))
+	draw_colored_polygon(body, rim)
+	# 深色的中心，往兩側淡出
+	for ring in 4:
+		var t := float(ring) / 4.0
+		var half := w / 2.0 * (0.85 - t * 0.6)
+		var c := rim.lerp(core, 0.35 + t * 0.65)
+		draw_rect(Rect2(mid_x - half, G + 4.0 + t * 6.0, half * 2.0, 40.0 - t * 6.0), Color(c, 0.5))
+	draw_polyline(top, Color(1, 0.93, 0.72, 0.55), 2.0)
+	# 沙粒往中心流
+	for k in int(w / 22.0):
+		var phase := fposmod(thorns_now / 2600.0 + k * 0.37, 1.0)
+		var side := -1.0 if k % 2 == 0 else 1.0
+		var start := mid_x + side * w / 2.0 * (0.9 - float(k % 5) * 0.12)
+		var x := lerpf(start, mid_x, phase)
+		var y := G + 6.0 + float(k % 3) * 9.0 + phase * 8.0
+		draw_line(Vector2(x, y), Vector2(x - side * 7.0, y - 1.0), Color(1, 0.9, 0.65, 0.45 * (1.0 - phase)), 1.5)
+
+
 func _draw_terrain_features() -> void:
 	for zone in Night.QUICKSAND:
 		var w := float(zone.to) - float(zone.from)
 		var deep: bool = zone.deep
-		draw_rect(Rect2(zone.from, G - 3.0, w, 46.0), Color8(0x8a, 0x6c, 0x44, 235) if deep else Color8(0xa8, 0x8a, 0x5a, 220))
-		for k in int(w / 36.0):
-			var x := float(zone.from) + 18.0 + k * 36.0
-			var wobble := sin(thorns_now / 380.0 + k) * 3.0
-			draw_arc(Vector2(x, G + 6.0 + wobble), 12.0, PI * 1.1, PI * 1.9, 10, Color(1, 0.92, 0.7, 0.35), 1.5)
+		_draw_quicksand(float(zone.from), w, deep)
 	for pool in Night.POOLS:
 		var w := float(pool.to) - float(pool.from)
 		draw_rect(Rect2(pool.from, G + 18.0, w, 160.0), Color(0.16, 0.32, 0.42, 0.75))

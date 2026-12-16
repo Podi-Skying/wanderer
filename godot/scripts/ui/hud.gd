@@ -88,6 +88,9 @@ func tick(now: float) -> void:
 	if now >= line_until and line_until > 0.0:
 		_next_line(now)
 	_hint.visible = now < hint_until
+	# 頭目血條在畫面底部，提示字往上讓開，免得和頭目名字疊在一起；對白再往上
+	_hint.position.y = 606.0 if boss_ratio >= 0.0 else 640.0
+	_dialogue.position.y = 548.0 if boss_ratio >= 0.0 else 560.0
 	_banner.visible = now < banner_until
 	_bars.queue_redraw()
 
