@@ -439,6 +439,9 @@ func _autopilot(frame: int) -> void:
 		Input.action_press("dash")
 	if frame % 20 == 0:
 		Input.action_press("interact")
+	# 截圖時先送到第一隻稻草傀儡前面，讓它入鏡
+	if shot_dir != "" and frame == 220:
+		player.global_position = Vector2(1980.0, G - 4.0)
 	# 走得太慢就往前送，確保頭目戰也跑得到
 	if frame == smoke_total / 3 and x < NightOne.ARENA_LEFT:
 		player.global_position = Vector2(NightOne.ARENA_LEFT - 200.0, G - 4.0)
