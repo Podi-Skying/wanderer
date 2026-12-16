@@ -45,6 +45,8 @@ export class RunSummaryScene extends Phaser.Scene {
     const button = addButton(this, 524, 492, 232, 54, '返回序章', () => this.scene.start('MenuScene'), true);
     button.container.setDepth(5);
     button.hitArea.setDepth(6);
+    this.input.keyboard?.once('keydown-ENTER', () => this.scene.start('MenuScene'));
+    this.input.keyboard?.once('keydown-SPACE', () => this.scene.start('MenuScene'));
     this.cameras.main.fadeIn(400, 8, 13, 17);
   }
 }

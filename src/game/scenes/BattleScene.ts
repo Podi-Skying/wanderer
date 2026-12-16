@@ -128,6 +128,11 @@ export class BattleScene extends Phaser.Scene {
     });
     this.input.on('pointerup', this.finishCardPointer, this);
     this.input.keyboard?.on('keydown', (event: KeyboardEvent) => {
+      if (event.code === 'Space' || event.key === 'Enter') {
+        event.preventDefault();
+        this.endPlayerTurn();
+        return;
+      }
       const handIndex = Number(event.key) - 1;
       if (handIndex >= 0 && handIndex < Math.min(8, this.state.hand.length)) {
         this.playCardById(this.state.hand[handIndex].id);
@@ -195,7 +200,7 @@ export class BattleScene extends Phaser.Scene {
   }
 
   private createCharacters() {
-    const traveler = drawTraveler(this, 338, 404);
+    const traveler = drawTraveler(this, 338, 470);
     this.travelerGlow = traveler.glow;
     if (!this.reducedMotion) {
       this.tweens.add({
@@ -206,7 +211,7 @@ export class BattleScene extends Phaser.Scene {
         repeat: -1,
         ease: 'Sine.easeInOut',
       });
-      this.tweens.add({ targets: traveler.body, y: 399, duration: 1_700, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+      this.tweens.add({ targets: traveler.body, y: 465, duration: 1_700, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
     }
     this.enemyArt = drawGoblin(this, 930, 397, this.encounter.spriteTexture);
     if (!this.reducedMotion) this.tweens.add({ targets: this.enemyArt, y: 402, duration: 1_300, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
@@ -613,9 +618,22 @@ export class BattleScene extends Phaser.Scene {
     const damage = previousState.enemyHealth - nextState.enemyHealth;
     const healing = nextState.playerHealth - previousState.playerHealth;
     const shieldGain = nextState.shield - previousState.shield;
-    if (damage > 0) this.showCombatNumber(930, 294, `−${damage}`, '#f2b967');
-    if (healing > 0) this.showCombatNumber(338, 300, `+${healing}`, '#a6dbad');
-    if (shieldGain > 0) this.showCombatNumber(338, 330, `+${shieldGain}`, '#9dd9c7');
+    if (damage > 0) {
+      this.showCombatNumber(930, 294, `−${damage}`, '#f2b967');
+      this.playArcaneBolt(385, 360, 930, 330, 0xffc66e);
+      this.tweens.add({ targets: this.enemyArt, scaleX: 1.08, scaleY: 0.94, yoyo: true, duration: 100, repeat: 1 });
+    }
+    if (healing > 0) {
+      this.showCombatNumber(338, 300, `+${healing}`, '#a6dbad');
+      this.playMagicBurst(338, 364, 0xffcf79, 'heal');
+    }
+    if (shieldGain > 0) {
+      this.showCombatNumber(338, 330, `+${shieldGain}`, '#9dd9c7');
+      this.playMagicBurst(338, 382, 0x7ed7c1, 'ward');
+    }
+    if (card.effects.some((effect) => effect.type === 'draw')) {
+      this.playMagicBurst(640, 385, 0xb9a7fa, 'rune');
+    }
     const targetX = card.effects.some((effect) => effect.type === 'damage')
       ? 930
       : card.effects.some((effect) => effect.type === 'shield' || effect.type === 'heal') ? 338 : GAME_WIDTH / 2;
@@ -658,6 +676,7 @@ export class BattleScene extends Phaser.Scene {
       this.state = resolveEnemyTurn(this.state);
       const healthLost = previousHealth - this.state.playerHealth;
       const shieldUsed = Math.min(previousShield, previousAttack);
+      if (healthLost > 0 || shieldUsed > 0) this.playMagicBurst(374, 362, 0xd47b9b, 'impact');
       if (shieldUsed > 0) this.showCombatNumber(338, 326, `護盾 ${shieldUsed}`, '#9dd9c7');
       if (healthLost > 0) this.showCombatNumber(338, 292, `−${healthLost}`, '#f08a78');
       this.renderCombatState(true);
@@ -677,6 +696,114 @@ export class BattleScene extends Phaser.Scene {
       ease: 'Cubic.easeIn',
       onComplete: resolveTurn,
     });
+  }
+
+  private playArcaneBolt(startX: number, startY: number, targetX: number, targetY: number, color: number) {
+    if (this.reducedMotion) return;
+    const bolt = this.add.container(startX, startY).setDepth(19);
+    const halo = this.add.circle(0, 0, 18, color, 0.22).setBlendMode(Phaser.BlendModes.ADD);
+    const core = this.add.circle(0, 0, 6, 0xfff0c5, 1).setBlendMode(Phaser.BlendModes.ADD);
+    const rune = this.add.graphics();
+    rune.lineStyle(2, color, 0.94);
+    rune.strokeCircle(0, 0, 11);
+    rune.lineBetween(-15, 0, -8, 0);
+    rune.lineBetween(8, 0, 15, 0);
+    rune.lineBetween(0, -15, 0, -8);
+    rune.lineBetween(0, 8, 0, 15);
+    bolt.add([halo, rune, core]);
+    this.tweens.add({
+      targets: bolt,
+      x: targetX,
+      y: targetY,
+      angle: 270,
+      scaleX: 0.72,
+      scaleY: 0.72,
+      duration: 360,
+      ease: 'Cubic.easeIn',
+      onComplete: () => {
+        bolt.destroy();
+        this.playMagicBurst(targetX, targetY, color, 'rune');
+      },
+    });
+  }
+
+  private playMagicBurst(x: number, y: number, color: number, form: 'rune' | 'ward' | 'heal' | 'impact') {
+    if (this.reducedMotion) return;
+    const glyph = this.add.graphics().setPosition(x, y).setDepth(18).setBlendMode(Phaser.BlendModes.ADD);
+    glyph.lineStyle(form === 'impact' ? 3 : 2, color, 0.94);
+    glyph.strokeCircle(0, 0, form === 'ward' ? 25 : 19);
+    glyph.strokeCircle(0, 0, form === 'ward' ? 31 : 26);
+
+    if (form === 'ward') {
+      glyph.strokePoints([
+        { x: 0, y: -29 }, { x: 24, y: -17 }, { x: 20, y: 11 },
+        { x: 0, y: 29 }, { x: -20, y: 11 }, { x: -24, y: -17 },
+      ], true);
+      glyph.lineBetween(-10, 0, -2, 8);
+      glyph.lineBetween(-2, 8, 13, -10);
+    } else if (form === 'heal') {
+      glyph.lineBetween(-10, 0, 10, 0);
+      glyph.lineBetween(0, -10, 0, 10);
+      glyph.strokeCircle(0, 0, 10);
+    } else if (form === 'impact') {
+      glyph.beginPath();
+      glyph.moveTo(-28, -20);
+      glyph.lineTo(-10, -4);
+      glyph.lineTo(-24, 10);
+      glyph.moveTo(28, -17);
+      glyph.lineTo(12, -2);
+      glyph.lineTo(25, 13);
+      glyph.strokePath();
+    } else {
+      for (let index = 0; index < 6; index += 1) {
+        const angle = (Math.PI * 2 * index) / 6;
+        glyph.lineBetween(Math.cos(angle) * 13, Math.sin(angle) * 13, Math.cos(angle) * 30, Math.sin(angle) * 30);
+      }
+      glyph.fillStyle(color, 0.9);
+      glyph.fillPoints([{ x: 0, y: -5 }, { x: 5, y: 0 }, { x: 0, y: 5 }, { x: -5, y: 0 }], true);
+    }
+
+    const bloom = this.add.circle(x, y, form === 'ward' ? 24 : 17, color, 0.18)
+      .setBlendMode(Phaser.BlendModes.ADD)
+      .setDepth(17);
+    this.tweens.add({
+      targets: glyph,
+      scaleX: 1.7,
+      scaleY: 1.7,
+      angle: form === 'impact' ? -18 : 52,
+      alpha: 0,
+      duration: 480,
+      ease: 'Cubic.easeOut',
+      onComplete: () => glyph.destroy(),
+    });
+    this.tweens.add({
+      targets: bloom,
+      scale: 2.4,
+      alpha: 0,
+      duration: 360,
+      ease: 'Sine.easeOut',
+      onComplete: () => bloom.destroy(),
+    });
+
+    if (form === 'impact' || form === 'rune') {
+      for (let index = 0; index < 8; index += 1) {
+        const angle = (Math.PI * 2 * index) / 8;
+        const distance = form === 'impact' ? 42 : 34;
+        const mote = this.add.circle(x, y, index % 3 === 0 ? 3 : 2, color, 0.95)
+          .setBlendMode(Phaser.BlendModes.ADD)
+          .setDepth(19);
+        this.tweens.add({
+          targets: mote,
+          x: x + Math.cos(angle) * distance,
+          y: y + Math.sin(angle) * distance,
+          scale: 0.15,
+          alpha: 0,
+          duration: 430,
+          ease: 'Cubic.easeOut',
+          onComplete: () => mote.destroy(),
+        });
+      }
+    }
   }
 
   private showCombatNumber(x: number, y: number, value: string, color: string) {

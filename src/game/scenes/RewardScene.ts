@@ -14,6 +14,8 @@ import { addButton, addText, COLORS, drawPanel, SERIF } from '../ui/draw';
 export class RewardScene extends Phaser.Scene {
   private run!: AdventureRun;
   private choiceElements: Phaser.GameObjects.GameObject[] = [];
+  private choiceButtons: ReturnType<typeof addButton>[] = [];
+  private selectedChoiceIndex = 0;
 
   constructor() {
     super('RewardScene');
@@ -21,6 +23,10 @@ export class RewardScene extends Phaser.Scene {
 
   create() {
     this.run = this.registry.get('adventureRun') as AdventureRun;
+    this.input.keyboard?.on('keydown', this.handleChoiceKeydown, this);
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      this.input.keyboard?.off('keydown', this.handleChoiceKeydown, this);
+    });
     const stage = this.run.stageIndex;
     const backdrop = this.textures.exists('forest-passage')
       ? this.add.image(GAME_WIDTH / 2, GAME_HEIGHT / 2, 'forest-passage').setDisplaySize(1_440, 810)
@@ -69,7 +75,7 @@ export class RewardScene extends Phaser.Scene {
   private showNewCardChoices(withBackButton = false) {
     this.clearChoices();
     ADVENTURE_CARD_REWARDS.forEach((card, index) => {
-      const button = addButton(this, 264, 285 + index * 79, 752, 62, `${card.name}　・　${card.description}`, () => {
+      const button = addButton(this, 264, 285 + index * 79, 752, 62, `${index + 1}. ${card.name}　・　${card.description}`, () => {
         this.run = addRewardCard(this.run, card);
         this.finishChoice(`「${card.name}」加入了牌組。`);
       });
@@ -113,9 +119,9 @@ export class RewardScene extends Phaser.Scene {
   private showFinalRewardChoices() {
     this.clearChoices();
     const options = [
-      { label: '添一張新卡', action: () => this.showNewCardChoices(true) },
-      { label: '強化一張牌', action: () => this.showUpgradeChoices(true) },
-      { label: '燈火療癒　・　恢復 20 點生命', action: () => {
+      { label: '1. 添一張新卡', action: () => this.showNewCardChoices(true) },
+      { label: '2. 強化一張牌', action: () => this.showUpgradeChoices(true) },
+      { label: '3. 燈火療癒　・　恢復 20 點生命', action: () => {
         this.run = healAdventureRun(this.run, 20);
         this.finishChoice(`生命恢復至 ${this.run.playerHealth} / ${this.run.maxPlayerHealth}。`);
       } },
@@ -144,10 +150,45 @@ export class RewardScene extends Phaser.Scene {
 
   private addChoice(button: ReturnType<typeof addButton>) {
     this.choiceElements.push(button.container, button.hitArea);
+    this.choiceButtons.push(button);
+    this.applyChoiceFocus();
   }
 
   private clearChoices() {
     for (const element of this.choiceElements) element.destroy();
     this.choiceElements = [];
+    this.choiceButtons = [];
+    this.selectedChoiceIndex = 0;
+  }
+
+  private handleChoiceKeydown(event: KeyboardEvent) {
+    if (this.choiceButtons.length === 0) return;
+    const number = Number(event.key);
+    if (number >= 1 && number <= Math.min(9, this.choiceButtons.length)) {
+      this.activateChoice(number - 1);
+      return;
+    }
+    if (event.code === 'ArrowRight' || event.code === 'ArrowDown') {
+      this.selectedChoiceIndex = (this.selectedChoiceIndex + 1) % this.choiceButtons.length;
+      this.applyChoiceFocus();
+      return;
+    }
+    if (event.code === 'ArrowLeft' || event.code === 'ArrowUp') {
+      this.selectedChoiceIndex = (this.selectedChoiceIndex - 1 + this.choiceButtons.length) % this.choiceButtons.length;
+      this.applyChoiceFocus();
+      return;
+    }
+    if (event.code === 'Enter' || event.code === 'Space') this.activateChoice(this.selectedChoiceIndex);
+  }
+
+  private applyChoiceFocus() {
+    this.choiceButtons.forEach((button, index) => button.container.setAlpha(index === this.selectedChoiceIndex ? 1 : 0.78));
+  }
+
+  private activateChoice(index: number) {
+    const button = this.choiceButtons[index];
+    if (!button) return;
+    this.selectedChoiceIndex = index;
+    button.hitArea.emit('pointerdown');
   }
 }

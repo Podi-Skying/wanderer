@@ -5,7 +5,10 @@
       "source_tool": "Blender 5.3.1, procedural 2.5D scene",
       "source_file": "art/source/blender/forest-background-test.blend",
       "export_file": "art/source/blender/previews/forest-background-preview.png",
-      "format": ["blend", "png"],
+      "format": [
+        "blend",
+        "png"
+      ],
       "license": "Original project-created scene; no third-party image or model assets embedded",
       "render": "1280x720 PNG, Cycles CPU, opaque background",
       "animation": "None; Phaser remains responsible for parallax, particles, UI, and combat feedback",
@@ -20,10 +23,36 @@
       "source_tool": "Poly Haven",
       "source_file": "art/blender/assets/misty_pines_2k.exr",
       "source_url": "https://polyhaven.com/a/misty_pines",
-      "format": ["exr"],
+      "format": [
+        "exr"
+      ],
       "license": "CC0",
       "used_in_preview": false,
       "reason_not_used": "Photorealistic environment image does not match the current illustrated storybook art direction."
+    },
+    {
+      "name": "White cat lantern traveler",
+      "source_tool": "OpenAI image generation, using the existing traveler.png and forest-passage.png as project references",
+      "source_file": "art/source/characters/white-cat-wanderer/design-sheet.png",
+      "direction_atlas": "art/source/characters/white-cat-wanderer/directional-atlas.png",
+      "game_files": [
+        "public/assets/characters/white-cat-wanderer/front.png",
+        "public/assets/characters/white-cat-wanderer/left.png",
+        "public/assets/characters/white-cat-wanderer/right.png",
+        "public/assets/characters/white-cat-wanderer/back.png"
+      ],
+      "format": [
+        "png"
+      ],
+      "license": "Original project-created generated artwork; no third-party source art embedded",
+      "views": [
+        "front",
+        "left profile",
+        "right profile",
+        "back"
+      ],
+      "animation": "Directional idle poses with simple movement bob; no frame-by-frame walk cycle yet",
+      "game_use": "ForestExploreScene and BattleScene protagonist"
     }
   ]
 }

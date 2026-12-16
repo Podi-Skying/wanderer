@@ -67,7 +67,7 @@ export class MenuScene extends Phaser.Scene {
     const startAdventure = () => {
       this.registry.set('adventureRun', createAdventureRun());
       this.cameras.main.fadeOut(280, 12, 18, 22);
-      this.time.delayedCall(280, () => this.scene.start('BattleScene'));
+      this.time.delayedCall(280, () => this.scene.start('ForestExploreScene'));
     };
 
     const button = addButton(this, 111, 498, 240, 58, '踏上五夜旅程', startAdventure, true);
@@ -81,8 +81,8 @@ export class MenuScene extends Phaser.Scene {
     prologueButton.hitArea.setDepth(6);
 
     drawPanel(this, 108, 592, 420, 67, 0x17242a, 0.76, 13);
-    addText(this, 128, 607, '五場即時卡牌戰鬥　・　單人旅程', 16, '#e7d9bc', { fontFamily: SERIF });
-    addText(this, 128, 631, '勝利可獲夜行幣與卡牌選擇｜貨幣只存在此瀏覽器', 13, '#b8ad9a', { fontFamily: SERIF });
+    addText(this, 128, 607, '方向鍵探索　・　卡牌回合戰鬥', 16, '#e7d9bc', { fontFamily: SERIF });
+    addText(this, 128, 631, '方向鍵 / WASD 移動，走近石門按 E 進入戰鬥' , 13, '#b8ad9a', { fontFamily: SERIF });
 
     addText(this, 1_155, 663, '第一章　霧林之門', 15, '#dfd0b1', {
       fontFamily: SERIF,

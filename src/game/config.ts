@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import { BootScene } from './scenes/BootScene';
 import { MenuScene } from './scenes/MenuScene';
 import { PrologueScene } from './scenes/PrologueScene';
+import { ForestExploreScene } from './scenes/ForestExploreScene';
 import { BattleScene } from './scenes/BattleScene';
 import { RewardScene } from './scenes/RewardScene';
 import { RunSummaryScene } from './scenes/RunSummaryScene';
@@ -30,6 +31,6 @@ export const gameConfig: Phaser.Types.Core.GameConfig = {
     activePointers: 3,
     touch: { capture: true },
   },
-  scene: [BootScene, MenuScene, PrologueScene, BattleScene, RewardScene, RunSummaryScene],
+  scene: [BootScene, MenuScene, PrologueScene, ForestExploreScene, BattleScene, RewardScene, RunSummaryScene],
   banner: false,
 };

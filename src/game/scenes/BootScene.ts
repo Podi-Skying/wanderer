@@ -8,6 +8,10 @@ export class BootScene extends Phaser.Scene {
   preload() {
     this.load.image('forest-passage', '/assets/forest-passage.png');
     this.load.image('traveler-model', '/assets/characters/traveler.png');
+    this.load.image('white-cat-front', '/assets/characters/white-cat-wanderer/front.png');
+    this.load.image('white-cat-left', '/assets/characters/white-cat-wanderer/left.png');
+    this.load.image('white-cat-right', '/assets/characters/white-cat-wanderer/right.png');
+    this.load.image('white-cat-back', '/assets/characters/white-cat-wanderer/back.png');
     this.load.image('forest-goblin-model', '/assets/characters/forest-goblin.png');
     this.load.image('mist-hound-model', '/assets/characters/mist-hound.png');
     this.load.image('ancient-guardian-model', '/assets/characters/ancient-guardian.png');

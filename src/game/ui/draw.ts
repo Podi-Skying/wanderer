@@ -96,6 +96,17 @@ export function drawTraveler(scene: Phaser.Scene, x: number, y: number): Travele
   glow.fillCircle(0, 0, 52);
 
   const body = scene.add.container(x, y);
+  if (scene.textures.exists('white-cat-front')) {
+    glow.clear().setPosition(x + 42, y - 124);
+    glow.fillStyle(0xffb94e, 0.035);
+    glow.fillCircle(0, 0, 150);
+    glow.fillStyle(0xffb94e, 0.055);
+    glow.fillCircle(0, 0, 100);
+    glow.fillStyle(0xffd18a, 0.09);
+    glow.fillCircle(0, 0, 52);
+    body.add(scene.add.image(0, 0, 'white-cat-front').setOrigin(0.5, 1).setDisplaySize(238 * (656 / 599), 238));
+    return { body, glow };
+  }
   if (scene.textures.exists('traveler-model')) {
     body.add(scene.add.image(0, -59, 'traveler-model').setDisplaySize(225, 281));
     return { body, glow };
