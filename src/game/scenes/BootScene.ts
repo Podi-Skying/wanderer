@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { GAME_HEIGHT, GAME_WIDTH } from '../config';
 
 export class BootScene extends Phaser.Scene {
   constructor() {
@@ -6,6 +7,7 @@ export class BootScene extends Phaser.Scene {
   }
 
   preload() {
+    this.showLoading();
     this.load.image('forest-passage', 'assets/forest-passage.png');
     this.load.image('traveler-model', 'assets/characters/traveler.png');
     this.load.image('white-cat-front', 'assets/characters/white-cat-wanderer/front.png');
@@ -30,5 +32,38 @@ export class BootScene extends Phaser.Scene {
 
   create() {
     this.scene.start('MenuScene');
+  }
+
+  /** 載入畫面：一條燈火慢慢點亮；有素材載不到也照常進主選單（各場景會先檢查素材是否存在） */
+  private showLoading() {
+    const cx = GAME_WIDTH / 2;
+    const cy = GAME_HEIGHT / 2;
+    this.cameras.main.setBackgroundColor('#080c10');
+    const title = this.add.text(cx, cy - 60, '千夜旅人', {
+      fontFamily: '"Noto Serif TC", "Songti TC", serif', fontSize: '34px', color: '#f1e7d0',
+    }).setOrigin(0.5);
+    const label = this.add.text(cx, cy + 46, '點燈中', {
+      fontFamily: '"Noto Serif TC", "Songti TC", serif', fontSize: '15px', color: '#cdbb98',
+    }).setOrigin(0.5);
+    const bar = this.add.graphics();
+    const glow = this.add.circle(cx - 160, cy + 8, 10, 0xf1c66d, 0.9).setBlendMode(Phaser.BlendModes.ADD);
+    const draw = (progress: number) => {
+      bar.clear();
+      bar.fillStyle(0x1c242a, 1).fillRoundedRect(cx - 160, cy + 4, 320, 8, 4);
+      bar.fillStyle(0xf1c66d, 1).fillRoundedRect(cx - 160, cy + 4, 320 * progress, 8, 4);
+      glow.setX(cx - 160 + 320 * progress);
+      label.setText(`點燈中　${Math.round(progress * 100)}%`);
+    };
+    draw(0);
+    this.load.on(Phaser.Loader.Events.PROGRESS, draw);
+    this.load.on(Phaser.Loader.Events.FILE_LOAD_ERROR, (file: Phaser.Loader.File) => {
+      console.warn(`素材載不到：${file.key}（${String(file.url)}）`);
+    });
+    this.load.once(Phaser.Loader.Events.COMPLETE, () => {
+      title.destroy();
+      label.destroy();
+      bar.destroy();
+      glow.destroy();
+    });
   }
 }
