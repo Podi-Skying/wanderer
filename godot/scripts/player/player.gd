@@ -101,7 +101,7 @@ func physics_step(now: float, delta: float) -> void:
 		energy = maxf(0.0, energy - Tuning.ACTION.lantern_hold_drain_per_second * delta)
 	else:
 		energy = minf(Tuning.ACTION.max_energy, energy + Tuning.ACTION.lantern_regen_per_second * delta)
-	set_collision_mask_value(3, NightOne.veiled_platform_solid(raised, last_raised_at, now))
+	set_collision_mask_value(3, Night.veiled_platform_solid(raised, last_raised_at, now))
 
 	for event in combo.advance(now):
 		if event.type == "swing":
@@ -130,7 +130,7 @@ func physics_step(now: float, delta: float) -> void:
 			jumped.emit()
 
 	move_and_slide()
-	global_position.x = clampf(global_position.x, 20.0, NightOne.WIDTH - 20.0)
+	global_position.x = clampf(global_position.x, 20.0, Night.WIDTH - 20.0)
 	_update_rig(now, dashing)
 
 
@@ -169,7 +169,7 @@ func hurt(amount: int, from_x: float, now: float, ignore_invulnerable: bool = fa
 
 
 func respawn(x: float, now: float) -> void:
-	global_position = Vector2(x, NightOne.GROUND_TOP - 2.0)
+	global_position = Vector2(x, Night.GROUND_TOP - 2.0)
 	velocity = Vector2.ZERO
 	health = Tuning.ACTION.max_health
 	energy = Tuning.ACTION.max_energy

@@ -15,9 +15,9 @@ const TEXTURE_PATH := "res://assets/enemies/stone-gate-front.png"
 const LOOK_HEIGHT := 400.0
 ## 胸口花形門心在身高的 49% 處（ChatGPT 三視圖正面）
 const HEART_RATIO := 0.49
-const G := NightOne.GROUND_TOP
+const G := Night.GROUND_TOP
 
-var brain := BossBrain.new(NightOne.STONE_GATE_BOSS)
+var brain := BossBrain.new(Night.STONE_GATE_BOSS)
 var sprite: Sprite2D
 var base_scale := 1.0
 var telegraph_attack := ""
@@ -31,7 +31,7 @@ var _now := 0.0
 
 
 func _ready() -> void:
-	position = Vector2(NightOne.BOSS_X, G + 6.0)
+	position = Vector2(Night.BOSS_X, G + 6.0)
 	sprite = Sprite2D.new()
 	var texture: Texture2D = load(TEXTURE_PATH)
 	sprite.texture = texture
@@ -135,9 +135,9 @@ func _spawn_rocks(count: int, player_x: float) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = int(_now)
 	for i in range(1, count):
-		xs.append(rng.randf_range(NightOne.ARENA_LEFT + 80.0, NightOne.ARENA_RIGHT - 120.0))
+		xs.append(rng.randf_range(Night.ARENA_LEFT + 80.0, Night.ARENA_RIGHT - 120.0))
 	for x in xs:
-		rocks.append({"x": clampf(x, NightOne.ARENA_LEFT + 60.0, NightOne.ARENA_RIGHT - 60.0), "state": "shadow", "y": -60.0, "damage": 0, "done": false})
+		rocks.append({"x": clampf(x, Night.ARENA_LEFT + 60.0, Night.ARENA_RIGHT - 60.0), "state": "shadow", "y": -60.0, "damage": 0, "done": false})
 
 
 func _update_rocks(now: float, delta_ms: float, player: Player) -> void:
@@ -166,7 +166,7 @@ func _update_wave(delta_ms: float, player: Player, now: float) -> void:
 		if not player.is_invulnerable(now):
 			wave["hit_done"] = true
 			hurt_player.emit(int(wave.damage), position.x)
-	if wave.left < NightOne.ARENA_LEFT - 80.0 and wave.right > NightOne.ARENA_RIGHT + 80.0:
+	if wave.left < Night.ARENA_LEFT - 80.0 and wave.right > Night.ARENA_RIGHT + 80.0:
 		wave = null
 
 
@@ -176,7 +176,7 @@ func _draw() -> void:
 	if telegraph_attack != "":
 		progress = clampf((_now - telegraph_start) / maxf(1.0, telegraph_until - telegraph_start), 0.0, 1.0)
 	if telegraph_attack == "slam":
-		var reach: float = NightOne.STONE_GATE_BOSS.attacks.slam.reach
+		var reach: float = Night.STONE_GATE_BOSS.attacks.slam.reach
 		draw_rect(Rect2(-reach, -46.0, reach * 2.0, 40.0), Color(1.0, 0.7, 0.4, 0.12 * progress + 0.05))
 		for i in 6:
 			var x := -reach + reach * 2.0 * (i + 0.5) / 6.0

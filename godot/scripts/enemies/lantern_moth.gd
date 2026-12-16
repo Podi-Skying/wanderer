@@ -10,7 +10,7 @@ var _t := 0.0
 func setup(at: Vector2) -> void:
 	home = at
 	position = at
-	health = NightOne.MOTH.health
+	health = Night.MOTH.health
 
 
 func alive() -> bool:

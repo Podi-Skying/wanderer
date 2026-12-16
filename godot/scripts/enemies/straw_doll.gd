@@ -21,11 +21,12 @@ var _now := 0.0
 
 
 func setup(spawn: Dictionary) -> void:
-	brain = EnemyBrain.new(NightOne.archetype(spawn.kind))
-	position = Vector2(spawn.x, NightOne.GROUND_TOP)
+	var arch: Dictionary = spawn.archetype if spawn.has("archetype") else Night.archetype(spawn.get("kind", "straw"))
+	brain = EnemyBrain.new(arch)
+	position = Vector2(spawn.x, Night.GROUND_TOP)
 	home_left = spawn.home_left
 	home_right = spawn.home_right
-	size_scale = spawn.scale
+	size_scale = float(spawn.scale)
 
 
 func _ready() -> void:

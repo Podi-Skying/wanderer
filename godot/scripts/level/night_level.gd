@@ -1,9 +1,9 @@
 class_name NightLevel
 extends Node2D
-## 依 NightOne 的資料蓋出第一夜：地面、單向平台、沙文平台、荊棘、燈臺。
+## 依 Night 的資料蓋出第一夜：地面、單向平台、沙文平台、荊棘、燈臺。
 ## 碰撞層：1 地面、2 單向平台、3 沙文平台。
 
-const G := NightOne.GROUND_TOP
+const G := Night.GROUND_TOP
 const GROUND_COLOR := Color8(0x14, 0x1c, 0x1c)
 
 var veiled_alpha := 0.0
@@ -28,15 +28,15 @@ func _ready() -> void:
 	art_meta = JSON.parse_string(FileAccess.get_file_as_string(FOREST_DIR + "forest.json"))
 	for key in art_meta:
 		art[key] = load(FOREST_DIR + key + ".png")
-	for seg in NightOne.GROUND_SEGMENTS:
+	for seg in Night.GROUND_SEGMENTS:
 		_add_body(Rect2(seg.from, G, seg.to - seg.from, 160.0), 1, false)
-	for ledge in NightOne.LEDGES:
+	for ledge in Night.LEDGES:
 		_add_body(Rect2(ledge.x, ledge.y, ledge.width, 18.0), 2, true)
-	for platform in NightOne.VEILED_PLATFORMS:
+	for platform in Night.VEILED_PLATFORMS:
 		_add_body(Rect2(platform.x, platform.y, platform.width, 16.0), 3, true)
-	arena_wall = _add_body(Rect2(NightOne.ARENA_LEFT - 30.0, G - 420.0, 40.0, 420.0), 1, false)
+	arena_wall = _add_body(Rect2(Night.ARENA_LEFT - 30.0, G - 420.0, 40.0, 420.0), 1, false)
 	_set_wall(false)
-	for stand in NightOne.LAMP_STANDS:
+	for stand in Night.LAMP_STANDS:
 		var light := PointLight2D.new()
 		light.texture = LightTexture.radial()
 		light.position = lamp_glow_point(stand.x)
@@ -92,15 +92,15 @@ func tick(now: float, veiled_solid_alpha: float) -> void:
 
 
 func _draw() -> void:
-	for seg in NightOne.GROUND_SEGMENTS:
+	for seg in Night.GROUND_SEGMENTS:
 		var w: float = seg.to - seg.from
 		draw_rect(Rect2(seg.from, G, w, 160.0), GROUND_COLOR)
 		_draw_ground_art(seg.from, seg.to)
 		draw_rect(Rect2(seg.from, G + 80.0, w, 80.0), Color(0, 0, 0, 0.35))
-	for ledge in NightOne.LEDGES:
+	for ledge in Night.LEDGES:
 		_draw_piece("plank_mid", Vector2(ledge.x, ledge.y), LEDGE_ART_SCALE, ledge.width)
 	# 沙文平台：舉燈時亮起
-	for platform in NightOne.VEILED_PLATFORMS:
+	for platform in Night.VEILED_PLATFORMS:
 		var a := veiled_alpha
 		var rect := Rect2(platform.x, platform.y, platform.width, 16.0)
 		draw_rect(rect, Color(0.95, 0.78, 0.43, 0.28 * a))
@@ -113,15 +113,15 @@ func _draw() -> void:
 	for r in 6:
 		draw_arc(Vector2(2945.0, G + 40.0), 30.0 + r * 14.0, 0.0, TAU, 48, Color(0.78, 0.65, 0.41, 0.25), 1.0)
 	# 荊棘
-	var out := NightOne.thorns_out(thorns_now)
-	for row in NightOne.THORN_ROWS:
+	var out := Night.thorns_out(thorns_now)
+	for row in Night.THORN_ROWS:
 		var count := int(row.width / 14.0)
 		for k in count:
 			var bx: float = row.x + k * 14.0
 			var tip := G - (34.0 if out else 8.0)
 			draw_colored_polygon(PackedVector2Array([Vector2(bx, G), Vector2(bx + 7.0, tip), Vector2(bx + 14.0, G)]), Color8(0x4a, 0x3a, 0x32) if out else Color8(0x2a, 0x26, 0x22))
 	# 燈臺：ChatGPT 的燈柱，點亮後換成亮的那張
-	for stand in NightOne.LAMP_STANDS:
+	for stand in Night.LAMP_STANDS:
 		var key := "lamp_lit" if lit_lamps.has(stand.id) else "lamp_unlit"
 		var meta: Dictionary = art_meta[key]
 		var tex: Texture2D = art[key]
@@ -130,14 +130,14 @@ func _draw() -> void:
 		draw_texture_rect(tex, Rect2(top_left, size), false)
 	# 競技場的石牆
 	if arena_wall.get_collision_layer_value(1):
-		draw_rect(Rect2(NightOne.ARENA_LEFT - 30.0, G - 420.0, 40.0, 420.0), Color8(0x1c, 0x22, 0x24))
-		draw_rect(Rect2(NightOne.ARENA_LEFT - 30.0, G - 420.0, 40.0, 420.0), Color(0.78, 0.65, 0.41, 0.5), false, 2.0)
+		draw_rect(Rect2(Night.ARENA_LEFT - 30.0, G - 420.0, 40.0, 420.0), Color8(0x1c, 0x22, 0x24))
+		draw_rect(Rect2(Night.ARENA_LEFT - 30.0, G - 420.0, 40.0, 420.0), Color(0.78, 0.65, 0.41, 0.5), false, 2.0)
 	_draw_stone_gate()
 
 
 ## 頭目身後的石門（暫代圖，等 ChatGPT 的正式美術）
 func _draw_stone_gate() -> void:
-	var gx := NightOne.STONE_GATE_X
+	var gx := Night.STONE_GATE_X
 	var stone := Color8(0x4b, 0x50, 0x4c)
 	var stone_light := Color8(0x5e, 0x63, 0x5d)
 	var moss := Color8(0x4f, 0x5c, 0x3c)
@@ -198,7 +198,7 @@ func _draw_ground_art(from_x: float, to_x: float) -> void:
 	var stop := to_x
 	if from_x > 0.0:
 		start = from_x + left_w - 12.0
-	if to_x < NightOne.WIDTH:
+	if to_x < Night.WIDTH:
 		stop = to_x - right_w + 12.0
 	var x := start - (0.0 if from_x > 0.0 else 20.0)
 	while x < stop:
@@ -211,5 +211,5 @@ func _draw_ground_art(from_x: float, to_x: float) -> void:
 		x += mid_w - 10.0
 	if from_x > 0.0:
 		_draw_piece("stone_left", Vector2(from_x, G), k)
-	if to_x < NightOne.WIDTH:
+	if to_x < Night.WIDTH:
 		_draw_piece("stone_right", Vector2(to_x - right_w, G), k)

@@ -30,6 +30,7 @@ func _init() -> void:
 	_run("素材都載得到", _test_assets)
 	_run("打擊停頓：時鐘暫停、重疊取長、有上限", _test_hit_stop)
 	_run("骨架：原生骨架動畫和舊計算一致", _test_rig_native_bake)
+	_run("七夜資料：都讀得到，第一夜和原本一樣", _test_nights_data)
 	print("")
 	print("通過 %d 項，失敗 %d 項" % [passes, failures])
 	quit(1 if failures > 0 else 0)
@@ -95,17 +96,17 @@ func _enemy_input(now: float, x: float, player_x: float) -> Dictionary:
 
 
 func _test_enemy_telegraph() -> void:
-	var fast := NightOne.STRAW_DOLL.duplicate()
+	var fast := Night.STRAW_DOLL.duplicate()
 	fast.windup_ms = 100.0
 	var brain := EnemyBrain.new(fast)
 	var result := brain.step(_enemy_input(0.0, 500.0, 560.0))
 	check(_types(result.events) == ["telegraph"], "靠近時先預警")
 	near(result.events[0].duration_ms, 350.0, "預備時間下限")
-	check(EnemyBrain.new(NightOne.STRAW_DOLL).telegraph_ms() == 520.0, "草偶預備 520 毫秒")
+	check(EnemyBrain.new(Night.STRAW_DOLL).telegraph_ms() == 520.0, "草偶預備 520 毫秒")
 
 
 func _test_enemy_strike() -> void:
-	var brain := EnemyBrain.new(NightOne.STRAW_DOLL)
+	var brain := EnemyBrain.new(Night.STRAW_DOLL)
 	brain.step(_enemy_input(0.0, 500.0, 560.0))
 	var mid := brain.step(_enemy_input(300.0, 500.0, 560.0))
 	check(mid.events.is_empty() and brain.mode == "windup", "預備中不出手")
@@ -116,7 +117,7 @@ func _test_enemy_strike() -> void:
 
 
 func _test_enemy_shell() -> void:
-	var brain := EnemyBrain.new(NightOne.SHELLED_STRAW_DOLL)
+	var brain := EnemyBrain.new(Night.SHELLED_STRAW_DOLL)
 	var blocked := brain.damage(10, 0.0)
 	check(blocked.blocked_by_shell and brain.health == 70, "夜殼擋下傷害")
 	var t := 0.0
@@ -129,21 +130,21 @@ func _test_enemy_shell() -> void:
 	check(brain.mode == "stagger", "碎殼後僵直")
 	var hit := brain.damage(10, t + 10.0)
 	check(hit.dealt == 20, "弱點時兩倍傷害，得到 %s" % hit.dealt)
-	var dark := EnemyBrain.new(NightOne.SHELLED_STRAW_DOLL)
+	var dark := EnemyBrain.new(Night.SHELLED_STRAW_DOLL)
 	dark.expose_shell(true, 100.0, 100.0, 1200.0)
 	dark.expose_shell(false, 16.0, 116.0, 1200.0)
 	check(dark.shell_exposure_ms == 0.0, "放下燈照射時間歸零")
 
 
 func _test_enemy_windup_not_interrupted() -> void:
-	var brain := EnemyBrain.new(NightOne.STRAW_DOLL)
+	var brain := EnemyBrain.new(Night.STRAW_DOLL)
 	brain.step(_enemy_input(0.0, 500.0, 560.0))
 	brain.damage(10, 100.0)
 	check(brain.mode == "windup", "預備中吃到攻擊仍維持預備")
-	var idle := EnemyBrain.new(NightOne.STRAW_DOLL)
+	var idle := EnemyBrain.new(Night.STRAW_DOLL)
 	idle.damage(10, 0.0)
 	check(idle.mode == "stagger", "巡邏中被打會硬直")
-	var dead := EnemyBrain.new(NightOne.STRAW_DOLL)
+	var dead := EnemyBrain.new(Night.STRAW_DOLL)
 	check(dead.damage(100, 0.0).killed and dead.mode == "dead", "打到 0 會倒")
 
 
@@ -156,7 +157,7 @@ func _test_moth() -> void:
 
 
 func _awake_boss() -> BossBrain:
-	var boss := BossBrain.new(NightOne.STONE_GATE_BOSS)
+	var boss := BossBrain.new(Night.STONE_GATE_BOSS)
 	boss.awaken(0.0)
 	boss.step(1600.0)
 	return boss
@@ -240,19 +241,19 @@ func _test_lantern_radius() -> void:
 
 
 func _test_level_rules() -> void:
-	check(NightOne.thorns_out(0.0) and not NightOne.thorns_out(1700.0) and NightOne.thorns_out(2300.0), "荊棘伸出 1.6 秒、收回 0.7 秒")
-	check(NightOne.veiled_platform_solid(false, 0.0, 2000.0) and not NightOne.veiled_platform_solid(false, 0.0, 2001.0), "放開後 2 秒消失")
+	check(Night.thorns_out(0.0) and not Night.thorns_out(1700.0) and Night.thorns_out(2300.0), "荊棘伸出 1.6 秒、收回 0.7 秒")
+	check(Night.veiled_platform_solid(false, 0.0, 2000.0) and not Night.veiled_platform_solid(false, 0.0, 2001.0), "放開後 2 秒消失")
 
 
 func _test_level_gaps() -> void:
 	var up: float = -Tuning.ACTION.jump_velocity / Tuning.GRAVITY
 	var max_gap: float = up * 2.0 * Tuning.ACTION.walk_speed
-	var segs := NightOne.GROUND_SEGMENTS
+	var segs := Night.GROUND_SEGMENTS
 	var small: float = segs[1].from - segs[0].to
 	var big: float = segs[2].from - segs[1].to
 	check(small < max_gap, "第一個坑 %s 要跳得過（最多 %s）" % [small, max_gap])
 	check(big > max_gap + Tuning.FEEL.dash_distance_px, "斷路 %s 要跳不過，只能踩沙文平台" % big)
-	var veiled := NightOne.VEILED_PLATFORMS
+	var veiled := Night.VEILED_PLATFORMS
 	check(veiled[0].x - segs[1].to < max_gap, "斷路邊到第一塊沙文平台跳得到")
 	check(segs[2].from - (veiled[2].x + veiled[2].width) < max_gap, "最後一塊到對岸跳得到")
 
@@ -359,3 +360,20 @@ func _compose_baked(rig: Dictionary, anim: Animation, time: float) -> Dictionary
 		var local := Transform2D(rot, rest.get_scale(), 0.0, origin)
 		result[bone_def.name] = local if bone_def.parent == null else (result[bone_def.parent] as Transform2D) * local
 	return result
+
+
+func _test_nights_data() -> void:
+	check(Night.count() == 7, "應該有七夜，得到 %d" % Night.count())
+	Night.load_night(0)
+	check(Night.WIDTH == 6400.0 and Night.ARENA_LEFT == 5120.0 and Night.STONE_GATE_X == 6250.0, "第一夜場地大小")
+	check(Night.GROUND_SEGMENTS.size() == 3 and Night.LEDGES.size() == 4 and Night.VEILED_PLATFORMS.size() == 3, "第一夜地形")
+	check(Night.ENEMY_SPAWNS.size() == 3 and Night.ENEMY_SPAWNS[2].archetype.shelled, "第一夜敵人，第三隻有殼")
+	check(Night.ENEMY_SPAWNS[0].archetype.max_health is int, "整數欄位轉回 int")
+	check(Night.STONE_GATE_BOSS.id == "stone-gate-sentinel" and Night.STONE_GATE_BOSS.attacks.has("mist_wave"), "第一夜頭目是石門守像")
+	check(Night.BOSS_LINES.has("phase_two") and Night.BOSS_LINES.ending.size() == 3, "頭目台詞")
+	check(Night.MOTH_SPAWNS[0] == Vector2(3520, 380), "提燈蛾位置")
+	for i in Night.count():
+		Night.load_night(i)
+		check(Night.GROUND_SEGMENTS.size() > 0 and Night.ARENA_LEFT < Night.BOSS_X and Night.BOSS_X < Night.ARENA_RIGHT, "第 %d 夜場地" % (i + 1))
+		check(Night.STONE_GATE_BOSS.patterns.size() == 3, "第 %d 夜頭目有三段招式" % (i + 1))
+	Night.load_night(0)

@@ -2,11 +2,13 @@ extends Node2D
 ## 第一夜「霧林邊境」的總指揮：蓋關卡、放主角與敵人、處理打擊判定、燈臺、頭目戰與結局。
 ## 時間一律用 now（毫秒），等於 HitStop 的遊戲時鐘：打擊停頓時它不走，所有計時一起暫停。
 
-const G := NightOne.GROUND_TOP
+const G := Night.GROUND_TOP
 const CAMERA_ZOOM := 1.2
 const SMOKE_FRAMES_ARG := "--smoke-frames="
 ## 自動建置在虛擬螢幕上截圖用：--shot-dir=資料夾，配合 --smoke-frames 在固定幾格存圖
 const SHOT_DIR_ARG := "--shot-dir="
+## 從第幾夜開始（1 到 7），給測試和截圖用
+const NIGHT_ARG := "--night="
 const SHOT_FRAMES := [30, 120, 200, 280, 330, 450, 600, 850]
 
 var now := 0.0
@@ -22,7 +24,7 @@ var starfires: Array = []   # {"node": Node2D, "vx": float, "born": float}
 var next_starfire_at := 0.0
 var lantern_light: PointLight2D
 var shown_hints := {}
-var checkpoint_x := NightOne.HERO_START_X
+var checkpoint_x := Night.HERO_START_X
 var arena_locked := false
 var finished := false
 var finished_at := 0.0
@@ -41,15 +43,17 @@ func _ready() -> void:
 			smoke_total = smoke_frames
 		elif arg.begins_with(SHOT_DIR_ARG):
 			shot_dir = arg.substr(SHOT_DIR_ARG.length())
+		elif arg.begins_with(NIGHT_ARG):
+			Night.load_night(int(arg.substr(NIGHT_ARG.length())) - 1)
 	_build_background()
 	level = NightLevel.new()
 	add_child(level)
-	for spawn in NightOne.ENEMY_SPAWNS:
+	for spawn in Night.ENEMY_SPAWNS:
 		var doll := StrawDoll.new()
 		doll.setup(spawn)
 		add_child(doll)
 		enemies.append(doll)
-	for at in NightOne.MOTH_SPAWNS:
+	for at in Night.MOTH_SPAWNS:
 		var moth := LanternMoth.new()
 		moth.setup(at)
 		add_child(moth)
@@ -61,7 +65,7 @@ func _ready() -> void:
 	boss.phase_changed.connect(_on_boss_phase)
 	boss.defeated.connect(_on_boss_defeated)
 	player = Player.new()
-	player.position = Vector2(NightOne.HERO_START_X, G - 2.0)
+	player.position = Vector2(Night.HERO_START_X, G - 2.0)
 	add_child(player)
 	player.hit_window.connect(_on_hit_window)
 	lantern_light = PointLight2D.new()
@@ -75,7 +79,7 @@ func _ready() -> void:
 	_build_foreground()
 	camera = Camera2D.new()
 	camera.limit_left = 0
-	camera.limit_right = int(NightOne.WIDTH)
+	camera.limit_right = int(Night.WIDTH)
 	camera.limit_top = 0
 	camera.limit_bottom = 720
 	camera.position_smoothing_enabled = true
@@ -174,23 +178,23 @@ func _update_world(delta_ms: float) -> void:
 	_update_boss(delta_ms)
 	if Input.is_action_just_pressed("starfire"):
 		_try_starfire()
-	if arena_locked and player.global_position.x < NightOne.ARENA_LEFT + 20.0:
-		player.global_position.x = NightOne.ARENA_LEFT + 20.0
+	if arena_locked and player.global_position.x < Night.ARENA_LEFT + 20.0:
+		player.global_position.x = Night.ARENA_LEFT + 20.0
 
 
 func _update_presentation() -> void:
 	var p := player.global_position
 	# 拉近後畫面只看得到 600px 高，鏡頭跟著主角上下移，地面留在畫面下方
 	var cam_x := p.x + player.facing * 60.0
-	if arena_locked or (boss.active() and p.x > NightOne.ARENA_LEFT):
+	if arena_locked or (boss.active() and p.x > Night.ARENA_LEFT):
 		# 頭目戰：鏡頭放在主角和守像中間，兩個都看得到
-		cam_x = lerpf(p.x, NightOne.BOSS_X, 0.5)
+		cam_x = lerpf(p.x, Night.BOSS_X, 0.5)
 	camera.position = Vector2(cam_x, clampf(p.y - 90.0, 300.0, 420.0))
 	if arena_locked:
-		camera.limit_left = int(NightOne.ARENA_LEFT)
+		camera.limit_left = int(Night.ARENA_LEFT)
 	lantern_light.position = player.lantern_point()
 	lantern_light.texture_scale = player.light_radius() / 128.0 * 1.25
-	var solid := NightOne.veiled_platform_solid(player.raised, player.last_raised_at, now)
+	var solid := Night.veiled_platform_solid(player.raised, player.last_raised_at, now)
 	var alpha := 1.0 if player.raised else (clampf(1.0 - (now - player.last_raised_at) / Tuning.FEEL.veiled_platform_linger_ms, 0.0, 1.0) * 0.65 + 0.35 if solid else 0.0)
 	level.tick(now, alpha)
 	hud.health_ratio = float(player.health) / float(Tuning.ACTION.max_health)
@@ -205,15 +209,15 @@ func _update_presentation() -> void:
 
 
 func _check_hints(x: float) -> void:
-	for i in NightOne.TUTORIAL_HINTS.size():
-		var hint: Dictionary = NightOne.TUTORIAL_HINTS[i]
+	for i in Night.TUTORIAL_HINTS.size():
+		var hint: Dictionary = Night.TUTORIAL_HINTS[i]
 		if not shown_hints.has(i) and x >= hint.x:
 			shown_hints[i] = true
 			hud.show_hint(hint.text, now)
 
 
 func _check_lamps(x: float) -> void:
-	for stand in NightOne.LAMP_STANDS:
+	for stand in Night.LAMP_STANDS:
 		if absf(x - stand.x) > 70.0:
 			continue
 		if not level.lit_lamps.has(stand.id):
@@ -231,11 +235,11 @@ func _check_lamps(x: float) -> void:
 
 
 func _check_thorns(p: Vector2) -> void:
-	if not NightOne.thorns_out(now) or p.y < G - 40.0:
+	if not Night.thorns_out(now) or p.y < G - 40.0:
 		return
-	for row in NightOne.THORN_ROWS:
+	for row in Night.THORN_ROWS:
 		if p.x >= row.x - 10.0 and p.x <= row.x + row.width + 10.0:
-			_hurt_player(NightOne.THORN_CYCLE.damage, p.x - player.facing * 10.0)
+			_hurt_player(Night.THORN_CYCLE.damage, p.x - player.facing * 10.0)
 
 
 func _lit(target: Vector2, extra: float = 0.0) -> bool:
@@ -269,16 +273,16 @@ func _update_moths(delta_ms: float) -> void:
 		if not moth.alive():
 			continue
 		moth.tick(now, delta_ms, player)
-		if moth.hurt_box().intersects(body) and _hurt_player(NightOne.MOTH.contact_damage, moth.position.x):
+		if moth.hurt_box().intersects(body) and _hurt_player(Night.MOTH.contact_damage, moth.position.x):
 			moth.position = moth.home + Vector2(0, -80)
 
 
 func _update_boss(delta_ms: float) -> void:
-	if not arena_locked and boss.brain.mode == "dormant" and player.global_position.x > NightOne.ARENA_GATE_X:
+	if not arena_locked and boss.brain.mode == "dormant" and player.global_position.x > Night.ARENA_GATE_X:
 		arena_locked = true
 		level.lock_arena(true)
 		boss.awaken(now)
-		hud.say(NightOne.BOSS_LINES.intro, now)
+		hud.say(Night.BOSS_LINES.intro, now)
 	if boss.brain.mode == "dormant":
 		return
 	if boss.brain.shell_intact:
@@ -377,9 +381,9 @@ func _on_boss_hurt_player(amount: int, from_x: float) -> void:
 
 func _on_boss_phase(phase: int) -> void:
 	if phase == 2:
-		hud.show_banner(NightOne.BOSS_LINES.phase_two, now, 2600.0)
+		hud.show_banner(Night.BOSS_LINES.phase_two, now, 2600.0)
 	elif phase == 3:
-		hud.say([NightOne.BOSS_LINES.phase_three], now)
+		hud.say([Night.BOSS_LINES.phase_three], now)
 
 
 func _on_boss_defeated() -> void:
@@ -389,7 +393,7 @@ func _on_boss_defeated() -> void:
 	level.lock_arena(false)
 	level.gate_lit_at = now
 	hud.boss_ratio = -1.0
-	hud.say(NightOne.BOSS_LINES.ending, now)
+	hud.say(Night.BOSS_LINES.ending, now)
 	hud.show_center("第一夜　完\n\n按 Space 再玩一次")
 
 
@@ -443,8 +447,8 @@ func _autopilot(frame: int) -> void:
 	if shot_dir != "" and frame == 220:
 		player.global_position = Vector2(1980.0, G - 4.0)
 	# 走得太慢就往前送，確保頭目戰也跑得到
-	if frame == smoke_total / 3 and x < NightOne.ARENA_LEFT:
-		player.global_position = Vector2(NightOne.ARENA_LEFT - 200.0, G - 4.0)
+	if frame == smoke_total / 3 and x < Night.ARENA_LEFT:
+		player.global_position = Vector2(Night.ARENA_LEFT - 200.0, G - 4.0)
 	if boss.active():
 		Input.action_release("move_right")
 		if boss.brain.shell_intact:
