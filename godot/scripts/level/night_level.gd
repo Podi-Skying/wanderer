@@ -3,7 +3,8 @@ extends Node2D
 ## 依 Night 的資料蓋出第一夜：地面、單向平台、沙文平台、荊棘、燈臺。
 ## 碰撞層：1 地面、2 單向平台、3 沙文平台。
 
-const G := Night.GROUND_TOP
+## 地面頂端；七夜都是 600（Night.GROUND_TOP）
+const G := 600.0
 const GROUND_COLOR := Color8(0x14, 0x1c, 0x1c)
 
 var veiled_alpha := 0.0

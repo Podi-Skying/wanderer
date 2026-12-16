@@ -15,7 +15,8 @@ const TEXTURE_PATH := "res://assets/enemies/stone-gate-front.png"
 const LOOK_HEIGHT := 400.0
 ## 胸口花形門心在身高的 49% 處（ChatGPT 三視圖正面）
 const HEART_RATIO := 0.49
-const G := Night.GROUND_TOP
+## 地面頂端；七夜都是 600（Night.GROUND_TOP）
+const G := 600.0
 
 var brain := BossBrain.new(Night.STONE_GATE_BOSS)
 var sprite: Sprite2D

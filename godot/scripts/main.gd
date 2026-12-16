@@ -2,7 +2,8 @@ extends Node2D
 ## 第一夜「霧林邊境」的總指揮：蓋關卡、放主角與敵人、處理打擊判定、燈臺、頭目戰與結局。
 ## 時間一律用 now（毫秒），等於 HitStop 的遊戲時鐘：打擊停頓時它不走，所有計時一起暫停。
 
-const G := Night.GROUND_TOP
+## 地面頂端；七夜都是 600（Night.GROUND_TOP）
+const G := 600.0
 const CAMERA_ZOOM := 1.2
 const SMOKE_FRAMES_ARG := "--smoke-frames="
 ## 自動建置在虛擬螢幕上截圖用：--shot-dir=資料夾，配合 --smoke-frames 在固定幾格存圖

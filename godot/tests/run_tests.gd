@@ -376,4 +376,5 @@ func _test_nights_data() -> void:
 		Night.load_night(i)
 		check(Night.GROUND_SEGMENTS.size() > 0 and Night.ARENA_LEFT < Night.BOSS_X and Night.BOSS_X < Night.ARENA_RIGHT, "第 %d 夜場地" % (i + 1))
 		check(Night.STONE_GATE_BOSS.patterns.size() == 3, "第 %d 夜頭目有三段招式" % (i + 1))
+		check(Night.GROUND_TOP == 600.0, "第 %d 夜地面高度和程式裡的 G 一樣" % (i + 1))
 	Night.load_night(0)
