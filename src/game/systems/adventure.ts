@@ -108,6 +108,18 @@ export function recordAdventureDefeat(run: AdventureRun): AdventureRun {
   return run.status === 'active' ? { ...run, playerHealth: 0, status: 'defeat' } : run;
 }
 
+export function collectAdventureCoins(run: AdventureRun, profile: AdventureProfile, amount: number) {
+  const coins = Math.floor(amount);
+  if (run.status !== 'active' || !Number.isFinite(amount) || coins <= 0) {
+    return { run, profile, coins: 0 };
+  }
+  return {
+    run: { ...run, earnedCurrency: run.earnedCurrency + coins },
+    profile: { ...profile, currency: profile.currency + coins },
+    coins,
+  };
+}
+
 export function advanceAdventure(run: AdventureRun): AdventureRun {
   if (run.status !== 'active' || run.stageIndex >= ENCOUNTERS.length - 1) return run;
   return { ...run, stageIndex: run.stageIndex + 1 };

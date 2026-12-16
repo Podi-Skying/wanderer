@@ -4,6 +4,7 @@ import {
   advanceAdventure,
   createAdventureProfile,
   createAdventureRun,
+  collectAdventureCoins,
   healAdventureRun,
   loadAdventureProfile,
   recordAdventureDefeat,
@@ -59,6 +60,22 @@ describe('five-stage adventure progression', () => {
     expect(defeated.playerHealth).toBe(0);
     expect(first.profile.currency).toBe(10);
     expect(first.profile.claimedRewardIds).toHaveLength(1);
+  });
+
+  it('adds collected coins to both the active run and saved profile exactly as whole coins', () => {
+    const run = createAdventureRun('coin-run', 8);
+    const profile = createAdventureProfile();
+    const collected = collectAdventureCoins(run, profile, 7.8);
+    expect(collected.coins).toBe(7);
+    expect(collected.run.earnedCurrency).toBe(7);
+    expect(collected.profile.currency).toBe(7);
+    expect(run.earnedCurrency).toBe(0);
+    expect(profile.currency).toBe(0);
+
+    const invalid = collectAdventureCoins(collected.run, collected.profile, Number.NaN);
+    expect(invalid.run).toBe(collected.run);
+    expect(invalid.profile).toBe(collected.profile);
+    expect(invalid.coins).toBe(0);
   });
 
   it('adds a reward card, strengthens a chosen card, and caps healing', () => {
