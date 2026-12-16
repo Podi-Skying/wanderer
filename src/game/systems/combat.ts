@@ -20,19 +20,19 @@ export interface Card {
 }
 
 export type CombatResult = 'playing' | 'victory' | 'defeat';
+export type CombatPhase = 'player' | 'enemy';
 
 export interface CombatState {
+  phase: CombatPhase;
+  turnNumber: number;
   playerHealth: number;
   maxPlayerHealth: number;
   shield: number;
   energy: number;
   maxEnergy: number;
-  energyElapsedMs: number;
   enemyHealth: number;
   maxEnemyHealth: number;
   enemyAttackDamage: number;
-  enemyAttackIntervalMs: number;
-  enemyAttackCountdownMs: number;
   enemyAttackCount: number;
   enemyId: string;
   enemyName: string;
@@ -40,7 +40,6 @@ export interface CombatState {
   enemyAttackKind: 'normal' | 'special';
   enemyIsEnraged: boolean;
   enemyNormalAttacksSinceSpecial: number;
-  autoDrawElapsedMs: number;
   hand: Card[];
   drawPile: Card[];
   discardPile: Card[];
@@ -79,13 +78,10 @@ export const STARTER_DECK: Card[] = STARTER_DECK_DATA.map((card, index) => ({
 
 export const COMBAT_RULES = {
   startingHand: 5,
+  cardsPerTurn: 5,
   maxHand: 8,
-  autoDrawIntervalMs: 4_000,
-  energyRegenerationIntervalMs: 1_000,
-  enemyHealth: 60,
-  enemyAttackDamage: 10,
-  enemyAttackIntervalMs: 5_000,
-  fixedStepMs: 50,
+  startingEnergy: 10,
+  maxEnergy: 10,
 } as const;
 
 function shuffle(cards: Card[], seed: number): { cards: Card[]; seed: number } {
@@ -139,17 +135,16 @@ export function createCombatState(
 ): CombatState {
   const shuffled = shuffle(deck, seed);
   const state: CombatState = {
+    phase: 'player',
+    turnNumber: 1,
     playerHealth: Math.max(0, Math.min(100, startingHealth)),
     maxPlayerHealth: 100,
     shield: 0,
-    energy: 3,
-    maxEnergy: 10,
-    energyElapsedMs: 0,
+    energy: COMBAT_RULES.startingEnergy,
+    maxEnergy: COMBAT_RULES.maxEnergy,
     enemyHealth: enemy.maxHealth,
     maxEnemyHealth: enemy.maxHealth,
     enemyAttackDamage: enemy.attackDamage,
-    enemyAttackIntervalMs: enemy.attackIntervalMs,
-    enemyAttackCountdownMs: enemy.attackIntervalMs,
     enemyAttackCount: 0,
     enemyId: enemy.id,
     enemyName: enemy.name,
@@ -157,19 +152,18 @@ export function createCombatState(
     enemyAttackKind: 'normal',
     enemyIsEnraged: false,
     enemyNormalAttacksSinceSpecial: 0,
-    autoDrawElapsedMs: 0,
     hand: [],
     drawPile: shuffled.cards,
     discardPile: [],
     randomSeed: shuffled.seed,
     result: 'playing',
-    lastMessage: `${enemy.name}盯著提燈。${enemy.attackName}將在 ${(enemy.attackIntervalMs / 1_000).toFixed(0)} 秒後抵達。`,
+    lastMessage: `${enemy.name}正在準備${enemy.attackName}。`,
   };
   return drawCards(state, COMBAT_RULES.startingHand);
 }
 
 export function playCard(state: CombatState, cardId: string): CombatState {
-  if (state.result !== 'playing') return state;
+  if (state.result !== 'playing' || state.phase !== 'player') return state;
   const index = state.hand.findIndex((card) => card.id === cardId);
   if (index < 0) return state;
   const card = state.hand[index];
@@ -204,8 +198,6 @@ export function playCard(state: CombatState, cardId: string): CombatState {
     next = {
       ...next,
       enemyIsEnraged: true,
-      enemyAttackIntervalMs: enemy.enragedAttackIntervalMs ?? enemy.attackIntervalMs,
-      enemyAttackCountdownMs: enemy.enragedAttackIntervalMs ?? enemy.attackIntervalMs,
       enemyAttackKind: 'normal',
       enemyNormalAttacksSinceSpecial: 0,
       lastMessage: `${enemy.name}的生命低於一半，樹根燃起星火！`,
@@ -222,89 +214,73 @@ export function playCard(state: CombatState, cardId: string): CombatState {
   };
 }
 
-function advanceFixedStep(state: CombatState, milliseconds: number): CombatState {
-  let next: CombatState = {
-    ...state,
-    energyElapsedMs: state.energyElapsedMs + milliseconds,
-    autoDrawElapsedMs: state.autoDrawElapsedMs + milliseconds,
-    enemyAttackCountdownMs: state.enemyAttackCountdownMs - milliseconds,
-  };
-
-  while (next.energyElapsedMs >= COMBAT_RULES.energyRegenerationIntervalMs) {
-    next = {
-      ...next,
-      energy: Math.min(next.maxEnergy, next.energy + 1),
-      energyElapsedMs: next.energy >= next.maxEnergy
-        ? Math.min(next.energyElapsedMs, COMBAT_RULES.energyRegenerationIntervalMs - 1)
-        : next.energyElapsedMs - COMBAT_RULES.energyRegenerationIntervalMs,
-    };
-  }
-
-  while (next.autoDrawElapsedMs >= COMBAT_RULES.autoDrawIntervalMs) {
-    next = { ...drawOne(next), autoDrawElapsedMs: next.autoDrawElapsedMs - COMBAT_RULES.autoDrawIntervalMs };
-  }
-
-  if (next.enemyAttackCountdownMs <= 0) {
-    const absorbed = Math.min(next.shield, next.enemyAttackDamage);
-    const damage = next.enemyAttackDamage - absorbed;
-    const shield = next.shield - absorbed;
-    const playerHealth = Math.max(0, next.playerHealth - damage);
-    const result = resolveResult(playerHealth, next.enemyHealth);
-    const enemy = ENCOUNTERS.find((item) => item.id === next.enemyId);
-    let enemyAttackKind: CombatState['enemyAttackKind'] = 'normal';
-    let enemyNormalAttacksSinceSpecial = next.enemyNormalAttacksSinceSpecial;
-    let countdown = next.enemyAttackIntervalMs;
-    if (next.enemyAttackKind === 'special') {
-      enemyNormalAttacksSinceSpecial = 0;
-    } else {
-      enemyNormalAttacksSinceSpecial += 1;
-      if (
-        next.enemyIsEnraged
-        && enemy?.specialDamage
-        && enemy.specialChargeMs
-        && enemyNormalAttacksSinceSpecial >= (enemy.normalAttacksBeforeSpecial ?? 1)
-      ) {
-        enemyAttackKind = 'special';
-        enemyNormalAttacksSinceSpecial = 0;
-        countdown = enemy.specialChargeMs;
-      }
-    }
-    const nextAttackCount = next.enemyAttackCount + 1;
-    const enemyAttackDamage = enemyAttackKind === 'special'
-      ? (enemy?.specialDamage ?? next.enemyAttackDamage)
-      : enemy?.id === 'mist-hound' && (nextAttackCount + 1) % 3 === 0
-        ? 16
-        : enemy?.attackDamage ?? next.enemyAttackDamage;
-    next = {
-      ...next,
-      shield,
-      playerHealth,
-      enemyAttackCount: nextAttackCount,
-      enemyAttackKind,
-      enemyAttackDamage,
-      enemyAttackCountdownMs: countdown,
-      enemyNormalAttacksSinceSpecial,
-      result,
-      lastMessage: result === 'defeat'
-        ? '提燈的火光熄滅了。'
-        : absorbed > 0
-          ? `${next.enemyName}使出${next.enemyAttackName}；護盾吸收 ${absorbed} 點，生命受到 ${damage} 點傷害。`
-          : `${next.enemyName}使出${next.enemyAttackName}，造成 ${damage} 點傷害。`,
-    };
-  }
-
-  return next;
+function intendedAttackDamage(enemy: EnemyDefinition, attackNumber: number, kind: CombatState['enemyAttackKind']) {
+  if (kind === 'special') return enemy.specialDamage ?? enemy.attackDamage;
+  if (enemy.id === 'mist-hound' && attackNumber % 3 === 0) return 16;
+  return enemy.attackDamage;
 }
 
-/** Advance simulation time in fixed steps. Call only while the battle is in the foreground. */
-export function tickCombat(state: CombatState, deltaMs: number): CombatState {
-  if (state.result !== 'playing' || deltaMs <= 0) return state;
-  let next = state;
-  let remaining = deltaMs;
-  while (remaining > 0 && next.result === 'playing') {
-    const step = Math.min(remaining, COMBAT_RULES.fixedStepMs);
-    next = advanceFixedStep(next, step);
-    remaining -= step;
+/** Close the player's hand and lock card play while the enemy animation runs. */
+export function beginEnemyTurn(state: CombatState): CombatState {
+  if (state.result !== 'playing' || state.phase !== 'player') return state;
+  return {
+    ...state,
+    phase: 'enemy',
+    hand: [],
+    discardPile: [...state.discardPile, ...state.hand],
+    lastMessage: `${state.enemyName}開始行動。`,
+  };
+}
+
+/** Resolve exactly one enemy action, then refill energy and draw for the next player turn. */
+export function resolveEnemyTurn(state: CombatState): CombatState {
+  if (state.result !== 'playing' || state.phase !== 'enemy') return state;
+  const enemy = ENCOUNTERS.find((item) => item.id === state.enemyId);
+  if (!enemy) return state;
+
+  const attackNumber = state.enemyAttackCount + 1;
+  const attackDamage = intendedAttackDamage(enemy, attackNumber, state.enemyAttackKind);
+  const absorbed = Math.min(state.shield, attackDamage);
+  const damage = attackDamage - absorbed;
+  const playerHealth = Math.max(0, state.playerHealth - damage);
+  const result = resolveResult(playerHealth, state.enemyHealth);
+  const usedSpecial = state.enemyAttackKind === 'special';
+  let enemyNormalAttacksSinceSpecial = usedSpecial ? 0 : state.enemyNormalAttacksSinceSpecial + 1;
+  let enemyAttackKind: CombatState['enemyAttackKind'] = 'normal';
+
+  if (
+    !usedSpecial
+    && state.enemyIsEnraged
+    && enemy.specialDamage
+    && enemyNormalAttacksSinceSpecial >= (enemy.normalAttacksBeforeSpecial ?? 1)
+  ) {
+    enemyAttackKind = 'special';
+    enemyNormalAttacksSinceSpecial = 0;
   }
-  return next;
+
+  const nextState: CombatState = {
+    ...state,
+    phase: result === 'playing' ? 'player' : 'enemy',
+    turnNumber: result === 'playing' ? state.turnNumber + 1 : state.turnNumber,
+    energy: result === 'playing' ? state.maxEnergy : 0,
+    shield: 0,
+    playerHealth,
+    enemyAttackCount: attackNumber,
+    enemyAttackKind,
+    enemyAttackDamage: intendedAttackDamage(enemy, attackNumber + 1, enemyAttackKind),
+    enemyNormalAttacksSinceSpecial,
+    result,
+    hand: [],
+    lastMessage: result === 'defeat'
+      ? '提燈的火光熄滅了。'
+      : absorbed > 0
+        ? `${state.enemyName}使出${usedSpecial ? '蓄力攻擊' : state.enemyAttackName}；護盾吸收 ${absorbed} 點，生命受到 ${damage} 點傷害。`
+        : `${state.enemyName}使出${usedSpecial ? '蓄力攻擊' : state.enemyAttackName}，造成 ${damage} 點傷害。`,
+  };
+
+  if (result === 'defeat') return nextState;
+  return {
+    ...drawCards(nextState, COMBAT_RULES.cardsPerTurn),
+    lastMessage: `${nextState.lastMessage}　第 ${nextState.turnNumber} 回合開始。`,
+  };
 }

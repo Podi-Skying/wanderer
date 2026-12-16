@@ -10,17 +10,48 @@ import {
   type AdventureRun,
 } from '../systems/adventure';
 import {
+  beginEnemyTurn,
   createCombatState,
   playCard,
-  tickCombat,
+  resolveEnemyTurn,
   type Card,
   type CombatState,
 } from '../systems/combat';
 import { addButton, addText, COLORS, drawGoblin, drawPanel, drawTraveler, SERIF } from '../ui/draw';
+import {
+  drawAttackIcon,
+  drawDiscardPileIcon,
+  drawDrawPileIcon,
+  drawHandCardsIcon,
+  drawHeartIcon,
+  drawShieldIcon,
+  drawStarfireIcon,
+} from '../ui/hud-icons';
 
 const CARD_WIDTH = 138;
 const CARD_HEIGHT = 166;
 const CARD_GAP = 12;
+
+function drawBattlePlaque(scene: Phaser.Scene, x: number, y: number, width: number, height: number, accent = 0xd8bb7e) {
+  const frame = scene.add.graphics().setDepth(3);
+  frame.fillStyle(0x10191e, 0.91);
+  frame.fillRoundedRect(x, y, width, height, 14);
+  frame.lineStyle(1.3, accent, 0.58);
+  frame.strokeRoundedRect(x, y, width, height, 14);
+  frame.lineStyle(1, 0xf0dfb5, 0.13);
+  frame.strokeRoundedRect(x + 4, y + 4, width - 8, height - 8, 11);
+  frame.lineStyle(2, accent, 0.72);
+  const corner = 10;
+  frame.lineBetween(x + 12, y + 2, x + 12 + corner, y + 2);
+  frame.lineBetween(x + 2, y + 12, x + 2, y + 12 + corner);
+  frame.lineBetween(x + width - 12 - corner, y + 2, x + width - 12, y + 2);
+  frame.lineBetween(x + width - 2, y + 12, x + width - 2, y + 12 + corner);
+  frame.lineBetween(x + 12, y + height - 2, x + 12 + corner, y + height - 2);
+  frame.lineBetween(x + 2, y + height - 12 - corner, x + 2, y + height - 12);
+  frame.lineBetween(x + width - 12 - corner, y + height - 2, x + width - 12, y + height - 2);
+  frame.lineBetween(x + width - 2, y + height - 12 - corner, x + width - 2, y + height - 12);
+  return frame;
+}
 
 export class BattleScene extends Phaser.Scene {
   private state!: CombatState;
@@ -33,17 +64,35 @@ export class BattleScene extends Phaser.Scene {
   private enemyArt!: Phaser.GameObjects.Container;
   private cardsRoot!: Phaser.GameObjects.Container;
   private cardZones: Phaser.GameObjects.Zone[] = [];
+  private cardViews = new Map<string, Phaser.GameObjects.Container>();
+  private cardFocusRings = new Map<string, Phaser.GameObjects.Graphics>();
+  private targetGraphics!: Phaser.GameObjects.Graphics;
+  private dragState: {
+    card: Card;
+    container: Phaser.GameObjects.Container;
+    startX: number;
+    startY: number;
+    originX: number;
+    originY: number;
+    dragging: boolean;
+  } | null = null;
+  private resolvingCardId: string | null = null;
   private statusGraphics!: Phaser.GameObjects.Graphics;
   private playerHealthText!: Phaser.GameObjects.Text;
   private shieldText!: Phaser.GameObjects.Text;
   private energyText!: Phaser.GameObjects.Text;
   private enemyHealthText!: Phaser.GameObjects.Text;
   private enemyNameText!: Phaser.GameObjects.Text;
-  private intentText!: Phaser.GameObjects.Text;
-  private pilesText!: Phaser.GameObjects.Text;
+  private enemyDamageText!: Phaser.GameObjects.Text;
+  private enemyIntentNameText!: Phaser.GameObjects.Text;
+  private turnText!: Phaser.GameObjects.Text;
+  private endTurnButton!: { container: Phaser.GameObjects.Container; hitArea: Phaser.GameObjects.Zone };
+  private endTurnDisabled = false;
+  private drawPileCountText!: Phaser.GameObjects.Text;
+  private discardPileCountText!: Phaser.GameObjects.Text;
+  private handCountText!: Phaser.GameObjects.Text;
   private messageText!: Phaser.GameObjects.Text;
   private parallaxTarget = 0;
-  private renderElapsed = 0;
   private renderedHandKey = '';
   private renderedEnergy = -1;
   private renderedMessage = '';
@@ -75,7 +124,9 @@ export class BattleScene extends Phaser.Scene {
 
     this.input.on('pointermove', (pointer: Phaser.Input.Pointer) => {
       if (!this.reducedMotion) this.parallaxTarget = Phaser.Math.Clamp(pointer.x / GAME_WIDTH - 0.5, -0.5, 0.5);
+      this.updateCardDrag(pointer);
     });
+    this.input.on('pointerup', this.finishCardPointer, this);
     this.input.keyboard?.on('keydown', (event: KeyboardEvent) => {
       const handIndex = Number(event.key) - 1;
       if (handIndex >= 0 && handIndex < Math.min(8, this.state.hand.length)) {
@@ -90,20 +141,16 @@ export class BattleScene extends Phaser.Scene {
     document.addEventListener('visibilitychange', handleVisibility);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       document.removeEventListener('visibilitychange', handleVisibility);
+      this.input.off('pointerup', this.finishCardPointer, this);
+      this.dragState = null;
+      this.targetGraphics.clear();
     });
   }
 
   update(_time: number, delta: number) {
     if (this.state.result !== 'playing') return;
-    this.state = tickCombat(this.state, delta);
-    this.renderElapsed += delta;
-    if (this.renderElapsed >= 90) {
-      this.renderElapsed %= 90;
-      this.renderCombatState();
-    }
     this.updateParallax();
     this.updateFireflies(delta);
-    if (this.state.result !== 'playing') this.showResult();
   }
 
   private createForestBackdrop() {
@@ -166,23 +213,68 @@ export class BattleScene extends Phaser.Scene {
   }
 
   private createHud() {
-    drawPanel(this, 34, 22, 1_212, 127, 0x11191f, 0.9, 17);
+    drawBattlePlaque(this, 28, 20, 316, 112);
+    drawBattlePlaque(this, 480, 20, 320, 112, 0xf0c777);
+    drawBattlePlaque(this, 936, 20, 316, 112, 0xc59bbf);
+    drawBattlePlaque(this, 24, 536, 118, 124, 0xb99c68);
+    drawBattlePlaque(this, 1_138, 536, 118, 124, 0xb6a2ce);
+    this.statusGraphics = this.add.graphics().setDepth(4);
+    this.targetGraphics = this.add.graphics().setDepth(8).setVisible(false);
 
-    addText(this, 60, 38, `第 ${this.run.stageIndex + 1} 戰　・　霧林之門`, 15, '#d9b876', { fontFamily: SERIF, letterSpacing: 2 });
-    addText(this, 60, 66, '提燈旅人', 25, '#f2e6cf', { fontFamily: SERIF, fontStyle: '600' });
-    addText(this, 60, 108, '旅人', 14, '#cfc5b2', { fontFamily: SERIF });
-    this.playerHealthText = addText(this, 236, 108, '', 14, '#f1e7d0', { fontFamily: SERIF, align: 'right' }).setOrigin(1, 0);
-    this.shieldText = addText(this, 60, 127, '', 12, '#84c2b2', { fontFamily: SERIF });
+    addText(this, 54, 39, '提燈旅人', 20, '#f2e6cf', { fontFamily: SERIF, fontStyle: '600' }).setDepth(5);
+    this.playerHealthText = addText(this, 82, 76, '', 15, '#f1e7d0', { fontFamily: SERIF, fontStyle: '600' }).setDepth(5);
+    this.shieldText = addText(this, 264, 76, '', 15, '#b4ddce', { fontFamily: SERIF, fontStyle: '600' }).setDepth(5);
 
-    this.statusGraphics = this.add.graphics();
-    addText(this, 445, 42, '星火', 13, '#d7c3a1', { fontFamily: SERIF, align: 'center' }).setOrigin(0.5);
-    this.energyText = addText(this, 445, 60, '', 25, '#ffe0a0', { fontFamily: SERIF, align: 'center' }).setOrigin(0.5);
-    addText(this, 445, 128, '每秒回復 1', 11, '#c5b9a2', { fontFamily: SERIF, align: 'center' }).setOrigin(0.5);
+    this.turnText = addText(this, 640, 35, '', 13, '#d9c391', { fontFamily: SERIF, align: 'center' })
+      .setOrigin(0.5).setDepth(5);
+    this.energyText = addText(this, 650, 68, '', 25, '#ffe0a0', {
+      fontFamily: SERIF,
+      fontStyle: '600',
+    }).setOrigin(0, 0.5).setDepth(5);
 
-    this.pilesText = addText(this, 590, 69, '', 15, '#d8ccb5', { fontFamily: SERIF, lineSpacing: 8 });
-    this.enemyNameText = addText(this, 924, 65, this.encounter.name, 21, '#f2e6cf', { fontFamily: SERIF, fontStyle: '600' });
-    this.enemyHealthText = addText(this, 1_214, 108, '', 14, '#f1e7d0', { fontFamily: SERIF, align: 'right' }).setOrigin(1, 0);
-    this.intentText = addText(this, 1_000, 161, '', 14, '#f2d5a9', { fontFamily: SERIF });
+    this.enemyNameText = addText(this, 960, 39, this.encounter.name, 20, '#f2e6cf', {
+      fontFamily: SERIF,
+      fontStyle: '600',
+    }).setDepth(5);
+    this.enemyHealthText = addText(this, 1_220, 43, '', 14, '#f1e7d0', {
+      fontFamily: SERIF, align: 'right', fontStyle: '600',
+    }).setOrigin(1, 0).setDepth(5);
+    this.enemyDamageText = addText(this, 1_218, 91, '', 21, '#f2d5a9', {
+      fontFamily: SERIF, fontStyle: '600', align: 'right',
+    }).setOrigin(1, 0.5).setDepth(5);
+    this.enemyIntentNameText = addText(this, 1_000, 96, '', 13, '#d8c8af', { fontFamily: SERIF }).setDepth(5);
+    this.drawPileCountText = addText(this, 112, 582, '', 18, '#efe4ca', {
+      fontFamily: SERIF, fontStyle: '600', align: 'center',
+    }).setOrigin(0.5).setDepth(5);
+    this.discardPileCountText = addText(this, 1_200, 582, '', 18, '#e0d4f1', {
+      fontFamily: SERIF, fontStyle: '600', align: 'center',
+    }).setOrigin(0.5).setDepth(5);
+    this.handCountText = addText(this, 657, 513, '', 13, '#e4d5b7', { fontFamily: SERIF }).setDepth(5);
+
+    const turnButton = this.add.container(1_112, 466).setDepth(9);
+    const buttonArt = this.add.graphics();
+    buttonArt.fillStyle(0x65472e, 0.98);
+    buttonArt.fillRoundedRect(0, 0, 146, 42, 12);
+    buttonArt.lineStyle(1.7, 0xf0c777, 0.9);
+    buttonArt.strokeRoundedRect(0, 0, 146, 42, 12);
+    buttonArt.lineStyle(1, 0xffe6b1, 0.32);
+    buttonArt.strokeRoundedRect(4, 4, 138, 34, 9);
+    buttonArt.fillStyle(0xf1c875, 0.24);
+    buttonArt.fillCircle(24, 21, 10);
+    buttonArt.lineStyle(2.2, 0xffdf9e, 0.95);
+    buttonArt.lineBetween(18, 21, 30, 21);
+    buttonArt.lineBetween(25, 16, 30, 21);
+    buttonArt.lineBetween(25, 26, 30, 21);
+    const buttonLabel = addText(this, 82, 21, '結束回合', 16, '#fff0d2', {
+      fontFamily: SERIF, fontStyle: '600', align: 'center',
+    }).setOrigin(0.5).setDepth(10);
+    turnButton.add([buttonArt, buttonLabel]);
+    const turnHitArea = this.add.zone(1_112, 466, 146, 42).setOrigin(0).setDepth(14).setInteractive({ useHandCursor: true });
+    turnHitArea.on('pointerover', () => turnButton.setScale(1.035));
+    turnHitArea.on('pointerout', () => turnButton.setScale(1));
+    turnHitArea.on('pointerdown', () => this.endPlayerTurn());
+    this.endTurnButton = { container: turnButton, hitArea: turnHitArea };
+
     this.messageText = addText(this, GAME_WIDTH / 2, 479, '', 16, '#efe2cb', {
       fontFamily: SERIF,
       align: 'center',
@@ -190,12 +282,7 @@ export class BattleScene extends Phaser.Scene {
       padding: { left: 16, right: 16, top: 8, bottom: 8 },
     }).setOrigin(0.5);
 
-    addText(this, 64, 511, '手札', 14, '#ddc99d', { fontFamily: SERIF });
-    addText(this, 1_215, 511, '按 1–8 或點擊出牌　・　戰鬥持續進行', 13, '#c5b9a2', {
-      fontFamily: SERIF,
-      align: 'right',
-    }).setOrigin(1, 0);
-    this.cardsRoot = this.add.container(0, 0);
+    this.cardsRoot = this.add.container(0, 0).setDepth(12);
 
     const floor = this.add.graphics().setDepth(-2);
     floor.fillStyle(0x11161a, 0.56);
@@ -237,51 +324,82 @@ export class BattleScene extends Phaser.Scene {
     this.sideCanopy.x = -drift * 0.5;
   }
 
+  private drawHudIcons(state: CombatState) {
+    const graphics = this.statusGraphics;
+    graphics.clear();
+
+    drawHeartIcon(graphics, 61, 85, 8, 0xe49a87);
+    drawShieldIcon(graphics, 246, 85, 8, 0x83c5b4);
+    drawStarfireIcon(graphics, 616, 70, 11);
+    drawAttackIcon(graphics, 976, 102, 9, state.enemyAttackKind === 'special' ? COLORS.red : COLORS.amber);
+    drawDrawPileIcon(graphics, 66, 606, 18, 0xd5c394);
+    drawDiscardPileIcon(graphics, 1_174, 606, 18, 0xb9a9d5);
+    drawHandCardsIcon(graphics, 637, 514, 9, 0xd5c394);
+
+    const playerRatio = state.playerHealth / state.maxPlayerHealth;
+    graphics.fillStyle(0x334145, 1);
+    graphics.fillRoundedRect(54, 103, 268, 8, 4);
+    graphics.fillStyle(playerRatio < 0.3 ? COLORS.red : 0xb97665, 1);
+    graphics.fillRoundedRect(54, 103, Math.max(0, 268 * playerRatio), 8, 4);
+    graphics.fillStyle(0xffd7bb, 0.32);
+    graphics.fillRoundedRect(56, 104, Math.max(0, 264 * playerRatio), 1.5, 1);
+
+    for (let index = 0; index < state.maxEnergy; index += 1) {
+      const x = 577 + index * 14;
+      graphics.fillStyle(index < state.energy ? 0xf4b85e : 0x3b4649, index < state.energy ? 1 : 0.9);
+      graphics.fillRoundedRect(x - 4.2, 96, 8.4, 7, 3);
+      graphics.lineStyle(1, index < state.energy ? 0xffe4a9 : 0x788181, 0.72);
+      graphics.strokeRoundedRect(x - 4.2, 96, 8.4, 7, 3);
+    }
+
+    const enemyRatio = state.enemyHealth / state.maxEnemyHealth;
+    graphics.fillStyle(0x334145, 1);
+    graphics.fillRoundedRect(958, 68, 262, 8, 4);
+    graphics.fillStyle(state.enemyAttackKind === 'special' ? 0xb67a91 : 0xa36d8c, 1);
+    graphics.fillRoundedRect(958, 68, Math.max(0, 262 * enemyRatio), 8, 4);
+    graphics.fillStyle(0xf0d6e1, 0.3);
+    graphics.fillRoundedRect(960, 69, Math.max(0, 258 * enemyRatio), 1.5, 1);
+
+    for (let index = 0; index < ENCOUNTERS.length; index += 1) {
+      const x = 602 + index * 19;
+      const active = index === this.run.stageIndex;
+      graphics.fillStyle(active ? 0xf0c777 : 0x59615b, active ? 0.95 : 0.72);
+      graphics.fillPoints([
+        { x, y: 48 }, { x: x + 5, y: 53 }, { x, y: 58 }, { x: x - 5, y: 53 },
+      ], true);
+    }
+
+    graphics.lineStyle(1, 0xd9c391, 0.24);
+    graphics.lineBetween(567, 53, 713, 53);
+  }
+
   private renderCombatState(force = false) {
     const state = this.state;
     this.playerHealthText.setText(`${state.playerHealth} / ${state.maxPlayerHealth}`);
-    this.shieldText.setText(`護盾 ${state.shield}`);
+    this.shieldText.setText(String(state.shield));
     this.energyText.setText(`${state.energy} / ${state.maxEnergy}`);
-    this.enemyHealthText.setText(String(state.enemyHealth) + ' / ' + String(state.maxEnemyHealth));
+    this.enemyHealthText.setText(`${state.enemyHealth} / ${state.maxEnemyHealth}`);
     this.enemyNameText.setText(state.enemyName);
-    this.pilesText.setText('抽牌堆  ' + state.drawPile.length + ' 張\n棄牌堆  ' + state.discardPile.length + ' 張');
+    this.drawPileCountText.setText(String(state.drawPile.length));
+    this.discardPileCountText.setText(String(state.discardPile.length));
+    this.enemyDamageText.setText(String(state.enemyAttackDamage));
+    this.enemyIntentNameText.setText(state.enemyAttackKind === 'special' ? '蓄力攻擊' : state.enemyAttackName);
+    const intentColor = state.enemyAttackKind === 'special' ? '#f0a087' : '#f2d5a9';
+    this.enemyDamageText.setColor(intentColor);
+    this.enemyIntentNameText.setColor(intentColor);
+    this.turnText.setText(state.phase === 'player' ? `第 ${this.run.stageIndex + 1} 夜　・　第 ${state.turnNumber} 回合` : '敵人行動中');
+    this.drawHudIcons(state);
+    this.handCountText.setText(String(state.hand.length));
 
-    this.statusGraphics.clear();
-    this.statusGraphics.lineStyle(1, 0x9c8967, 0.42);
-    this.statusGraphics.lineBetween(330, 41, 330, 133);
-    this.statusGraphics.lineBetween(559, 41, 559, 133);
-    this.statusGraphics.lineBetween(861, 41, 861, 133);
-    for (let index = 0; index < state.maxEnergy; index += 1) {
-      const x = 394 + index * 11.3;
-      this.statusGraphics.fillStyle(index < state.energy ? 0xf4b85e : 0x445054, index < state.energy ? 1 : 0.85);
-      this.statusGraphics.fillCircle(x, 114, 4.2);
-      this.statusGraphics.lineStyle(1, index < state.energy ? 0xffe4a9 : 0x788181, 0.72);
-      this.statusGraphics.strokeCircle(x, 114, 4.2);
+    const canEndTurn = state.phase === 'player' && state.result === 'playing' && !this.resolvingCardId;
+    this.endTurnButton.container.setAlpha(canEndTurn ? 1 : 0.48);
+    if (!canEndTurn && !this.endTurnDisabled) {
+      this.endTurnButton.hitArea.disableInteractive();
+      this.endTurnDisabled = true;
+    } else if (canEndTurn && this.endTurnDisabled) {
+      this.endTurnButton.hitArea.setInteractive({ useHandCursor: true });
+      this.endTurnDisabled = false;
     }
-    const playerRatio = state.playerHealth / state.maxPlayerHealth;
-    this.statusGraphics.fillStyle(0x334145, 1);
-    this.statusGraphics.fillRoundedRect(60, 91, 238, 8, 4);
-    this.statusGraphics.fillStyle(playerRatio < 0.3 ? COLORS.red : 0xb97665, 1);
-    this.statusGraphics.fillRoundedRect(60, 91, Math.max(0, 238 * playerRatio), 8, 4);
-    this.statusGraphics.fillStyle(0x334145, 1);
-    this.statusGraphics.fillRoundedRect(924, 91, 275, 8, 4);
-    this.statusGraphics.fillStyle(0xa36d8c, 1);
-    this.statusGraphics.fillRoundedRect(924, 91, Math.max(0, 275 * state.enemyHealth / state.maxEnemyHealth), 8, 4);
-
-    const intentRatio = Phaser.Math.Clamp(state.enemyAttackCountdownMs / state.enemyAttackIntervalMs, 0, 1);
-    this.statusGraphics.fillStyle(0x182127, 0.94);
-    this.statusGraphics.fillRoundedRect(892, 156, 354, 49, 13);
-    this.statusGraphics.lineStyle(1, 0xd1a46a, 0.38);
-    this.statusGraphics.strokeRoundedRect(892, 156, 354, 49, 13);
-    this.statusGraphics.fillStyle(0x3a3030, 1);
-    this.statusGraphics.fillRoundedRect(909, 184, 318, 5, 3);
-    this.statusGraphics.fillStyle(state.enemyAttackCountdownMs <= 1_500 ? COLORS.red : COLORS.amber, 0.9);
-    this.statusGraphics.fillRoundedRect(909, 184, 318 * intentRatio, 5, 3);
-    const countdown = (state.enemyAttackCountdownMs / 1_000).toFixed(1);
-    const chargedAttack = state.enemyAttackKind === 'special';
-    const telegraph = chargedAttack ? '根脈爆發蓄力' : state.enemyAttackName;
-    this.intentText.setText(telegraph + '  ' + state.enemyAttackDamage + ' 傷害  ' + countdown + ' 秒後');
-    this.intentText.setColor(state.enemyAttackCountdownMs <= 1_500 || chargedAttack ? '#f0a087' : '#f2d5a9');
 
     if (force || this.renderedMessage !== state.lastMessage) {
       this.messageText.setText(state.lastMessage);
@@ -289,7 +407,7 @@ export class BattleScene extends Phaser.Scene {
     }
 
     const handKey = state.hand.map((card) => card.id).join('|');
-    if (force || handKey !== this.renderedHandKey || state.energy !== this.renderedEnergy) {
+    if ((force || handKey !== this.renderedHandKey || state.energy !== this.renderedEnergy) && !this.resolvingCardId) {
       this.drawHand(state.hand, state.energy);
       this.renderedHandKey = handKey;
       this.renderedEnergy = state.energy;
@@ -298,22 +416,27 @@ export class BattleScene extends Phaser.Scene {
 
   private drawHand(hand: Card[], energy: number) {
     this.cardsRoot.removeAll(true);
+    this.cardViews.clear();
+    this.cardFocusRings.clear();
     this.cardZones.forEach((zone) => zone.destroy());
     this.cardZones = [];
 
     if (hand.length === 0) {
-      addText(this, GAME_WIDTH / 2, 594, '手牌已用盡　・　新牌會隨時間進入手中', 18, '#cfc2aa', {
-        fontFamily: SERIF,
-        align: 'center',
-      }).setOrigin(0.5).setData('handEmpty', true);
-      const emptyText = this.children.list.filter((child) => child instanceof Phaser.GameObjects.Text && child.getData('handEmpty'));
-      for (const item of emptyText) this.cardsRoot.add(item);
+      const emptyHand = this.add.graphics();
+      emptyHand.lineStyle(1.4, 0xbfae88, 0.42);
+      for (let index = 0; index < 5; index += 1) {
+        const offset = index - 2;
+        emptyHand.strokeRoundedRect(GAME_WIDTH / 2 - 45 + offset * 13, 557 + Math.abs(offset) * 3, 90, 118, 10);
+      }
+      drawDrawPileIcon(emptyHand, GAME_WIDTH / 2, 611, 18, 0xd5c394);
+      this.cardsRoot.add(emptyHand);
       return;
     }
 
-    const width = Math.min(CARD_WIDTH, (GAME_WIDTH - 72 - (hand.length - 1) * CARD_GAP) / hand.length);
     const cardHeight = CARD_HEIGHT;
     const gap = hand.length > 6 ? 8 : CARD_GAP;
+    const sideReserve = hand.length > 6 ? 144 : 36;
+    const width = Math.min(CARD_WIDTH, (GAME_WIDTH - sideReserve * 2 - (hand.length - 1) * gap) / hand.length);
     const totalWidth = hand.length * width + (hand.length - 1) * gap;
     const startX = (GAME_WIDTH - totalWidth) / 2;
     const y = 601;
@@ -321,7 +444,7 @@ export class BattleScene extends Phaser.Scene {
     hand.forEach((card, index) => {
       const x = startX + index * (width + gap);
       const container = this.add.container(x + width / 2, y);
-      const playable = energy >= card.cost;
+      const playable = this.state.phase === 'player' && energy >= card.cost;
       const accent = this.getCardAccent(card);
       const graphics = this.add.graphics();
       graphics.fillStyle(playable ? 0x202c2f : 0x1a2327, 0.98);
@@ -354,30 +477,223 @@ export class BattleScene extends Phaser.Scene {
         align: 'center',
         wordWrap: { width: width - 14 },
       }).setOrigin(0.5);
-      const typeLabel = addText(this, 0, cardHeight / 2 - 11, this.getCardKindLabel(card.kind), 11, Phaser.Display.Color.IntegerToColor(accent).rgba, {
-        fontFamily: SERIF,
-        align: 'center',
-      }).setOrigin(0.5);
-
-      container.add([graphics, cost, costLabel, hotkey, hotkeyLabel, title, seal, description, typeLabel]);
+      const focusRing = this.add.graphics();
+      focusRing.lineStyle(2, accent, 0.96);
+      focusRing.strokeRoundedRect(-width / 2 - 2, -cardHeight / 2 - 2, width + 4, cardHeight + 4, 13);
+      focusRing.setVisible(false);
+      container.add([graphics, cost, costLabel, hotkey, hotkeyLabel, title, seal, description, focusRing]);
       container.setAlpha(playable ? 1 : 0.76);
       this.cardsRoot.add(container);
+      this.cardViews.set(card.id, container);
+      this.cardFocusRings.set(card.id, focusRing);
 
       const zone = this.add.zone(x, y - cardHeight / 2, width, cardHeight)
         .setOrigin(0)
+        .setDepth(13)
         .setInteractive({ useHandCursor: true });
-      zone.on('pointerover', () => { if (!this.reducedMotion) this.tweens.add({ targets: container, y: y - 11, duration: 90, ease: 'Sine.easeOut' }); });
-      zone.on('pointerout', () => { if (!this.reducedMotion) this.tweens.add({ targets: container, y, duration: 100, ease: 'Sine.easeIn' }); });
-      zone.on('pointerdown', () => this.playCardById(card.id));
+      zone.on('pointerover', () => {
+        this.cardsRoot.bringToTop(container);
+        focusRing.setVisible(true);
+        if (!this.reducedMotion) {
+          this.tweens.add({ targets: container, y: y - 12, scaleX: 1.035, scaleY: 1.035, duration: 100, ease: 'Sine.easeOut' });
+        }
+      });
+      zone.on('pointerout', () => {
+        if (this.dragState?.container === container && this.dragState.dragging) return;
+        focusRing.setVisible(false);
+        if (!this.reducedMotion && this.dragState?.container !== container) {
+          this.tweens.add({ targets: container, y, scaleX: 1, scaleY: 1, duration: 110, ease: 'Sine.easeIn' });
+        }
+      });
+      zone.on('pointerdown', (pointer: Phaser.Input.Pointer) => {
+        if (this.resolvingCardId) return;
+        this.dragState = {
+          card,
+          container,
+          startX: pointer.x,
+          startY: pointer.y,
+          originX: container.x,
+          originY: container.y,
+          dragging: false,
+        };
+        this.cardsRoot.bringToTop(container);
+        focusRing.setVisible(true);
+      });
       this.cardZones.push(zone);
     });
   }
 
-  private playCardById(cardId: string) {
-    if (this.state.result !== 'playing') return;
-    this.state = playCard(this.state, cardId);
+  private updateCardDrag(pointer: Phaser.Input.Pointer) {
+    const drag = this.dragState;
+    if (!drag || !pointer.isDown || this.resolvingCardId) return;
+
+    if (!drag.dragging && Phaser.Math.Distance.Between(pointer.x, pointer.y, drag.startX, drag.startY) > 11) {
+      drag.dragging = true;
+      this.cardsRoot.bringToTop(drag.container);
+      this.showCardTargets(drag.card);
+    }
+    if (drag.dragging) drag.container.setPosition(pointer.x, pointer.y);
+  }
+
+  private showCardTargets(card: Card) {
+    this.targetGraphics.clear();
+    if (this.state.phase !== 'player' || card.cost > this.state.energy) {
+      this.targetGraphics.setVisible(false);
+      return;
+    }
+
+    const needsEnemy = card.effects.some((effect) => effect.type === 'damage');
+    const needsPlayer = card.effects.some((effect) => effect.type === 'shield' || effect.type === 'heal');
+    const color = needsEnemy ? COLORS.amber : COLORS.teal;
+    this.targetGraphics.lineStyle(3, color, 0.88);
+    this.targetGraphics.fillStyle(color, 0.08);
+    if (needsEnemy) {
+      this.targetGraphics.fillRoundedRect(808, 240, 244, 290, 24);
+      this.targetGraphics.strokeRoundedRect(808, 240, 244, 290, 24);
+    }
+    if (needsPlayer) {
+      this.targetGraphics.fillRoundedRect(224, 248, 230, 288, 24);
+      this.targetGraphics.strokeRoundedRect(224, 248, 230, 288, 24);
+    }
+    if (!needsEnemy && !needsPlayer) {
+      this.targetGraphics.fillRoundedRect(455, 244, 370, 266, 24);
+      this.targetGraphics.strokeRoundedRect(455, 244, 370, 266, 24);
+    }
+    this.targetGraphics.setVisible(true);
+  }
+
+  private canDropCardOnTarget(card: Card, pointer: Phaser.Input.Pointer) {
+    if (this.state.phase !== 'player' || card.cost > this.state.energy) return false;
+    const needsEnemy = card.effects.some((effect) => effect.type === 'damage');
+    const needsPlayer = card.effects.some((effect) => effect.type === 'shield' || effect.type === 'heal');
+    const enemyTarget = pointer.x >= 808 && pointer.x <= 1_052 && pointer.y >= 240 && pointer.y <= 530;
+    const playerTarget = pointer.x >= 224 && pointer.x <= 454 && pointer.y >= 248 && pointer.y <= 536;
+    const openTarget = pointer.x >= 455 && pointer.x <= 825 && pointer.y >= 244 && pointer.y <= 510;
+    if (needsEnemy && needsPlayer) return enemyTarget || playerTarget;
+    if (needsEnemy) return enemyTarget;
+    if (needsPlayer) return playerTarget;
+    return openTarget;
+  }
+
+  private finishCardPointer(pointer: Phaser.Input.Pointer) {
+    const drag = this.dragState;
+    if (!drag) return;
+    this.dragState = null;
+    this.targetGraphics.clear().setVisible(false);
+
+    if (drag.dragging && !this.canDropCardOnTarget(drag.card, pointer)) {
+      drag.container.setPosition(drag.originX, drag.originY).setScale(1);
+      this.cardFocusRings.get(drag.card.id)?.setVisible(false);
+      this.state = {
+        ...this.state,
+        lastMessage: drag.card.cost > this.state.energy ? '星火不足；這張牌暫時無法使用。' : '目標不合，卡牌沒有使用。',
+      };
+      this.renderCombatState(true);
+      return;
+    }
+
+    this.playCardById(drag.card.id, drag.container);
+  }
+
+  private playCardById(cardId: string, cardView = this.cardViews.get(cardId)) {
+    if (this.state.result !== 'playing' || this.state.phase !== 'player' || this.resolvingCardId) return;
+    const card = this.state.hand.find((handCard) => handCard.id === cardId);
+    if (!card) return;
+
+    const previousState = this.state;
+    const nextState = playCard(previousState, cardId);
+    const wasPlayed = !nextState.hand.some((handCard) => handCard.id === cardId);
+    this.state = nextState;
+    if (!wasPlayed) {
+      this.renderCombatState(true);
+      return;
+    }
+
+    this.resolvingCardId = cardId;
+    const damage = previousState.enemyHealth - nextState.enemyHealth;
+    const healing = nextState.playerHealth - previousState.playerHealth;
+    const shieldGain = nextState.shield - previousState.shield;
+    if (damage > 0) this.showCombatNumber(930, 294, `−${damage}`, '#f2b967');
+    if (healing > 0) this.showCombatNumber(338, 300, `+${healing}`, '#a6dbad');
+    if (shieldGain > 0) this.showCombatNumber(338, 330, `+${shieldGain}`, '#9dd9c7');
+    const targetX = card.effects.some((effect) => effect.type === 'damage')
+      ? 930
+      : card.effects.some((effect) => effect.type === 'shield' || effect.type === 'heal') ? 338 : GAME_WIDTH / 2;
+    const targetY = card.effects.some((effect) => effect.type === 'damage') ? 365 : 388;
+    const finishResolution = () => {
+      if (this.resolvingCardId !== cardId) return;
+      this.resolvingCardId = null;
+      this.renderCombatState(true);
+      if (this.state.result !== 'playing') this.showResult();
+    };
+
+    if (cardView) {
+      this.tweens.killTweensOf(cardView);
+      this.tweens.add({
+        targets: cardView,
+        x: targetX,
+        y: targetY,
+        scaleX: 0.34,
+        scaleY: 0.34,
+        alpha: 0.25,
+        duration: this.reducedMotion ? 1 : 270,
+        ease: 'Cubic.easeIn',
+        onComplete: finishResolution,
+      });
+    } else {
+      finishResolution();
+    }
     this.renderCombatState(true);
-    if (this.state.result !== 'playing') this.showResult();
+  }
+
+  private endPlayerTurn() {
+    if (this.state.result !== 'playing' || this.state.phase !== 'player' || this.resolvingCardId) return;
+    this.state = beginEnemyTurn(this.state);
+    this.renderCombatState(true);
+
+    const resolveTurn = () => {
+      const previousHealth = this.state.playerHealth;
+      const previousShield = this.state.shield;
+      const previousAttack = this.state.enemyAttackDamage;
+      this.state = resolveEnemyTurn(this.state);
+      const healthLost = previousHealth - this.state.playerHealth;
+      const shieldUsed = Math.min(previousShield, previousAttack);
+      if (shieldUsed > 0) this.showCombatNumber(338, 326, `護盾 ${shieldUsed}`, '#9dd9c7');
+      if (healthLost > 0) this.showCombatNumber(338, 292, `−${healthLost}`, '#f08a78');
+      this.renderCombatState(true);
+      if (this.state.result !== 'playing') this.showResult();
+    };
+
+    if (this.reducedMotion) {
+      resolveTurn();
+      return;
+    }
+    this.tweens.add({
+      targets: this.enemyArt,
+      x: 858,
+      duration: 180,
+      yoyo: true,
+      repeat: 1,
+      ease: 'Cubic.easeIn',
+      onComplete: resolveTurn,
+    });
+  }
+
+  private showCombatNumber(x: number, y: number, value: string, color: string) {
+    const number = addText(this, x, y, value, 24, color, {
+      fontFamily: SERIF,
+      fontStyle: '600',
+      stroke: '#101519',
+      strokeThickness: 4,
+    }).setOrigin(0.5).setDepth(18);
+    this.tweens.add({
+      targets: number,
+      y: y - 36,
+      alpha: 0,
+      duration: this.reducedMotion ? 1 : 560,
+      ease: 'Sine.easeOut',
+      onComplete: () => number.destroy(),
+    });
   }
 
   private drawCardSeal(graphics: Phaser.GameObjects.Graphics, kind: Card['kind'], accent: number) {
@@ -422,12 +738,6 @@ export class BattleScene extends Phaser.Scene {
     return 0xe18478;
   }
 
-  private getCardKindLabel(kind: Card['kind']) {
-    if (kind === 'attack') return '咒火';
-    if (kind === 'defense') return '護身';
-    if (kind === 'draw') return '記憶';
-    return '治癒';
-  }
 
   private showResult() {
     if (this.resultShown) return;

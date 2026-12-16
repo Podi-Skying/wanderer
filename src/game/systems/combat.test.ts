@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import {
+  beginEnemyTurn,
   COMBAT_RULES,
   createCombatState,
   playCard,
+  resolveEnemyTurn,
   STARTER_DECK,
-  tickCombat,
   type Card,
 } from './combat';
 import { ENCOUNTERS } from '../data/enemies';
@@ -22,13 +23,15 @@ const focus: Card = {
   effects: [{ type: 'draw', amount: 2 }], description: '抽取 2 張牌',
 };
 
-describe('real-time card combat rules', () => {
-  it('builds the specified 20-card starter deck and opens with five cards', () => {
+describe('turn-based card combat rules', () => {
+  it('starts the first player turn with five cards and full energy', () => {
     const state = createCombatState();
     expect(STARTER_DECK).toHaveLength(20);
-    expect(state.hand).toHaveLength(5);
+    expect(state.phase).toBe('player');
+    expect(state.turnNumber).toBe(1);
+    expect(state.hand).toHaveLength(COMBAT_RULES.startingHand);
     expect(state.hand.length + state.drawPile.length).toBe(20);
-    expect(state.energy).toBe(3);
+    expect(state.energy).toBe(COMBAT_RULES.startingEnergy);
     expect(state.playerHealth).toBe(100);
   });
 
@@ -36,7 +39,7 @@ describe('real-time card combat rules', () => {
     const state = { ...createCombatState([attack]), hand: [attack], drawPile: [] };
     const next = playCard(state, attack.id);
     expect(next.enemyHealth).toBe(state.enemyHealth - 12);
-    expect(next.energy).toBe(1);
+    expect(next.energy).toBe(8);
     expect(next.hand).toHaveLength(0);
     expect(next.discardPile).toContain(attack);
     expect(playCard(next, attack.id)).toBe(next);
@@ -50,72 +53,91 @@ describe('real-time card combat rules', () => {
     expect(next.discardPile).toHaveLength(0);
   });
 
-  it('regenerates one energy per second and respects the cap', () => {
-    const initial = { ...createCombatState([]), energy: 3 };
-    expect(tickCombat(initial, 999).energy).toBe(3);
-    expect(tickCombat(initial, 1_000).energy).toBe(4);
-    const capped = { ...initial, energy: 10 };
-    expect(tickCombat(capped, 8_000).energy).toBe(10);
+  it('does not accept cards twice or allow card play during the enemy phase', () => {
+    const state = { ...createCombatState([attack]), hand: [attack], drawPile: [] };
+    const enemyPhase = beginEnemyTurn(state);
+    expect(enemyPhase.phase).toBe('enemy');
+    expect(playCard(enemyPhase, attack.id)).toBe(enemyPhase);
+    expect(beginEnemyTurn(enemyPhase)).toBe(enemyPhase);
   });
 
-  it('automatically draws one card every four seconds up to the hand cap', () => {
-    const deck = Array.from({ length: 10 }, (_, index) => ({ ...attack, id: `card-${index}` }));
-    const initial = { ...createCombatState(deck), hand: [deck[0]], drawPile: deck.slice(1) };
-    expect(tickCombat(initial, COMBAT_RULES.autoDrawIntervalMs - 1).hand).toHaveLength(1);
-    expect(tickCombat(initial, COMBAT_RULES.autoDrawIntervalMs).hand).toHaveLength(2);
-    const full = { ...initial, hand: deck.slice(0, 8), drawPile: deck.slice(8) };
-    expect(tickCombat(full, COMBAT_RULES.autoDrawIntervalMs).hand).toHaveLength(8);
+  it('discards the remaining hand, consumes shield, then refills energy and draws five cards', () => {
+    const deck = Array.from({ length: 12 }, (_, index) => ({ ...attack, id: `turn-card-${index}` }));
+    const initial = {
+      ...createCombatState(deck),
+      energy: 2,
+      shield: 15,
+      hand: [deck[0], deck[1], deck[2]],
+      drawPile: deck.slice(3),
+      discardPile: [],
+    };
+    const enemyPhase = beginEnemyTurn(initial);
+    expect(enemyPhase.hand).toHaveLength(0);
+    expect(enemyPhase.discardPile).toEqual(initial.hand);
+    const next = resolveEnemyTurn(enemyPhase);
+    expect(next.phase).toBe('player');
+    expect(next.turnNumber).toBe(2);
+    expect(next.energy).toBe(next.maxEnergy);
+    expect(next.hand).toHaveLength(COMBAT_RULES.cardsPerTurn);
+    expect(next.shield).toBe(0);
+    expect(next.playerHealth).toBe(100);
+    expect(next.enemyAttackCount).toBe(1);
   });
 
-  it('uses a focus card to draw two without exceeding eight cards', () => {
+  it('applies draw-card effects without exceeding the hand cap', () => {
     const deck = Array.from({ length: 12 }, (_, index) => ({ ...attack, id: `card-${index}` }));
-    const initial = { ...createCombatState(deck), energy: 3, hand: [focus, deck[0], deck[1], deck[2], deck[3]], drawPile: deck.slice(4) };
-    expect(playCard(initial, focus.id).hand).toHaveLength(6);
-    const almostFull = { ...initial, hand: [focus, ...deck.slice(0, 6)], drawPile: deck.slice(6) };
-    expect(playCard(almostFull, focus.id).hand).toHaveLength(8);
+    const initial = { ...createCombatState(deck), energy: 10, hand: [focus, ...deck.slice(0, 6)], drawPile: deck.slice(6) };
+    expect(playCard(initial, focus.id).hand).toHaveLength(8);
+    const full = { ...initial, hand: Array.from({ length: 8 }, (_, index) => ({ ...attack, id: `full-${index}` })) };
+    expect(playCard(full, focus.id).hand).toHaveLength(8);
   });
 
-  it('lets shield absorb an enemy attack before health is reduced', () => {
-    const state = { ...createCombatState([shield]), energy: 2, hand: [shield], drawPile: [] };
-    const guarded = playCard(state, shield.id);
-    const attacked = tickCombat(guarded, COMBAT_RULES.enemyAttackIntervalMs);
-    expect(attacked.shield).toBe(5);
+  it('lets shield absorb the enemy attack and expires leftover shield after that action', () => {
+    const state = { ...createCombatState([shield]), shield: 15, hand: [], drawPile: [] };
+    const attacked = resolveEnemyTurn(beginEnemyTurn(state));
+    expect(attacked.shield).toBe(0);
     expect(attacked.playerHealth).toBe(100);
     expect(attacked.enemyAttackCount).toBe(1);
   });
 
-  it('shows enemy intent, attacks every five seconds, and stops after defeat', () => {
-    const initial = { ...createCombatState([]), playerHealth: 10 };
-    const warned = tickCombat(initial, COMBAT_RULES.enemyAttackIntervalMs - 100);
-    expect(warned.enemyAttackCountdownMs).toBe(100);
-    const defeated = tickCombat(warned, 100);
-    expect(defeated.result).toBe('defeat');
-    expect(defeated.playerHealth).toBe(0);
-    expect(tickCombat(defeated, 30_000)).toBe(defeated);
+  it('cannot repeat an enemy action after the phase returns to the player', () => {
+    const initial = createCombatState([]);
+    const next = resolveEnemyTurn(beginEnemyTurn(initial));
+    expect(next.playerHealth).toBe(90);
+    expect(resolveEnemyTurn(next)).toBe(next);
+    expect(next.playerHealth).toBe(90);
   });
 
-  it('marks victory when an attack defeats the enemy and stops the simulation', () => {
+  it('marks victory when an attack defeats the enemy and stops the turn flow', () => {
     const state = { ...createCombatState([attack]), enemyHealth: 12, hand: [attack], drawPile: [] };
     const next = playCard(state, attack.id);
     expect(next.result).toBe('victory');
-    expect(tickCombat(next, 30_000)).toBe(next);
+    expect(beginEnemyTurn(next)).toBe(next);
   });
 
-  it('makes the mist hound deal 16 damage on every third strike', () => {
-    const initial = createCombatState([], 101, ENCOUNTERS[2]);
-    const afterTwo = tickCombat(initial, 8_000);
-    expect(afterTwo.enemyAttackCount).toBe(2);
-    expect(afterTwo.enemyAttackDamage).toBe(16);
-    const afterThree = tickCombat(afterTwo, 4_000);
-    expect(afterThree.enemyAttackCount).toBe(3);
-    expect(afterThree.playerHealth).toBe(100 - 8 - 8 - 16);
-    expect(afterThree.enemyAttackDamage).toBe(8);
+  it('marks defeat after the enemy acts and does not start another player turn', () => {
+    const initial = { ...createCombatState([]), playerHealth: 10 };
+    const defeated = resolveEnemyTurn(beginEnemyTurn(initial));
+    expect(defeated.result).toBe('defeat');
+    expect(defeated.phase).toBe('enemy');
+    expect(defeated.playerHealth).toBe(0);
+    expect(resolveEnemyTurn(defeated)).toBe(defeated);
   });
 
-  it('enrages the ancient guardian below half health and telegraphs its charged attack', () => {
-    const strongAttack: Card = {
-      ...attack, id: 'threshold-hit', effects: [{ type: 'damage', amount: 6 }],
-    };
+  it('makes the mist hound deal 16 damage on every third action', () => {
+    let state = createCombatState([], 101, ENCOUNTERS[2]);
+    state = resolveEnemyTurn(beginEnemyTurn(state));
+    expect(state.playerHealth).toBe(92);
+    state = resolveEnemyTurn(beginEnemyTurn(state));
+    expect(state.playerHealth).toBe(84);
+    state = resolveEnemyTurn(beginEnemyTurn(state));
+    expect(state.playerHealth).toBe(68);
+    expect(state.enemyAttackCount).toBe(3);
+    expect(state.enemyAttackDamage).toBe(8);
+  });
+
+  it('telegraphs and resolves the ancient guardian special attack after enrage', () => {
+    const strongAttack: Card = { ...attack, id: 'threshold-hit', effects: [{ type: 'damage', amount: 6 }] };
     const initial = {
       ...createCombatState([strongAttack], 101, ENCOUNTERS[4]),
       enemyHealth: 95,
@@ -125,18 +147,15 @@ describe('real-time card combat rules', () => {
     const enraged = playCard(initial, strongAttack.id);
     expect(enraged.enemyIsEnraged).toBe(true);
     expect(enraged.enemyHealth).toBe(89);
-    expect(enraged.enemyAttackCountdownMs).toBe(4_000);
-
-    const afterTwoNormalHits = tickCombat(enraged, 8_000);
-    expect(afterTwoNormalHits.enemyAttackCount).toBe(2);
-    expect(afterTwoNormalHits.enemyAttackKind).toBe('special');
-    expect(afterTwoNormalHits.enemyAttackDamage).toBe(20);
-    expect(afterTwoNormalHits.enemyAttackCountdownMs).toBe(2_000);
-
-    const afterSpecial = tickCombat(afterTwoNormalHits, 2_000);
+    const afterFirst = resolveEnemyTurn(beginEnemyTurn(enraged));
+    expect(afterFirst.enemyAttackKind).toBe('normal');
+    const afterSecond = resolveEnemyTurn(beginEnemyTurn(afterFirst));
+    expect(afterSecond.enemyAttackKind).toBe('special');
+    expect(afterSecond.enemyAttackDamage).toBe(20);
+    const afterSpecial = resolveEnemyTurn(beginEnemyTurn(afterSecond));
     expect(afterSpecial.enemyAttackCount).toBe(3);
     expect(afterSpecial.enemyAttackKind).toBe('normal');
     expect(afterSpecial.enemyAttackDamage).toBe(12);
-    expect(afterSpecial.playerHealth).toBe(100 - 12 - 12 - 20);
+    expect(afterSpecial.playerHealth).toBe(56);
   });
 });
