@@ -62,8 +62,13 @@ func lantern_point() -> Vector2:
 	return global_position + Vector2(facing * 26.0, -112.0 if raised else -58.0)
 
 
+## 第一夜選了平分噩夢的話，旅人的燈從此照得近一點（企劃的「力量伴隨代價」）
+const NIGHTMARE_LIGHT_COST := 0.85
+
+
 func light_radius() -> float:
-	return Tuning.lantern_light_radius(energy, raised)
+	var r := Tuning.lantern_light_radius(energy, raised)
+	return r * NIGHTMARE_LIGHT_COST if Story.has("night_01_traveler_carries_nightmare") else r
 
 
 func is_dashing(now: float) -> bool:

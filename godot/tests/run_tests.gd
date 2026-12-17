@@ -36,6 +36,10 @@ func _init() -> void:
 	_run("旅程：從第幾夜開始就有前面幾夜的能力", _test_journey)
 	_run("背景零件散放：固定種子、不出界、不連續重複", _test_prop_scatter)
 	_run("敵人走路和頭目施法有動作", _test_poses)
+	_run("故事旗標：設定、讀寫、壞資料", _test_story_flags)
+	_run("星辰人格：累積、穩定門檻、群組", _test_personality)
+	_run("存檔：存了再讀回來一樣", _test_save_game)
+	_run("第一夜劇情：節點都接得上、選擇寫旗標", _test_night1_story)
 	print("")
 	print("通過 %d 項，失敗 %d 項" % [passes, failures])
 	quit(1 if failures > 0 else 0)
@@ -531,3 +535,106 @@ func _test_poses() -> void:
 	check(float(charge.lean) > 0.1, "衝撞前前傾")
 	var hit := StoneGate.cast_pose("active", "", 0.0, 100.0, "slam", 0.0)
 	check(float(hit.lean) > 0.0 and float(hit.sx) > 1.0, "出手時往前撲、壓扁")
+
+
+func _test_story_flags() -> void:
+	Story.reset()
+	check(not Story.has("night_01_truth_revealed"), "一開始沒有旗標")
+	Story.set_flag("night_01_truth_revealed")
+	check(Story.has("night_01_truth_revealed"), "設了就有")
+	Story.set_flag("night_01_truth_revealed", false)
+	check(not Story.has("night_01_truth_revealed"), "設成 false 等於沒有")
+	Story.from_dict({"a": true, "": true, "b": 3})
+	check(Story.has("a") and int(Story.flag("b")) == 3 and not Story.flags.has(""), "讀回來、空名字丟掉")
+	Story.from_dict("壞掉")
+	check(Story.flags.is_empty(), "壞資料變成空的")
+	Story.reset()
+
+
+func _test_personality() -> void:
+	Personality.reset()
+	Personality.apply({"ei": -2, "sn": -2, "tf": 2, "jp": 2})
+	check(Personality.current == "INTJ", "第一次選擇就有類型：%s" % Personality.current)
+	check(Personality.group() == "analyst", "INTJ 是解析之星")
+	var r := Personality.apply({"tf": -5})
+	check(Personality.current == "INTJ" and not r.changed, "一次相反的選擇不會換類型")
+	r = Personality.apply({"tf": -1})
+	check(Personality.current == "INFJ" and r.changed and r.group_changed, "連續兩次才換，INFJ 換到共鳴之星")
+	Personality.apply({"ei": 0.5})
+	check(Personality.current == "INFJ", "靠近 0 的軸維持原本字母")
+	check(Personality.group_of("ESTP") == "explorer" and Personality.group_of("ISFJ") == "sentinel", "守序和本能的分法")
+	check(Personality.apply({}).changed == false and Personality.apply({"xx": 3}).changed == false, "沒有影響的選擇不算")
+	Personality.from_dict({"scores": {"ei": 3, "sn": 3, "tf": 3, "jp": -3}, "current": "壞掉", "events": 4})
+	check(Personality.current == "ESTP", "存檔的類型壞掉時從分數重算：%s" % Personality.current)
+	check(not Personality.unlocked(), "第三夜前看不到人格")
+	Personality.reset()
+
+
+func _test_save_game() -> void:
+	var path := "user://test_save.json"
+	Story.reset()
+	Personality.reset()
+	Journey.abilities = ["mistStep"]
+	Story.set_flag("night_01_keeper_spared")
+	Personality.apply({"ei": 2, "sn": -2, "tf": -2, "jp": -2})
+	check(SaveGame.save(1, path), "寫得進去")
+	Story.reset()
+	Personality.reset()
+	Journey.abilities = []
+	check(SaveGame.load_save(path) == 1, "讀回第二夜")
+	check(Journey.has("mistStep") and Story.has("night_01_keeper_spared"), "能力和旗標都回來了")
+	check(Personality.current == "ENFP" and is_equal_approx(float(Personality.scores.ei), 2.0), "人格分數和類型都回來了")
+	check(SaveGame.apply({"version": 99}) == -1, "版本不對不讀")
+	SaveGame.erase(path)
+	check(not SaveGame.exists(path), "刪得掉")
+	Story.reset()
+	Personality.reset()
+	Journey.abilities = []
+
+
+func _test_night1_story() -> void:
+	var story := Dialogue.story_for(0)
+	check(story.get("title", "") == "被偷走的夢", "第一夜劇情讀得到")
+	var talks: Dictionary = story.get("talks", {})
+	check(talks.has("village") and talks.has("arong") and talks.has("moren") and talks.has("finale"), "四段對話都在")
+	for tid in talks:
+		var nodes: Dictionary = talks[tid].nodes
+		check(nodes.has(talks[tid].start), "%s 的開頭節點存在" % tid)
+		for nid in nodes:
+			var n: Dictionary = nodes[nid]
+			var nexts := [String(n.get("next", ""))]
+			for c in n.get("choices", []):
+				nexts.append(String(c.next))
+			for nx in nexts:
+				check(nx == "" or nodes.has(nx), "%s/%s 接到不存在的 %s" % [tid, nid, nx])
+	Story.reset()
+	Personality.reset()
+	var finale := Dialogue.new("finale", talks.finale)
+	finale.start()
+	while finale.choices().is_empty() and not finale.is_done():
+		finale.advance()
+	check(finale.choices().size() == 3, "沒有證據時不能揭露真相，只剩三個選項")
+	var arong := Dialogue.new("arong", talks.arong)
+	arong.start()
+	arong.advance()
+	arong.choose(1)
+	check(Story.has("night_01_dream_evidence"), "問清楚夢就拿到證據")
+	check(Personality.current != "", "選擇有累積人格")
+	var moren := Dialogue.new("moren", talks.moren)
+	moren.start()
+	moren.advance()
+	moren.advance()
+	check(moren.choices().size() == 3 and String(moren.choices()[0].text).contains("阿絨"), "有證據時可以當面問莫倫")
+	finale.start()
+	while finale.choices().is_empty() and not finale.is_done():
+		finale.advance()
+	check(finale.choices().size() == 4, "有證據時四個結局都能選")
+	finale.choose(2)
+	check(Story.has("night_01_nightmare_shared") and Story.has("night_01_traveler_carries_nightmare"), "平分噩夢寫進旗標")
+	while not finale.is_done():
+		finale.advance()
+	var lines := Dialogue.summary_lines(story)
+	check(lines.size() == 1 and String(lines[0]).contains("燈"), "結算列出平分噩夢的後果：%s" % [lines])
+	Story.reset()
+	Personality.reset()
+

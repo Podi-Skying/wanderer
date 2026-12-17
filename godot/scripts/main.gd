@@ -37,6 +37,14 @@ var smoke_total := 0
 var shot_dir := ""
 var shots_taken := {}
 var smoke_stats := {"max_x": 0.0, "downs": 0, "boss_hits": 0, "kills": 0}
+## 這一夜的劇情（data/story/night<N>.json）：村民對話、選擇、結局分支
+var story: Dictionary = {}
+var dialogue_box: DialogueBox
+var npcs := {}
+var finale_done := false
+## 一開遊戲先讀存檔（只讀一次）；讀到存檔時開場幾秒內按 Backspace 可以從頭開始
+static var save_checked := false
+var resumed := false
 
 
 func _ready() -> void:
@@ -50,6 +58,14 @@ func _ready() -> void:
 			night_arg_used = true
 			Night.load_night(int(arg.substr(NIGHT_ARG.length())) - 1)
 			Journey.start_at(Night.index)
+	if not save_checked:
+		save_checked = true
+		if smoke_frames < 0 and not night_arg_used:
+			var saved := SaveGame.load_save()
+			if saved >= 0:
+				Night.load_night(saved)
+				resumed = true
+	story = Dialogue.story_for(Night.index)
 	_build_background()
 	level = NightLevel.new()
 	add_child(level)
@@ -71,6 +87,10 @@ func _ready() -> void:
 	boss.defeated.connect(_on_boss_defeated)
 	player = Player.new()
 	player.position = Vector2(Night.HERO_START_X, G - 2.0)
+	if resumed and SaveGame.last_checkpoint > Night.HERO_START_X and SaveGame.last_checkpoint < Night.ARENA_LEFT:
+		checkpoint_x = SaveGame.last_checkpoint
+		player.position.x = checkpoint_x
+	SaveGame.last_checkpoint = -1.0
 	add_child(player)
 	player.hit_window.connect(_on_hit_window)
 	lantern_light = PointLight2D.new()
@@ -97,6 +117,18 @@ func _ready() -> void:
 	hud = Hud.new()
 	add_child(hud)
 	hud.show_banner("%s　%s" % [Night.def.ordinal, Night.def.area], 0.0, 3200.0)
+	if resumed:
+		hud.show_hint("繼續上次的旅程　・　按 Backspace 從第一夜重新開始", 0.0, 6000.0)
+	dialogue_box = DialogueBox.new()
+	add_child(dialogue_box)
+	dialogue_box.closed.connect(_on_dialogue_closed)
+	var talks: Dictionary = story.get("talks", {})
+	for id in talks:
+		if talks[id].has("x"):
+			var npc := Npc.new()
+			npc.setup(String(talks[id].get("portrait", "")), float(talks[id].x) + 70.0, G)
+			add_child(npc)
+			npcs[id] = npc
 
 
 const PROPS_DIR := "res://assets/environment/forest/props"
@@ -209,6 +241,11 @@ func _physics_process(delta: float) -> void:
 				" boss ", boss.brain.mode, " boss_hp ", boss.brain.health, " finished ", finished)
 			get_tree().quit(0)
 			return
+	if dialogue_box.is_open():
+		dialogue_box.step(now)
+		hud.tick(now)
+		level.tick_time(now)
+		return
 	if finished:
 		hud.tick(now)
 		level.tick_time(now)
@@ -217,7 +254,7 @@ func _physics_process(delta: float) -> void:
 		if can_restart and (Input.is_action_just_pressed("interact") or Input.is_action_just_pressed("jump")):
 			Night.load_night((Night.index + 1) % Night.count())
 			if Night.index == 0:
-				Journey.start_at(0)
+				_new_journey()
 			get_tree().reload_current_scene()
 		return
 	if now < dead_until:
@@ -239,6 +276,7 @@ func _update_world(delta_ms: float) -> void:
 		player.velocity = Vector2.ZERO
 		_hurt_player(Tuning.ACTION.fall_damage, player.global_position.x, true)
 	_check_hints(p.x)
+	_check_talks(p.x)
 	_check_lamps(p.x)
 	_check_thorns(p)
 	_update_traversal(delta_ms)
@@ -293,6 +331,46 @@ func _check_hints(x: float) -> void:
 			hud.show_hint(hint.text, now)
 
 
+## 走到村民面前就開始對話（每段只說一次）
+func _check_talks(x: float) -> void:
+	var talks: Dictionary = story.get("talks", {})
+	for id in talks:
+		var t: Dictionary = talks[id]
+		if not t.has("x") or Story.has(_talk_flag(id)) or x < float(t.x):
+			continue
+		Story.set_flag(_talk_flag(id))
+		player.velocity.x = 0.0
+		dialogue_box.open(Dialogue.new(id, t), now)
+		return
+
+
+func _talk_flag(id: String) -> String:
+	return "night_%02d_talked_%s" % [Night.index + 1, id]
+
+
+func _on_dialogue_closed(id: String) -> void:
+	if npcs.has(id):
+		npcs[id].talked = true
+	if id == "finale":
+		finale_done = true
+		_finish_night()
+
+
+func _new_journey() -> void:
+	Journey.start_at(0)
+	Story.reset()
+	Personality.reset()
+	SaveGame.erase()
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if resumed and now < 6000.0 and event is InputEventKey and event.pressed and event.physical_keycode == KEY_BACKSPACE:
+		resumed = false
+		Night.load_night(0)
+		_new_journey()
+		get_tree().reload_current_scene()
+
+
 func _check_lamps(x: float) -> void:
 	for stand in Night.LAMP_STANDS:
 		if absf(x - stand.x) > 70.0:
@@ -302,6 +380,7 @@ func _check_lamps(x: float) -> void:
 			if Input.is_action_just_pressed("interact"):
 				level.light_lamp(stand.id)
 				checkpoint_x = stand.x
+				SaveGame.save(Night.index, SaveGame.PATH, checkpoint_x)
 				player.health = Tuning.ACTION.max_health
 				player.energy = Tuning.ACTION.max_energy
 				hud.show_banner(stand.name, now)
@@ -464,18 +543,31 @@ func _on_boss_phase(phase: int) -> void:
 
 
 func _on_boss_defeated() -> void:
-	finished = true
-	finished_at = now
 	arena_locked = false
 	level.lock_arena(false)
 	level.gate_lit_at = now
 	hud.boss_ratio = -1.0
+	var talks: Dictionary = story.get("talks", {})
+	if talks.has("finale") and not finale_done:
+		# 打倒守門的守像後，先面對這一夜的核心選擇，再結算
+		dialogue_box.open(Dialogue.new("finale", talks.finale), now)
+		return
+	_finish_night()
+
+
+func _finish_night() -> void:
+	finished = true
+	finished_at = now
 	var ending: Array = Night.BOSS_LINES.ending.duplicate()
+	if not story.is_empty():
+		ending = Dialogue.summary_lines(story) + ending
 	var reward = Night.def.reward
 	if reward is String and not Journey.has(reward):
 		Journey.grant(reward)
 		ending.append("獲得能力　" + Journey.ABILITIES[reward].hint)
 	hud.say(ending, now)
+	Story.set_flag("night_%02d_done" % (Night.index + 1))
+	SaveGame.save(mini(Night.index + 1, Night.count() - 1) if Night.index < Night.count() - 1 else 0)
 	if Night.index < Night.count() - 1:
 		var next: Dictionary = Night.all[Night.index + 1]
 		hud.show_center("%s　完\n\n按 Space 前往%s「%s」" % [Night.def.ordinal, next.ordinal, next.area])
