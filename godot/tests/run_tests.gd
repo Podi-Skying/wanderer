@@ -1263,7 +1263,8 @@ func _test_boss_clear_of_gate() -> void:
 		Night.load_night(i)
 		var boss := StoneGate.idle_hurt_span(i, Night.BOSS_X)
 		var gate := NightLevel.gate_art_span(Night.STONE_GATE_X, Night.WIDTH)
-		check(gate.y - gate.x > 400.0, "第 %d 夜石門圖案寬度合理（%s）" % [i + 1, gate])
+		# 第五夜井門比較窄（圖案寬約 386），門寬下限從 400 改 340
+		check(gate.y - gate.x > 340.0, "第 %d 夜石門圖案寬度合理（%s）" % [i + 1, gate])
 		check(gate.x - boss.y >= 40.0, "第 %d 夜頭目受擊框右緣 %s 離石門圖案左緣 %s 至少 40" % [i + 1, boss.y, gate.x])
 		check(boss.x > Night.ARENA_LEFT, "第 %d 夜頭目在頭目區裡" % (i + 1))
 	Night.load_night(0)
