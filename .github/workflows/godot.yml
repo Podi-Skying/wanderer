@@ -18,7 +18,8 @@ env:
 jobs:
   godot:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    # 截圖那一步在慢的 runner 上要 13–14 分鐘（d14bd40 的 run 50111516906 在 15 分鐘被取消），留餘裕
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
 
