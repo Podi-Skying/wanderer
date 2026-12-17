@@ -88,15 +88,31 @@ static func font() -> Font:
 ## ---- 畫圖（全部是美術圖或程式字型） ----
 
 ## 全畫面背景：M1 到了畫 M1；沒有就畫沙城夜景暫代（壓暗）。k 是額外的亮度（製作名單壓暗 0.45）
-static func draw_background(c: CanvasItem, k: float = 1.0) -> void:
+static func draw_background(c: CanvasItem, k: float = 1.0, alpha: float = 1.0) -> void:
 	var t := tex("title_bg")
 	if t != null:
-		c.draw_texture_rect(t, Rect2(0, 0, 1280, 720), false, Color(k, k, k))
+		c.draw_texture_rect(t, Rect2(0, 0, 1280, 720), false, Color(k, k, k, alpha))
 		return
 	var bg := load_path(STAND_IN_BG)
 	if bg != null:
 		var tint := STAND_IN_BG_TINT * k
-		c.draw_texture_rect_region(bg, Rect2(0, 0, 1280, 720), STAND_IN_BG_SRC, Color(tint, 1.0))
+		c.draw_texture_rect_region(bg, Rect2(0, 0, 1280, 720), STAND_IN_BG_SRC, Color(tint, alpha))
+
+
+## 暫停選單的暫代底（QA3-07）：M3 menu_panel／M4 settings_panel 還沒到時，暫停的各頁先用標題同一張夜景、
+## 再壓暗到 PAUSE_BACKDROP_K，整個蓋住遊戲畫面（不透明），字不會壓在主角、小怪、血條上。新圖到了 menu_screen 就不畫這張
+const PAUSE_BACKDROP_K := 0.55
+
+
+static func draw_pause_backdrop(c: CanvasItem, alpha: float = 1.0) -> void:
+	draw_background(c, PAUSE_BACKDROP_K, alpha)
+
+
+## 暫代底的實際顏色倍率（沒有 M1 時是夜景的 tint × k；測試用來確認不會過亮）
+static func pause_backdrop_tint() -> Color:
+	if tex("title_bg") != null:
+		return Color(PAUSE_BACKDROP_K, PAUSE_BACKDROP_K, PAUSE_BACKDROP_K)
+	return STAND_IN_BG_TINT * PAUSE_BACKDROP_K
 
 
 ## 選中列的高亮條（和對話選項同一張 choice_highlight：兩端菱形固定、只拉中間段）
@@ -116,13 +132,25 @@ static func draw_highlight(c: CanvasItem, center: Vector2, width: float, k: floa
 
 
 ## 標題牌（暫代面板）：對話框面板五段式縮小，不拉高（dest 的高度就是 446 × k）
-static func draw_plaque(c: CanvasItem, dest: Rect2, k: float, alpha: float = 1.0) -> void:
+## 對話框面板的石板只有 0.87 不透明；opaque 時同一張圖疊 OPAQUE_PASSES 次（1 − 0.13³ ≈ 0.998），後面的字不會透出來（QA3-08）。
+## 顏色就是原本的石板色，不另外畫底
+const OPAQUE_PASSES := 3
+
+
+static func draw_plaque(c: CanvasItem, dest: Rect2, k: float, alpha: float = 1.0, opaque: bool = false) -> void:
 	var meta := DialogueBox.panel_meta()
 	var t := load_path(DialogueBox.PANEL_DIR + "dialogue_panel.png")
 	if t == null or not meta.has("dialogue_panel"):
 		return
-	for cell in DialogueBox.five_slice_cells(meta.dialogue_panel, dest, k):
-		c.draw_texture_rect_region(t, cell.dest, cell.src, Color(1, 1, 1, alpha))
+	var cells := DialogueBox.five_slice_cells(meta.dialogue_panel, dest, k)
+	for _pass in (OPAQUE_PASSES if opaque else 1):
+		for cell in cells:
+			c.draw_texture_rect_region(t, cell.dest, cell.src, Color(1, 1, 1, alpha))
+
+
+## 疊 passes 次之後石板的不透明度
+static func stacked_alpha(slate_alpha: float, passes: int) -> float:
+	return 1.0 - pow(1.0 - slate_alpha, passes)
 
 
 ## 暫代標題牌的大小（寬 w、縮放 k）

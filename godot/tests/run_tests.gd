@@ -92,6 +92,7 @@ func _init() -> void:
 	_run("HUD 設定按鈕：七夜、六個能力都拿到時不和生命燈火框、星護符、能力徽章、技能欄、頭目條、角落小字、對話框重疊（menus.md 4）", _test_gear_layout)
 	_run("選單入口與按鍵：主場景是標題、pause 動作、操作說明表寫的鍵都真的綁上（menus.md 2.1、3.4）", _test_menu_entry_keys)
 	_run("選單字型：選單、設定、確認框、製作名單用到的字都在字型裡", _test_menu_font)
+	_run("選單暫代底（QA3-07、QA3-08）：M3／M4 沒到時暫停各頁鋪不透明的暗夜景、確認框不透出後面的字", _test_menu_backing)
 	print("")
 	print("通過 %d 項，失敗 %d 項" % [passes, failures])
 	quit(1 if failures > 0 else 0)
@@ -907,6 +908,19 @@ func _test_seven_nights_layout() -> void:
 			for b in range(a + 1, items.size()):
 				var g := _gap(items[a][1], items[b][1])
 				check(g >= 40.0, "第 %d 夜 %s 和 %s 至少隔 40（%.1f）" % [n, items[a][0], items[b][0], g])
+		# 1b. 燈臺（亮、暗兩張圖都算）和頭目場地左邊的石柱至少隔 40（QA3-03：第二、七夜原本壓在石柱上）
+		var pillar_base := FxArt.anchor("arena_pillar", "base_center").x
+		var pillar_w := float(FxArt.meta("arena_pillar").get("w", 0))
+		check(pillar_w > 0.0, "第 %d 夜讀得到石柱尺寸" % n)
+		var pillar_at := NightLevel.pillar_x()
+		var pillar := Vector2(pillar_at - pillar_base * NightLevel.PILLAR_SCALE, pillar_at + (pillar_w - pillar_base) * NightLevel.PILLAR_SCALE)
+		for stand in Night.LAMP_STANDS:
+			for lamp_key in ["lamp_lit", "lamp_unlit"]:
+				var lm: Dictionary = meta[lamp_key]
+				var sx := float(stand.x)
+				var span := Vector2(sx - float(lm.base_x) * k, sx + (float(lm.w) - float(lm.base_x)) * k)
+				var pg := _gap(span, pillar)
+				check(g >= 40.0, "第 %d 夜燈臺 %s（%s）和場地石柱至少隔 40（%.1f）" % [n, stand.id, lamp_key, pg])
 		# 2. 燈臺和起點 ±80 沒有荊棘、敵人、提燈蛾、深流沙
 		var points: Array = [["起點", Night.HERO_START_X]]
 		for l in lamps:
@@ -2050,9 +2064,11 @@ func _test_player_death_timeline() -> void:
 	# 自動試玩的死亡紀錄：條件寫錯會抓到
 	var main_script: GDScript = load("res://scripts/main.gd")
 	var ok := {"deaths": 2, "respawns": 2, "ground_deaths": 1, "air_deaths": 1, "air_drop": 40.0, "half_alpha": 0, "min_alpha": 0.0, "guard_blocked": 3, "rebuilt": "dormant",
-		"deflects": 1, "guard_alpha_min": 1.0, "hurts": 1, "hurt_alpha_min": 0.62, "impact_torso": -21.0}
+		"deflects": 1, "guard_alpha_min": 1.0, "hurts": 1, "hurt_alpha_min": 0.62, "impact_torso": -21.0,
+		"lock_presses": 20, "lock_leaks": 0, "unlock_shots": 1, "banner_left": 0.0}
 	check(main_script.death_trace_ok(ok), "死亡紀錄齊全時算過")
-	for bad_case in [["guard_alpha_min", 0.7], ["hurt_alpha_min", 0.45], ["impact_torso", 0.0]]:
+	for bad_case in [["guard_alpha_min", 0.7], ["hurt_alpha_min", 0.45], ["impact_torso", 0.0],
+			["lock_leaks", 1], ["lock_presses", 0], ["unlock_shots", 0], ["banner_left", 0.4]]:
 		var bad := ok.duplicate()
 		bad[bad_case[0]] = bad_case[1]
 		check(not main_script.death_trace_ok(bad), "死亡紀錄 %s = %s 時不算過" % bad_case)
@@ -2072,6 +2088,28 @@ func _test_respawn_guard() -> void:
 	near(float(Tuning.FEEL.respawn_input_lock_ms), 350.0, "重生鎖輸入 350 毫秒")
 	check(PlayerDeath.input_locked(0.0) and PlayerDeath.input_locked(349.0) and not PlayerDeath.input_locked(350.0), "前 350 毫秒鎖輸入")
 	check(not PlayerDeath.input_locked(-100000.0), "沒重生過不鎖")
+	# QA3-05：星火、E（燈臺、燈臺台詞、墨線）、走到村民面前開對話也吃同一個鎖
+	check(PlayerDeath.actions_locked(false, false, 0.0) and PlayerDeath.actions_locked(false, false, 349.0), "重生後 350 毫秒內星火、E 不能用")
+	check(not PlayerDeath.actions_locked(false, false, 350.0) and not PlayerDeath.actions_locked(false, false, -100000.0), "解鎖後、沒重生過時能用")
+	check(PlayerDeath.actions_locked(true, false, 5000.0) and PlayerDeath.actions_locked(false, true, 5000.0), "倒下中、主角被鎖住時也不能用")
+	var main_src := FileAccess.get_file_as_string("res://scripts/main.gd")
+	check(main_src.contains("Input.is_action_just_pressed(\"starfire\") and not locked"), "星火的按鍵判斷有接重生鎖")
+	check(main_src.count("Input.is_action_just_pressed(\"interact\") and not locked") == 2, "燈臺的兩個 E 判斷都有接重生鎖")
+	check(main_src.contains("Input.is_action_just_pressed(\"interact\") and not _actions_locked()"), "墨線的 E 有接重生鎖")
+	check(main_src.contains("if not locked:\n\t\t_check_talks("), "鎖住時不開村民對話")
+	# QA3-11：「燈火熄了……」在重生（DEATH_MS）前淡完
+	check(PlayerDeath.BANNER_AT + PlayerDeath.BANNER_MS <= PlayerDeath.DEATH_MS - 50.0, "倒下橫幅在重生前至少 50 毫秒消失")
+	check(PlayerDeath.BANNER_FADE_MS > 0.0 and PlayerDeath.BANNER_FADE_MS < PlayerDeath.BANNER_MS, "倒下橫幅有淡出")
+	near(Hud.banner_alpha(PlayerDeath.DEATH_MS, PlayerDeath.BANNER_AT + PlayerDeath.BANNER_MS, PlayerDeath.BANNER_FADE_MS), 0.0, "重生那一刻橫幅透明度 0")
+	near(Hud.banner_alpha(900.0, PlayerDeath.BANNER_AT + PlayerDeath.BANNER_MS, PlayerDeath.BANNER_FADE_MS), 1.0, "燈熄後 200 毫秒橫幅還是全亮")
+	near(Hud.banner_alpha(100.0, 2600.0, 0.0), 1.0, "沒有淡出的橫幅照舊全亮")
+	near(Hud.banner_alpha(2600.0, 2600.0, 0.0), 0.0, "時間到就消失")
+	# QA3-04：掉坑、深流沙沒有攻擊者，不水平擊退（以前用自己的 x，恆往右推，推回缺口）
+	near(Player.knock_away(500.0, NAN), 0.0, "沒有攻擊者時不水平擊退")
+	near(Player.knock_away(500.0, 540.0), -1.0, "攻擊者在右邊往左退")
+	near(Player.knock_away(500.0, 460.0), 1.0, "攻擊者在左邊往右退")
+	check(main_src.count("_hurt_player(Tuning.ACTION.fall_damage, NAN, true)") == 2, "掉坑和深流沙都不給攻擊者位置")
+	check(not main_src.contains("_hurt_player(Tuning.ACTION.fall_damage, player.global_position.x"), "沒有用自己的 x 當攻擊者")
 	check(not PlayerDeath.guarded(500.0, -100000.0), "沒重生過不算無敵")
 	# 主角本身：重生後 0–2990 毫秒怎麼打都不扣血（連無視無敵的陷阱傷害也一樣），3000 毫秒起照常
 	var p := Player.new()
@@ -2245,8 +2283,16 @@ func _test_player_hurt() -> void:
 	check(q.hurt(10, 540.0, 1000.0, false, false), "堅定守序也扣血")
 	check(q.hurt_until <= 0.0 and is_equal_approx(q.velocity.x, 0.0), "堅定守序不被打退")
 	near(q.hurt_flash_peak, Player.STEADFAST_FLASH_PEAK, "堅定守序閃 0.3")
+	# 掉坑、深流沙（QA3-04）：沒有攻擊者，扣血、閃色，但不往任何一邊推
+	var r := Player.new()
+	r.global_position = Vector2(500.0, 600.0)
+	check(r.hurt(10, NAN, 1000.0, true), "掉坑扣血")
+	check(is_equal_approx(r.hurt_v0, 0.0) and is_equal_approx(r.velocity.x, 0.0), "掉坑後不被水平推（推回缺口）")
+	near(Player.knock_vx(r.hurt_v0, 60.0), 0.0, "硬直中也不水平移動")
+	near(r.hurt_flash_peak, Player.HURT_FLASH_PEAK, "掉坑照樣閃受傷色")
 	p.free()
 	q.free()
+	r.free()
 	# 重擊門檻 15：頓幀 110（在上限 120 內）
 	check(int(Tuning.FEEL.heavy_hurt_damage) == 15, "重擊門檻 15")
 	check(float(Tuning.FEEL.heavy_hurt_hit_stop_ms) > float(Tuning.FEEL.hurt_hit_stop_ms) and float(Tuning.FEEL.heavy_hurt_hit_stop_ms) <= HitStop.MAX_MS, "重擊頓幀 110 ms")
@@ -3038,6 +3084,7 @@ func _test_lantern_size() -> void:
 	var frames: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://assets/characters/cat/cat-parts.json")).frames
 	var lantern_frame: Dictionary = frames.lantern.frame
 	var head_frame: Dictionary = frames.head.frame
+	var paw_frame: Dictionary = frames.pawA.frame
 	var rest := CatRig.solve(rig, {"x": 0.0, "y": 0.0, "r": {}})
 	var lantern_h := CatRig.part_opaque_height(rig, image, lantern_frame) * float(rest.lantern.scale)
 	var head_h := CatRig.part_opaque_height(rig, image, head_frame) * float(rest.head.scale)
@@ -3050,6 +3097,7 @@ func _test_lantern_size() -> void:
 		var clip: Dictionary = rig.clips[clip_name]
 		var lowest := -INF
 		var touched := 0
+		var paw_gap := 999
 		for i in 31:
 			var t01 := float(i) / 30.0
 			var w := CatRig.solve(rig, CatRig.sample_clip(rig, clip_name, minf(t01, 0.999999) if clip["loop"] else t01))
@@ -3061,7 +3109,18 @@ func _test_lantern_size() -> void:
 					touched += 1
 					break
 			lowest = maxf(lowest, CatRig.part_bottom(rig, w, "lantern", image, lantern_frame, 2))
+			# 前手掌（畫在最前面）和頭（臉）隔幾格（8 原圖像素一格，取橫、直較大的那個）
+			var paw_cells := {}
+			for p in CatRig.part_points(rig, w, "pawF", image, paw_frame, 2):
+				paw_cells[Vector2i(floori(p.x / CELL), floori(p.y / CELL))] = true
+			for pc: Vector2i in paw_cells:
+				for hc: Vector2i in cells:
+					paw_gap = mini(paw_gap, maxi(absi(pc.x - hc.x), absi(pc.y - hc.y)))
 		check(touched == 0, "%s：燈籠有 %d 格碰到頭" % [clip_name, touched])
+		# QA3-09：倒下（down 0.22）、受擊（hurt 0）手掌碰到口鼻尖。受擊、倒下這三個動作手掌離臉至少 8 格（64 原圖像素 ≈ 9 遊戲 px），
+		# 其他動作至少 4 格（不退步：原本最近的是 fall 的 4 格，手在下巴下方）
+		var need := 8 if clip_name in ["hurt", "hurt_back", "down"] else 4
+		check(paw_gap >= need, "%s：前手掌離臉 %d 格（應 ≥ %d）" % [clip_name, paw_gap, need])
 		var limit := 0.0 if clip_name == "down" else -70.0
 		check(lowest <= limit, "%s：燈底最低 %.0f 原圖像素（應 ≤ %.0f，負的是離地）" % [clip_name, lowest, limit])
 	# 光心在燈芯：燈芯點 = 燈籠骨頭 × (0, 106)，站著時在腳底前方、腰的高度（不在頭上）
@@ -3327,3 +3386,39 @@ func _test_menu_font() -> void:
 			if ch.unicode_at(0) >= 0x20 and not font.has_char(ch.unicode_at(0)):
 				missing[ch] = true
 	check(missing.is_empty(), "字型缺字：%s" % "".join(missing.keys()))
+
+
+## QA3-07、QA3-08：選單美術 M3／M4 還沒來時，暫停選單、操作說明、確認框有不透明的暫用底；畫面不過亮；不畫幾何圖形
+func _test_menu_backing() -> void:
+	var no_m3 := not MenuArt.has("menu_panel")
+	var no_m4 := not MenuArt.has("settings_panel")
+	check(MenuScreen.needs_pause_backdrop("root") == no_m3 and MenuScreen.needs_pause_backdrop("confirm") == no_m3, "暫停根頁、確認框：M3 沒到才鋪暫代底")
+	check(MenuScreen.needs_pause_backdrop("settings") == no_m4 and MenuScreen.needs_pause_backdrop("controls") == no_m4, "設定、操作說明：M4 沒到才鋪暫代底")
+	check(not MenuScreen.needs_pause_backdrop("credits"), "製作名單（只在標題）不鋪")
+	# 暗：暫代底的亮度倍率比標題畫面暗，也不超過 0.4（低飽和的夜景再壓暗）
+	var tint := MenuArt.pause_backdrop_tint()
+	check(maxf(tint.r, maxf(tint.g, tint.b)) <= 0.4, "暫停暫代底夠暗（%s）" % tint)
+	check(tint.get_luminance() < MenuArt.STAND_IN_BG_TINT.get_luminance(), "比標題畫面暗")
+	check(absf(tint.r - tint.b) <= 0.06 and absf(tint.g - tint.b) <= 0.06, "顏色低飽和（%s）" % tint)
+	# 不透明：暫代底是整張不透明的 jpg；確認框的石板疊三次
+	check(ResourceLoader.exists(MenuArt.STAND_IN_BG) and MenuArt.STAND_IN_BG.ends_with(".jpg"), "暫代底用不透明的 jpg 夜景")
+	var slate := float(DialogueBox.panel_meta().dialogue_panel.get("slate_alpha", 0.87))
+	check(MenuArt.stacked_alpha(slate, 1) < 0.9, "原本的石板只有 %.2f 不透明（會透字）" % slate)
+	check(MenuArt.stacked_alpha(slate, MenuArt.OPAQUE_PASSES) >= 0.995, "疊 %d 次後 ≥ 0.995" % MenuArt.OPAQUE_PASSES)
+	var screen_src := FileAccess.get_file_as_string("res://scripts/ui/menu_screen.gd")
+	check(screen_src.contains("MenuArt.draw_plaque(self, lay.plaque, float(lay.plaque_k), a, true)"), "確認框的暫代標題牌畫成不透明")
+	check(screen_src.contains("_draw_title_root(t, 0.35, MenuArt.has(\"menu_panel\"))"), "標題確認框後面不畫選項列")
+	check(screen_src.contains("elif needs_pause_backdrop(kind()):\n\t\tMenuArt.draw_pause_backdrop(self, a)"), "暫停時先鋪暫代底")
+	# 確認框的暫代標題牌蓋住標題選項列原本的位置；選項列在確認框打開時不畫
+	var lay := MenuScreen.confirm_layout(false)
+	var plaque: Rect2 = lay.plaque
+	var first := MenuScreen.root_row_center("title", 0)
+	check(plaque.has_point(first), "第一列在確認框範圍內（所以不能畫）")
+	# 暫停選單的字（標題、夜名、四列、提示）都在畫面裡；HUD（layer 10）在暫停層（20）底下被暫代底蓋住
+	for i in MenuFlow.PAUSE_ITEMS.size():
+		var c := MenuScreen.root_row_center("pause", i)
+		check(c.y + MenuScreen.ROW_H / 2.0 <= 640.0, "暫停第 %d 列在提示上方" % i)
+	# 不畫幾何圖形
+	var art_src := FileAccess.get_file_as_string("res://scripts/ui/menu_art.gd")
+	for fn in ["draw_rect(", "draw_line(", "draw_circle(", "draw_polygon(", "draw_colored_polygon(", "draw_arc(", "draw_polyline("]:
+		check(not screen_src.contains(fn) and not art_src.contains(fn), "選單沒有 %s" % fn)

@@ -35,6 +35,8 @@ var subtitle_backing := false
 var line_until := 0.0
 var hint_until := 0.0
 var banner_until := 0.0
+## 橫幅最後幾毫秒淡出（0 = 不淡出，時間到就消失；倒下的「燈火熄了……」用）
+var banner_fade_ms := 0.0
 ## 角落的淡顯小字（目前沒有使用者：Backspace 重來改到標題的「新的旅程」）：對話框開著也看得到
 var corner_from := 0.0
 var corner_until := 0.0
@@ -444,9 +446,23 @@ static func corner_rect(open: bool, top: bool) -> Rect2:
 	return Rect2(956, 686, 300, 24)
 
 
-func show_banner(text: String, now: float, ms: float = 2600.0) -> void:
+func show_banner(text: String, now: float, ms: float = 2600.0, fade_ms: float = 0.0) -> void:
 	_banner.text = text
 	banner_until = now + ms
+	banner_fade_ms = fade_ms
+
+
+func banner_text() -> String:
+	return _banner.text if _banner else ""
+
+
+## 橫幅的不透明度：fade_ms > 0 時最後 fade_ms 毫秒線性淡到 0
+static func banner_alpha(now: float, until: float, fade_ms: float) -> float:
+	if now >= until:
+		return 0.0
+	if fade_ms <= 0.0:
+		return 1.0
+	return clampf((until - now) / fade_ms, 0.0, 1.0)
 
 
 func say(new_lines: Array, now: float) -> void:
@@ -513,6 +529,7 @@ func tick(now: float) -> void:
 	_hint.visible = hint_on and (turn == "all" or turn == "hint")
 	_dialogue.visible = turn == "all" or turn == "line"
 	_banner.visible = banner_on and (turn == "all" or turn == "banner")
+	_banner.modulate.a = banner_alpha(now, banner_until, banner_fade_ms)
 	var rows := text_rows(boss_on)
 	_hint.position.y = rows.hint
 	_dialogue.position.y = rows.dialogue

@@ -39,6 +39,8 @@ var enemies: Array = []
 var moths: Array = []
 var starfires: Array = []   # {"node": Node2D, "vx": float, "born": float}
 var next_starfire_at := 0.0
+## 放出去的星火總數（--force-death 檢查重生鎖輸入時用）
+var starfires_fired := 0
 var lantern_light: PointLight2D
 var shown_hints := {}
 var checkpoint_x := Night.HERO_START_X
@@ -64,7 +66,8 @@ const FORCE_DEATH_ARG := "--force-death"
 var force_death := false
 var death_trace := {"deaths": 0, "respawns": 0, "guard_blocked": 0, "hurt_after_guard": 0, "min_alpha": 1.0,
 	"half_alpha": 0, "air": false, "air_drop": -1.0, "rebuilt": "", "air_deaths": 0, "ground_deaths": 0,
-	"deflects": 0, "guard_alpha_min": 1.0, "hurts": 0, "hurt_alpha_min": 1.0, "impact_torso": 0.0}
+	"deflects": 0, "guard_alpha_min": 1.0, "hurts": 0, "hurt_alpha_min": 1.0, "impact_torso": 0.0,
+	"lock_presses": 0, "lock_leaks": 0, "unlock_shots": 0, "banner_left": 0.0}
 ## 整個世界的暗度（死亡時一起暗一點）
 var dark: CanvasModulate
 var dark_base := Color.WHITE
@@ -504,10 +507,16 @@ func _update_world(delta_ms: float) -> void:
 	if p.y > 720.0 + 120.0:
 		player.global_position = Vector2(Traversal.pit_return_x(player.last_safe_x, player.last_ground_x, Night.GROUND_SEGMENTS, Night.BLOCKS, Night.QUICKSAND, Night.THORN_ROWS), G - 4.0)
 		player.velocity = Vector2.ZERO
-		_hurt_player(Tuning.ACTION.fall_damage, player.global_position.x, true)
+		# 沒有攻擊者：from_x 給 NAN，不水平擊退（以前用自己的 x，恆往右推，可能推回缺口；QA3-04）
+		_hurt_player(Tuning.ACTION.fall_damage, NAN, true)
+	var locked := _actions_locked()
+	if force_death:
+		_probe_lock(locked)
 	_check_hints(p.x)
-	_check_talks(p.x)
-	_check_lamps(p.x)
+	# 重生後 350 ms 內不開對話、不吃 E、不放星火（QA3-05）
+	if not locked:
+		_check_talks(p.x)
+	_check_lamps(p.x, locked)
 	_check_thorns(p)
 	_update_traversal(delta_ms)
 	_update_enemies(delta_ms)
@@ -516,8 +525,14 @@ func _update_world(delta_ms: float) -> void:
 	# 頭目戰中倒下：舊的頭目停在原地，等鏡頭平移完重建（A5）
 	if boss_rebuild_at < 0.0:
 		_update_boss(delta_ms)
-	if Input.is_action_just_pressed("starfire"):
+	var fired_before := starfires_fired
+	if Input.is_action_just_pressed("starfire") and not locked:
 		_try_starfire()
+	if force_death and starfires_fired > fired_before:
+		if locked:
+			death_trace.lock_leaks += 1
+		elif lock_probe_stage == 1:
+			death_trace.unlock_shots += 1
 	if arena_locked and player.global_position.x < Night.ARENA_LEFT + 20.0:
 		player.global_position.x = Night.ARENA_LEFT + 20.0
 
@@ -848,13 +863,18 @@ func _safe_x(x: float, same_segment: bool = false) -> float:
 	return Traversal.safe_ground_x(x, Night.GROUND_SEGMENTS, Night.BLOCKS, Night.QUICKSAND, 70.0, Night.THORN_ROWS, same_segment)
 
 
-func _check_lamps(x: float) -> void:
+## 星火、E 互動、開對話現在鎖住了嗎（倒下中、重生後前 350 ms）
+func _actions_locked() -> bool:
+	return PlayerDeath.actions_locked(player.dying, player.input_locked, now - player.respawned_at)
+
+
+func _check_lamps(x: float, locked: bool = false) -> void:
 	for stand in Night.LAMP_STANDS:
 		if absf(x - stand.x) > 70.0:
 			continue
 		if not level.lit_lamps.has(stand.id):
 			hud.show_hint("E 點亮燈臺", now, 300.0)
-			if Input.is_action_just_pressed("interact"):
+			if Input.is_action_just_pressed("interact") and not locked:
 				level.light_lamp(stand.id)
 				checkpoint_x = stand.x
 				SaveGame.save(Night.index, SaveGame.PATH, checkpoint_x)
@@ -863,7 +883,7 @@ func _check_lamps(x: float) -> void:
 				player.energy = Tuning.ACTION.max_energy
 				hud.show_banner(stand.name, now)
 				hud.say(stand.lines, now)
-		elif Input.is_action_just_pressed("interact"):
+		elif Input.is_action_just_pressed("interact") and not locked:
 			player.health = Tuning.ACTION.max_health
 			hud.advance_dialogue(now)
 
@@ -1004,6 +1024,7 @@ func _try_starfire() -> void:
 	player.energy -= Tuning.FEEL.starfire_cost
 	next_starfire_at = now + Tuning.FEEL.starfire_cooldown_ms * passive.cooldown_mult(now)
 	_passive_fired(passive.action("starfire", now))
+	starfires_fired += 1
 	var shot := Starfire.new()
 	shot.position = player.lantern_point()
 	shot.dir = float(player.facing)
@@ -1258,7 +1279,7 @@ func _step_death(delta: float) -> void:
 	# 橫幅在燈熄那一刻才出現（A3）
 	if not death_banner_shown and t >= PlayerDeath.BANNER_AT:
 		death_banner_shown = true
-		hud.show_banner("燈火熄了……", now, PlayerDeath.BANNER_MS)
+		hud.show_banner(DEATH_BANNER, now, PlayerDeath.BANNER_MS, PlayerDeath.BANNER_FADE_MS)
 	hud.lantern_out = PlayerDeath.lamp_out(t)
 	# 化成星砂：開始那一格記下每根骨頭的位置，星砂從這些點出生
 	if death_bones.is_empty() and t >= PlayerDeath.dissolve_from(player.death_sheet != null):
@@ -1280,6 +1301,9 @@ func _step_death(delta: float) -> void:
 		_respawn_now()
 
 
+const DEATH_BANNER := "燈火熄了……"
+
+
 ## 1500 ms：在燈臺前重生（A5）。頭目戰中倒下：競技場先解鎖，頭目等鏡頭平移完再重建
 func _respawn_now() -> void:
 	respawn_cam_from = camera.get_screen_center_position()
@@ -1289,6 +1313,10 @@ func _respawn_now() -> void:
 		boss_rebuild_at = PlayerDeath.boss_rebuild_at(now)
 	player.respawn(_safe_x(checkpoint_x), now)
 	respawned_at = now
+	# 保險：空中倒下等很久時也一樣，重生那一刻「燈火熄了……」一定已經收起來（QA3-11）
+	if hud.banner_text() == DEATH_BANNER:
+		death_trace.banner_left = maxf(float(death_trace.banner_left), Hud.banner_alpha(now, hud.banner_until, hud.banner_fade_ms))
+		hud.banner_until = minf(hud.banner_until, now)
 	respawn_panning = true
 	camera.position_smoothing_enabled = false
 	hud.lantern_out = true
@@ -1494,6 +1522,7 @@ func _death_autopilot(frame: int) -> void:
 		if frame % 6 == 0:
 			Input.action_press("interact")
 		return
+	_lock_probe_press()
 	match death_stage:
 		0:
 			if frame >= 40:
@@ -1541,6 +1570,39 @@ func _death_autopilot(frame: int) -> void:
 					death_stage = 6
 
 
+## 重生鎖輸入的檢查（QA3-05）：第一次重生後，鎖住的 350 ms 裡每格都按星火和 E（能量、冷卻補滿），
+## 一發都不能放出去；解鎖後朝左（小怪在右邊）按一次，要放得出去（證明這個檢查真的按得到）
+var lock_probe_stage := 0   # 0 還沒開始／鎖住中，1 解鎖後等一發，2 做完
+var lock_probe_frames := 0
+
+
+func _lock_probe_press() -> void:
+	if death_trace.respawns != 1 or player.dying or lock_probe_stage >= 2:
+		return
+	var rt := now - player.respawned_at
+	player.energy = Tuning.ACTION.max_energy
+	next_starfire_at = 0.0
+	if PlayerDeath.input_locked(rt):
+		Input.action_press("starfire")
+		Input.action_press("interact")
+		return
+	if lock_probe_stage == 0:
+		lock_probe_stage = 1
+		player.facing = -1
+	lock_probe_frames += 1
+	if death_trace.unlock_shots > 0 or lock_probe_frames > 30:
+		lock_probe_stage = 2
+		player.facing = 1
+		return
+	if lock_probe_frames % 2 == 1:
+		Input.action_press("starfire")
+
+
+func _probe_lock(locked: bool) -> void:
+	if locked and not player.dying and (Input.is_action_just_pressed("starfire") or Input.is_action_just_pressed("interact")):
+		death_trace.lock_presses += 1
+
+
 func _force_down() -> void:
 	player.health = 1
 	_hurt_player(999, player.global_position.x - player.facing * 30.0, true)
@@ -1555,7 +1617,9 @@ static func death_trace_ok(tr: Dictionary) -> bool:
 		and float(tr.air_drop) > 0.0 and int(tr.half_alpha) == 0 and float(tr.min_alpha) <= 0.05 \
 		and int(tr.guard_blocked) > 0 and int(tr.get("deflects", 0)) > 0 and String(tr.rebuilt) == "dormant" \
 		and float(tr.get("guard_alpha_min", 0.0)) >= guard_floor and int(tr.get("hurts", 0)) >= 1 \
-		and float(tr.get("hurt_alpha_min", 0.0)) >= 0.59 and float(tr.get("impact_torso", 0.0)) <= -15.0
+		and float(tr.get("hurt_alpha_min", 0.0)) >= 0.59 and float(tr.get("impact_torso", 0.0)) <= -15.0 \
+		and int(tr.get("lock_presses", 0)) >= 5 and int(tr.get("lock_leaks", 1)) == 0 and int(tr.get("unlock_shots", 0)) >= 1 \
+		and float(tr.get("banner_left", 1.0)) <= 0.0
 
 
 func _process(_delta: float) -> void:
@@ -1753,7 +1817,7 @@ func _update_traversal(delta_ms: float) -> void:
 			player.sink = 0.0
 			player.global_position = Vector2(_safe_x(Traversal.sink_exit_x(zone, player.last_safe_x)), G - 4.0)
 			player.velocity = Vector2.ZERO
-			_hurt_player(Tuning.ACTION.fall_damage, player.global_position.x, true)
+			_hurt_player(Tuning.ACTION.fall_damage, NAN, true)
 	# 影偶：閃避撞上裂牆就撞碎
 	for i in Night.BLOCKS.size():
 		var block: Dictionary = Night.BLOCKS[i]
@@ -1768,7 +1832,7 @@ func _update_traversal(delta_ms: float) -> void:
 		elif absf(front - face) < 30.0 and not Journey.has("puppetThrust"):
 			hud.show_hint("有裂縫的牆　・　要有「影偶」的閃避才撞得碎", now)
 	# 墨線：空中按 E 把自己甩向墨鉤
-	if not player.is_on_floor() and Input.is_action_just_pressed("interact"):
+	if not player.is_on_floor() and Input.is_action_just_pressed("interact") and not _actions_locked():
 		var hook = Traversal.nearest_ink_hook(Night.HOOKS, p.x, p.y - 40.0, Journey.has("inkLine"))
 		if hook != null:
 			player.velocity = Traversal.ink_line_launch(p + Vector2(0, -40), hook)

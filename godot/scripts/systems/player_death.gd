@@ -33,9 +33,10 @@ const SMOKE_RISE_PX := 30.0
 const SMOKE_SCALE := 0.06
 const SMOKE_COLOR := Color(0.7, 0.7, 0.75, 0.5)
 const SMOKE_ABOVE_LANTERN := 10.0
-## 橫幅「燈火熄了……」在燈熄那一刻才出現
+## 橫幅「燈火熄了……」在燈熄那一刻才出現，1100 ms 起淡出、1400 ms 消失：重生（1500 ms）時已經不在（QA3-11）
 const BANNER_AT := LAMP_OUT_AT
-const BANNER_MS := 1300.0
+const BANNER_MS := 700.0
+const BANNER_FADE_MS := 300.0
 ## 世界一起暗一點（CanvasModulate × 0.82），重生後 300 ms 回來
 const WORLD_DIM := 0.82
 const DIM_FROM := 700.0
@@ -313,6 +314,12 @@ static func casting(rt: float) -> bool:
 
 static func input_locked(rt: float) -> bool:
 	return rt >= 0.0 and rt < Tuning.FEEL.respawn_input_lock_ms
+
+
+## 世界裡的按鍵動作（星火、E 點燈臺／燈臺台詞／墨線、走到村民面前開對話）能不能做：
+## 倒下中、重生後前 350 ms、主角被鎖住（player.input_locked）時都不行（QA3-05：以前只鎖了移動、跳、衝刺、攻擊、舉燈）
+static func actions_locked(dying: bool, player_locked: bool, rt: float) -> bool:
+	return dying or player_locked or input_locked(rt)
 
 
 ## 重生無敵：敵人、頭目、陷阱、掉坑在這段時間都不扣血

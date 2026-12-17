@@ -239,7 +239,7 @@ func respawn_guarded(now: float) -> bool:
 	return PlayerDeath.guarded(now, respawned_at)
 
 
-## 受傷：擊退、無敵、打斷連擊。回傳是否真的受傷。
+## 受傷：擊退、無敵、打斷連擊。回傳是否真的受傷。from_x 傳 NAN 表示沒有攻擊者（不水平擊退）
 ## knockback = false 時（堅定守序）不被打退、不打斷連擊、不播 hurt，只閃色
 func hurt(amount: int, from_x: float, now: float, ignore_invulnerable: bool = false, knockback: bool = true) -> bool:
 	if dying or respawn_guarded(now):
@@ -255,7 +255,7 @@ func hurt(amount: int, from_x: float, now: float, ignore_invulnerable: bool = fa
 	if not knockback:
 		return true
 	hurt_until = now + KNOCK_MS
-	var away := 1.0 if global_position.x >= from_x else -1.0
+	var away := knock_away(global_position.x, from_x)
 	hurt_v0 = away * 2.0 * Tuning.FEEL.hurt_knockback_px / (KNOCK_MS / 1000.0)
 	velocity = Vector2(hurt_v0, -180.0)
 	combo.reset()
@@ -265,6 +265,14 @@ func hurt(amount: int, from_x: float, now: float, ignore_invulnerable: bool = fa
 		rig.play(hurt_clip(away, facing), now, -1.0, 0.0, true)
 		rig.update_pose(now)
 	return true
+
+
+## 擊退方向：離開攻擊者那一邊（1 往右、-1 往左）。from_x 是 NAN（掉坑、深流沙，沒有攻擊者）時是 0：
+## 只閃色、小跳一下、播受擊，不水平推，免得被推回缺口（QA3-04）
+static func knock_away(x: float, from_x: float) -> float:
+	if is_nan(from_x):
+		return 0.0
+	return 1.0 if x >= from_x else -1.0
 
 
 ## 攻擊者在面前（被往後打退）播 hurt 後仰；從背後被打（往前打退）播 hurt_back 往前撲（A7 的替代做法，不改朝向）

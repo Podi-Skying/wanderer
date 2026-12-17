@@ -728,6 +728,8 @@ func _draw() -> void:
 			dy = 12.0 * (1.0 - (1.0 - (1.0 - u) * (1.0 - u)))
 	if mode == "title":
 		MenuArt.draw_background(self, 0.45 if kind() == "credits" else 1.0)
+	elif needs_pause_backdrop(kind()):
+		MenuArt.draw_pause_backdrop(self, a)
 	match kind():
 		"root":
 			if mode == "title":
@@ -736,7 +738,8 @@ func _draw() -> void:
 				_draw_pause_root(a, dy)
 		"confirm":
 			if mode == "title":
-				_draw_title_root(t, 0.35)
+				# 暫代確認框（標題牌）後面不放選項列：不會有「旅程」之類的字透出或露在框邊（QA3-08）
+				_draw_title_root(t, 0.35, MenuArt.has("menu_panel"))
 			_draw_confirm(a)
 		"settings":
 			_draw_settings(a)
@@ -746,20 +749,32 @@ func _draw() -> void:
 			_draw_credits()
 
 
+## 暫停的這一頁要不要先鋪不透明的暫代底（QA3-07）：根頁、確認框看 M3 menu_panel，設定、操作說明看 M4 settings_panel
+static func needs_pause_backdrop(page_kind: String) -> bool:
+	match page_kind:
+		"root", "confirm":
+			return not MenuArt.has("menu_panel")
+		"settings", "controls":
+			return not MenuArt.has("settings_panel")
+	return false
+
+
 func _intro_alpha(t: float, from_ms: float, length: float) -> float:
 	return clampf((t - intro_ms - from_ms) / length, 0.0, 1.0)
 
 
-func _draw_title_root(t: float, dim: float = 1.0) -> void:
+func _draw_title_root(t: float, dim: float = 1.0, rows: bool = true) -> void:
 	var ta := _intro_alpha(t, 300.0, 400.0) * dim
 	var rise := 12.0 * (1.0 - _intro_alpha(t, 300.0, 400.0))
 	MenuArt.text(self, Vector2(900, 118 + rise), "千夜旅人", 84, Color(GOLD, ta), 0, 8, 12.0)
 	MenuArt.text(self, Vector2(900, 182 + rise), "Thousand Nights Wanderer", 18, Color(PALE, 0.7 * ta), 0, 4)
 	MenuArt.draw_flourish(self, Vector2(900, 216 + rise), ta)
 	for i in items.size():
+		if not rows:
+			break
 		var ra := _intro_alpha(t, 500.0 + 60.0 * i, 200.0) * dim
 		_draw_row(root_row_center("title", i), String(MenuFlow.TITLE_LABELS[items[i]]), i == sel, 30, ra)
-	if items[sel] == "continue" and info != "":
+	if rows and items[sel] == "continue" and info != "":
 		var last := root_row_center("title", items.size() - 1)
 		MenuArt.text(self, Vector2(900, last.y + ROW_H / 2.0 + 26.0), info, 18, Color(INFO, 0.8 * ta), 0, 4)
 	_draw_hint(Vector2(1256, 698), 1, ta)
@@ -810,7 +825,7 @@ func _draw_confirm(a: float) -> void:
 	if has_panel:
 		MenuArt.draw_menu_panel(self, lay.panel, a)
 	else:
-		MenuArt.draw_plaque(self, lay.plaque, float(lay.plaque_k), a)
+		MenuArt.draw_plaque(self, lay.plaque, float(lay.plaque_k), a, true)
 	var text: Dictionary = p.text
 	MenuArt.text(self, Vector2(640, float(lay.title_y)), String(text.title), 26, Color(GOLD, a), 0, 6)
 	var lines := DialogueBox.wrap_text(String(text.body), MenuArt.font(), 20, float(lay.body_w))
