@@ -35,6 +35,7 @@ func _init() -> void:
 	_run("探索能力：流沙、裂牆、墨鉤、二段跳、空中閃避", _test_traversal)
 	_run("旅程：從第幾夜開始就有前面幾夜的能力", _test_journey)
 	_run("背景零件散放：固定種子、不出界、不連續重複", _test_prop_scatter)
+	_run("敵人走路和頭目施法有動作", _test_poses)
 	print("")
 	print("通過 %d 項，失敗 %d 項" % [passes, failures])
 	quit(1 if failures > 0 else 0)
@@ -464,6 +465,11 @@ func _test_prop_scatter() -> void:
 	check(StrawDoll.texture_for("bell-thief") == "res://assets/enemies/bell-thief-side.png", "駝鈴盜用自己的圖")
 	check(StoneGate.own_art_path(0) == "", "第一夜頭目還是石門守像")
 	check(StoneGate.own_art_path(1) == "res://assets/bosses/night2-boss.png", "第二夜頭目用鈴駝之主")
+	for i in [2, 3, 4]:
+		check(StoneGate.own_art_path(i) == "res://assets/bosses/night%d-boss.png" % (i + 1), "第%d夜頭目用自己的圖" % (i + 1))
+	check(StoneGate.own_art_path(5) == "", "第六夜頭目還沒有圖")
+	for id in ["shadow-puppet", "mask-seller", "well-hound", "ink-scribe"]:
+		check(StrawDoll.texture_for(id) == "res://assets/enemies/%s-side.png" % id, id + " 用自己的圖")
 	check(NightLevel.ground_set_dir(0) == "" and NightLevel.ground_set_dir(1) != "", "第二夜換沙路平台，第一夜照舊")
 	var desert = JSON.parse_string(FileAccess.get_file_as_string(NightLevel.ground_set_dir(1) + "desert.json"))
 	for key in ["stone_left", "stone_mid", "stone_right", "plank_mid"]:
@@ -472,3 +478,19 @@ func _test_prop_scatter() -> void:
 	check(trunks.size() == 7, "樹幹組 7 根：%d" % trunks.size())
 	check(StrawDoll.texture_for("no-such-enemy") == StrawDoll.TEXTURE_PATH, "還沒有圖的敵人借草偶圖")
 	check(PropScatter.read_set("res://assets/environment/forest/props", "none").is_empty(), "沒有零件組就回空的，照舊用整張圖")
+
+
+func _test_poses() -> void:
+	var walk := StrawDoll.pose("chase", 0.0, PI / 2.0, 0.0, 9999.0)
+	check(float(walk.lift) > 5.0 and float(walk.lean) > 0.0, "追人時身體彈起、往前傾")
+	var idle := StrawDoll.pose("idle", 0.0, 0.0, 0.0, 9999.0)
+	check(float(idle.lift) == 0.0, "待機時不彈")
+	var windup := StrawDoll.pose("windup", 0.0, 0.0, 1.0, 9999.0)
+	check(float(windup.lean) < 0.0, "出手前往後拉")
+	check(float(StrawDoll.pose("chase", 0.0, 0.0, 0.0, 50.0).lean) > 0.1, "出手瞬間往前撲")
+	var slam := StoneGate.cast_pose("windup", "slam", 1.0, 9999.0, "", 0.0)
+	check(float(slam.lift) > 15.0 and float(slam.lean) < 0.0, "砸地前舉高往後仰")
+	var charge := StoneGate.cast_pose("windup", "charge", 1.0, 9999.0, "", 0.0)
+	check(float(charge.lean) > 0.1, "衝撞前前傾")
+	var hit := StoneGate.cast_pose("active", "", 0.0, 100.0, "slam", 0.0)
+	check(float(hit.lean) > 0.0 and float(hit.sx) > 1.0, "出手時往前撲、壓扁")

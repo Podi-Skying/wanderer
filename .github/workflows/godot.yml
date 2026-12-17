@@ -64,9 +64,11 @@ jobs:
           mkdir -p "$PWD/shots7"
           timeout 300 xvfb-run -a -s "-screen 0 1280x720x24" godot --path godot --rendering-driver opengl3 --fixed-fps 60 -- --smoke-frames=900 --night=7 "--shot-dir=$PWD/shots7" 2>&1 | tail -3
           python3 .github/scripts/shots_montage.py shots7 n7-
-          mkdir -p "$PWD/shots2"
-          timeout 300 xvfb-run -a -s "-screen 0 1280x720x24" godot --path godot --rendering-driver opengl3 --fixed-fps 60 -- --smoke-frames=900 --night=2 "--shot-dir=$PWD/shots2" 2>&1 | tail -3
-          python3 .github/scripts/shots_montage.py shots2 n2-
+          for n in 3 4 5; do
+            mkdir -p "$PWD/shots$n"
+            timeout 300 xvfb-run -a -s "-screen 0 1280x720x24" godot --path godot --rendering-driver opengl3 --fixed-fps 60 -- --smoke-frames=900 --night=$n "--shot-dir=$PWD/shots$n" 2>&1 | tail -3
+            python3 .github/scripts/shots_montage.py shots$n n$n-
+          done
 
       - name: 匯出網頁版
         run: |
