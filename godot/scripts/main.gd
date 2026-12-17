@@ -1571,7 +1571,7 @@ func _death_autopilot(frame: int) -> void:
 
 
 ## 重生鎖輸入的檢查（QA3-05）：第一次重生後，鎖住的 350 ms 裡每格都按星火和 E（能量、冷卻補滿），
-## 一發都不能放出去；解鎖後朝左（小怪在右邊）按一次，要放得出去（證明這個檢查真的按得到）
+## 隔一格按一次，一發都不能放出去；解鎖後朝左（小怪在右邊）按一次，要放得出去（證明這個檢查真的按得到）
 var lock_probe_stage := 0   # 0 還沒開始／鎖住中，1 解鎖後等一發，2 做完
 var lock_probe_frames := 0
 
@@ -1583,11 +1583,15 @@ func _lock_probe_press() -> void:
 	player.energy = Tuning.ACTION.max_energy
 	next_starfire_at = 0.0
 	if PlayerDeath.input_locked(rt):
-		Input.action_press("starfire")
-		Input.action_press("interact")
+		# 隔一格按一次（每格放開再按，同一格放開又按下不算「剛按下」）
+		lock_probe_frames += 1
+		if lock_probe_frames % 2 == 1:
+			Input.action_press("starfire")
+			Input.action_press("interact")
 		return
 	if lock_probe_stage == 0:
 		lock_probe_stage = 1
+		lock_probe_frames = 0
 		player.facing = -1
 	lock_probe_frames += 1
 	if death_trace.unlock_shots > 0 or lock_probe_frames > 30:
