@@ -87,6 +87,35 @@ static func draw_at(ci: CanvasItem, key: String, field: String, at: Vector2, sca
 	draw(ci, key, anchor(key, field), at, scale_k, color, flip, rot)
 
 
+## 只畫圖上的一塊（原圖像素 src），那一塊的中心放在 at：碎石、稻草碎片這種「一張圖裡切出單顆」的粒子用。
+## 縮放一樣不超過 1 倍
+static func draw_region(ci: CanvasItem, key: String, src: Rect2, at: Vector2, scale_k: float,
+		color: Color = Color.WHITE, flip: bool = false, rot: float = 0.0) -> void:
+	var tex := texture(key)
+	if tex == null or color.a <= 0.0:
+		return
+	var k := fit_scale(scale_k)
+	if k <= 0.0:
+		return
+	ci.draw_set_transform(at, rot, Vector2(-k if flip else k, k))
+	ci.draw_texture_rect_region(tex, Rect2(-src.size / 2.0, src.size), src, color)
+	ci.draw_set_transform_matrix(Transform2D.IDENTITY)
+
+
+## 圖上 json 的「pieces」框列表（技術美術之後可以把碎石、碎片的框寫進 fx.json），沒有就回傳空的
+static func pieces(key: String) -> Array:
+	var out: Array = []
+	var list: Variant = meta(key).get("pieces", [])
+	if not (list is Array):
+		return out
+	for item in list:
+		var box: Variant = item.get("box", item) if item is Dictionary else item
+		if box is Array and box.size() >= 4:
+			out.append({"rect": Rect2(float(box[0]), float(box[1]), float(box[2]), float(box[3])),
+				"kind": String(item.get("kind", "")) if item is Dictionary else ""})
+	return out
+
+
 static func additive_material() -> CanvasItemMaterial:
 	var mat := CanvasItemMaterial.new()
 	mat.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD

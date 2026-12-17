@@ -41,15 +41,20 @@ const FEEL := {
 	"hurt_knockback_px": 60.0,
 	"hurt_invulnerable_ms": 800.0,
 	"minimum_telegraph_ms": 350.0,
-	# 小怪普通攻擊的三段節奏（#35，EnemyRhythm）：預備＝後仰（coil）＋停住（hold），出手，收招（settle）。
-	# 預備總長照資料的 windup_ms，停住那段盡量 enemy_hold_ms，後仰在 min–max 之間；停住一開始閃一下白
+	# 小怪普通攻擊的三段節奏（#35，EnemyRhythm）：預備＝後仰（coil）＋停住（hold），出手（strike），收招（settle 垂頭＋return 回待機）。
+	# 預備總長照資料的 windup_ms，停住那段盡量 enemy_hold_ms，後仰在 min–max 之間；停住一開始閃一下白。
+	# Sprint 3 第二輪（美術總監 A6）：出手 220 ms（前 70 ms 把 lunge_px 補間走完，之後定住）、
+	# 收招垂頭 230 ms、剩下到 recover_ms 結束慢慢回待機；停住最後 100 ms 抖 1.5 px。只改畫面，不改判定時機
 	"enemy_hold_ms": 350.0,
 	"enemy_coil_min_ms": 120.0,
 	"enemy_coil_max_ms": 250.0,
 	"enemy_tell_flash": 0.22,
 	"enemy_tell_flash_ms": 160.0,
-	"enemy_strike_ms": 120.0,
-	"enemy_settle_ms": 300.0,
+	"enemy_strike_ms": 220.0,
+	"enemy_lunge_ms": 70.0,
+	"enemy_settle_ms": 230.0,
+	"enemy_hold_shake_ms": 100.0,
+	"enemy_hold_shake_px": 1.5,
 	"starfire_cost": 20.0,
 	"starfire_damage": 14,
 	"starfire_speed": 760.0,

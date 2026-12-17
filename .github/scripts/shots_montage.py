@@ -64,6 +64,10 @@ else:
 dialogue_path = Path(sys.argv[1]) / "dialogue.png"
 if dialogue_path.exists():
     outputs.append(("dialogue", Image.open(dialogue_path).convert("RGB")))
+# 特效原尺寸截圖（main.gd 的 NAMED_FX_SHOTS）：頭目倒下 0.6／1.5／1.8 秒、小怪出手第 80 毫秒、小怪死亡中段，
+# 檢查沒有斜切、壓扁、橫滑拖影，面具確實裂開（Sprint 3 第二輪 #33 #34 #35）
+for fx_path in sorted(Path(sys.argv[1]).glob("fx_*.png")):
+    outputs.append((fx_path.stem, Image.open(fx_path).convert("RGB")))
 for name, img in outputs:
     buf = io.BytesIO()
     img.save(buf, "JPEG", quality=72)

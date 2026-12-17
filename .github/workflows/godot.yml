@@ -60,7 +60,8 @@ jobs:
         run: |
           set -o pipefail
           mkdir -p "$PWD/shots"
-          timeout 300 xvfb-run -a -s "-screen 0 1280x720x24" godot --path godot --rendering-driver opengl3 --fixed-fps 60 -- --smoke-frames=900 "--shot-dir=$PWD/shots" 2>&1 | tail -3
+          # 第一夜多跑 300 格：頭目倒下後 1.8 秒（fx_boss_1800）才拍得到
+          timeout 300 xvfb-run -a -s "-screen 0 1280x720x24" godot --path godot --rendering-driver opengl3 --fixed-fps 60 -- --smoke-frames=1200 "--shot-dir=$PWD/shots" 2>&1 | tail -3
           ls shots
           python3 -m pip install --quiet pillow
           python3 .github/scripts/shots_montage.py shots "" hud

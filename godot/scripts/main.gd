@@ -45,6 +45,10 @@ const SPARK_SCALE := 0.2
 const LANTERN_ENERGY := 0.9
 ## 頭目崩落動畫播完的時間；播完才接這一夜的結尾對話
 var boss_fall_done_at := -1.0
+## 鏡頭震動（頭目倒下落地那一下，#33 A1）：從 shake_at 起 shake_px、shake_ms 內衰減，加在 camera.offset
+var shake_at := -9999.0
+var shake_px := 0.0
+var shake_ms := 0.0
 var smoke_frames := -1
 var smoke_total := 0
 var shot_dir := ""
@@ -106,6 +110,7 @@ func _ready() -> void:
 	boss.announce.connect(func(text): hud.show_banner(text, now))
 	boss.phase_changed.connect(_on_boss_phase)
 	boss.defeated.connect(_on_boss_defeated)
+	boss.fall_impact.connect(_on_boss_fall_impact)
 	player = Player.new()
 	player.position = Vector2(Night.HERO_START_X, G - 2.0)
 	if resumed and SaveGame.last_checkpoint > Night.HERO_START_X and SaveGame.last_checkpoint < Night.ARENA_LEFT:
@@ -434,6 +439,7 @@ func _aim_camera() -> float:
 	if boss_view:
 		cam_x = lerpf(p.x, boss.position.x, 0.5)
 	camera.position = Vector2(cam_x, BossOutro.camera_y(boss_view, p.y))
+	camera.offset = EnemyFx.camera_shake(now - shake_at, shake_px, shake_ms)
 	# 頭目戰和崩落中鏡頭左邊界鎖在競技場（崩落時不會突然跟著主角往左甩）
 	camera.limit_left = BossOutro.camera_left(arena_locked, boss.defeated_at, now, Night.ARENA_LEFT)
 	return cam_x
@@ -621,7 +627,7 @@ func _hit_doll(doll: StrawDoll, damage: int, knock: float) -> bool:
 	if result.killed:
 		_passive_fired(passive.feed("kill", now))
 		player.energy = minf(Tuning.ACTION.max_energy, player.energy + Tuning.FEEL.lamp_shard_energy * doll.brain.arch.lamp_shards)
-		doll.die(now)
+		doll.die(now, signf(doll.position.x - player.global_position.x))
 	return true
 
 
@@ -723,6 +729,17 @@ func _on_boss_defeated() -> void:
 	level.gate_lit_at = now
 	hud.boss_ratio = -1.0
 	boss_fall_done_at = now + EnemyFx.BOSS_FALL_MS
+	# 打倒那一下頓 120 ms（比終結技 90 重一點，A1）
+	hitstop.request(EnemyFx.BOSS_DEFEAT_HITSTOP_MS)
+
+
+## 守像倒下落地：頓幀、震鏡頭（A1：560 ms 頓 60、震 8 px／250 ms）
+func _on_boss_fall_impact(hitstop_ms: float, px: float, ms: float) -> void:
+	if hitstop_ms > 0.0:
+		hitstop.request(hitstop_ms)
+	shake_at = now
+	shake_px = px
+	shake_ms = ms
 
 
 func _after_boss_fall() -> void:
@@ -768,6 +785,7 @@ func _on_player_down() -> void:
 		boss.announce.connect(func(text): hud.show_banner(text, now))
 		boss.phase_changed.connect(_on_boss_phase)
 		boss.defeated.connect(_on_boss_defeated)
+		boss.fall_impact.connect(_on_boss_fall_impact)
 		arena_locked = false
 		level.lock_arena(false)
 		camera.limit_left = 0
@@ -810,6 +828,16 @@ func _autopilot(frame: int) -> void:
 			player.global_position = Vector2(_safe_x(float(Night.THORN_ROWS[0].x) - 200.0), G - 4.0)
 	if shot_dir != "" and frame == 220 and not Night.ENEMY_SPAWNS.is_empty():
 		player.global_position = Vector2(float(Night.ENEMY_SPAWNS[0].x) - 270.0, G - 4.0)
+	# 截圖那一輪：第一隻小怪出手（拍完出手第 80 毫秒）後把它打倒，拍死亡中段（#34）；沒等到出手就在 285 格打倒
+	if shot_dir != "" and not shot_kill_done and frame >= 240 and frame < smoke_total / 3:
+		for doll in enemies:
+			if doll.alive() and absf(doll.position.x - player.global_position.x) < 420.0:
+				var since_strike: float = now - doll._strike_at
+				if (since_strike >= 140.0 and since_strike < 3000.0) or frame >= 285:
+					shot_kill_done = true
+					doll.brain.shell_intact = false
+					_hit_doll(doll, doll.brain.health + 999, Tuning.FEEL.enemy_knockback_finisher_px)
+				break
 	# 走得太慢就往前送，確保頭目戰也跑得到
 	if frame == smoke_total / 3 and x < Night.ARENA_LEFT:
 		player.global_position = Vector2(Night.ARENA_LEFT - 200.0, G - 4.0)
@@ -845,7 +873,13 @@ func _process(_delta: float) -> void:
 		var dialogue_image := get_viewport().get_texture().get_image()
 		if dialogue_image != null:
 			dialogue_image.save_png("%s/dialogue.png" % shot_dir)
-	if frame in SHOT_FRAMES or _doll_in_view() or _fx_in_view():
+	var fx_name := _fx_in_view()
+	# 頭目倒下、小怪出手和死亡（#33 #34 #35 第二輪）另存原尺寸 fx_<名字>.png，shots_montage.py 印成各自一張
+	if fx_name in NAMED_FX_SHOTS:
+		var named := get_viewport().get_texture().get_image()
+		if named != null:
+			named.save_png("%s/fx_%s.png" % [shot_dir, fx_name])
+	if frame in SHOT_FRAMES or _doll_in_view() or fx_name != "":
 		if shots_taken.has(frame):
 			return
 		shots_taken[frame] = true
@@ -904,40 +938,56 @@ func _nightshell_in_view() -> bool:
 	return true
 
 
-## 截圖用：草偶倒地到一半、頭目崩落到一半各截一張
+## 截圖用：草偶出手、倒地到一半，頭目倒下 0.6／1.5／1.8 秒各截一張
 var fx_shots := {}
+## 這幾張另外存原尺寸（看斜切、壓扁、拖影、面具有沒有裂開）
+const NAMED_FX_SHOTS := ["doll_strike", "doll", "boss_600", "boss_1500", "boss_1800"]
+## 截圖那一輪已經把第一隻小怪打倒了沒（拍死亡中段用）
+var shot_kill_done := false
 
 
-func _fx_in_view() -> bool:
+## 這一格要不要拍特效截圖，回傳名字（"" 不拍）
+func _fx_in_view() -> String:
 	var cx := camera.position.x
 	# 荊棘伸出、存檔燈臺還沒點亮、草偶出手預備（#35 起是後仰停住的姿勢，沒有地面預警）、頭目招式預備：各拍一張
 	if not fx_shots.has("thorns") and Night.thorns_out(now):
 		for row in Night.THORN_ROWS:
 			if absf(float(row.x) - cx) < 300.0:
 				fx_shots["thorns"] = true
-				return true
+				return "thorns"
 	if not fx_shots.has("lamp") and not dialogue_box.is_open():
 		for stand in Night.LAMP_STANDS:
 			if not level.lit_lamps.has(stand.id) and absf(float(stand.x) - player.global_position.x) < 200.0:
 				fx_shots["lamp"] = true
-				return true
+				return "lamp"
 	if not fx_shots.has("doll_warn"):
 		for doll in enemies:
 			if doll.alive() and now < doll.telegraph_until and now - doll.telegraph_start > 250.0:
 				fx_shots["doll_warn"] = true
-				return true
+				return "doll_warn"
 	if boss.telegraph_attack != "" and not fx_shots.has("boss_" + boss.telegraph_attack) and boss._telegraph_progress() > 0.6:
 		fx_shots["boss_" + boss.telegraph_attack] = true
-		return true
+		return "boss_" + boss.telegraph_attack
+	# 小怪出手第 80 毫秒（撲擊補間剛走完、前傾定住，A6）
+	if not fx_shots.has("doll_strike"):
+		for doll in enemies:
+			if doll.alive() and now - doll._strike_at >= 80.0 and now - doll._strike_at < 200.0 and absf(doll.position.x - cx) < 420.0:
+				fx_shots["doll_strike"] = true
+				return "doll_strike"
+	# 小怪死亡中段：面具碎片飛在空中、稻草剛噴出、身體淡到一半（A4）
 	if not fx_shots.has("doll"):
 		for doll in enemies:
 			if doll.died_at >= 0.0 and now - doll.died_at > 320.0 and doll.visible:
 				fx_shots["doll"] = true
-				return true
-	if not fx_shots.has("boss") and boss.defeated_at >= 0.0 and now - boss.defeated_at > 900.0:
-		fx_shots["boss"] = true
-		return true
-	return false
+				return "doll"
+	# 頭目倒下：600（剛砸到地面、灰塵和第一波碎石）、1500（靜止、碎石落地停住）、1780（對話前最後一格，殘骸留著）
+	if boss.defeated_at >= 0.0 and not dialogue_box.is_open():
+		var since := now - boss.defeated_at
+		for mark in [[600.0, "boss_600"], [1500.0, "boss_1500"], [1760.0, "boss_1800"]]:
+			if since >= float(mark[0]) and since < EnemyFx.BOSS_FALL_MS and not fx_shots.has(mark[1]):
+				fx_shots[mark[1]] = true
+				return String(mark[1])
+	return ""
 
 
 func _doll_in_view() -> bool:

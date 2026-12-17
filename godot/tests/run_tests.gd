@@ -73,6 +73,11 @@ func _init() -> void:
 	_run("對話選項：只有確認鍵才選定，↑↓ 到底停住不前進，選項剛出現 0.25 秒內確認無效（#31）", _test_dialogue_choice_input)
 	_run("對話台詞以字換行，劇本每句台詞和選項都不超出面板（#32）", _test_dialogue_wrap)
 	_run("小怪攻擊三段節奏（預備停住閃白→出手→收招），不畫地面預警；頭目大招預警保留（#35）", _test_enemy_attack_rhythm)
+	_run("頭目倒下：停住→晃→換跪地抬起 ease-in 砸地→彈一下→靜止；不轉不壓、最暗 0.72、落地頓幀震鏡頭（#33 A1、A3）", _test_boss_fall_timeline)
+	_run("頭目碎石：rock_chips 切單顆、兩波、落地彈一次就停不橫滑、躺一下淡出（#33 A2）", _test_boss_debris)
+	_run("小怪死亡：後仰定格淡出、面具碎片和稻草各自飛落地；其他夜有自己圖的敵人不噴稻草（#34 A4、A5）", _test_doll_death_pieces)
+	_run("小怪攻擊借走路格、出手 70 毫秒補間不瞬移、收招動到 650、變形不疊加且在 ±6%（#35 A6、A7）", _test_attack_frames_and_squash)
+	_run("B 類新圖接口：倒下四格、草偶攻擊／死亡分格圖、面具碎片、刀光（圖到了自動換）", _test_new_art_hooks)
 	print("")
 	print("通過 %d 項，失敗 %d 項" % [passes, failures])
 	quit(1 if failures > 0 else 0)
@@ -738,17 +743,26 @@ func _test_enemy_fx() -> void:
 	var h1 := EnemyFx.hurt_pose(EnemyFx.HURT_MS + 1.0)
 	check(float(h1.lean) == 0.0 and float(h1.sx) == 1.0, "後仰 180 毫秒後回正")
 	var d0 := EnemyFx.doll_death(0.0)
-	var d1 := EnemyFx.doll_death(EnemyFx.DOLL_DEATH_MS * 0.8)
 	check(not d0.done and float(d0.alpha) == 1.0, "草偶剛倒時看得見")
-	check(float(d1.rot) < -0.8 and float(d1.sink) > 5.0, "草偶往後倒、往下沉")
+	# Sprint 3 第二輪（美術總監 A4）：不再往後倒 79°、不沉進地面——後仰不超過 0.15 弧度、腳底不低於地面
+	for t in range(0, int(EnemyFx.DOLL_DEATH_MS) + 1, 10):
+		var d := EnemyFx.doll_death(float(t))
+		check(absf(float(d.lean)) <= 0.15 and not d.has("rot"), "草偶倒地 %d 毫秒後仰 %.2f ≤ 0.15" % [t, float(d.lean)])
+		check(float(d.sink) <= 0.0, "草偶倒地 %d 毫秒腳底不低於地面" % t)
+		check(float(d.sx) == 1.0 and float(d.sy) == 1.0, "草偶倒地 %d 毫秒不壓扁" % t)
 	check(EnemyFx.doll_death(EnemyFx.DOLL_DEATH_MS).done, "草偶倒地動畫會播完")
 	var m := EnemyFx.moth_death(EnemyFx.MOTH_DEATH_MS * 0.5)
 	check(float(m.drop) > 20.0 and float(m.spin) > 1.0, "提燈蛾打轉往下掉")
 	check(EnemyFx.moth_death(EnemyFx.MOTH_DEATH_MS).done, "提燈蛾墜落會播完")
-	var b0 := EnemyFx.boss_fall(100.0)
-	var b1 := EnemyFx.boss_fall(EnemyFx.BOSS_FALL_MS)
-	check(float(b0.sy) == 1.0 and absf(float(b0.shake)) > 0.0 and not b0.done, "頭目先震動再倒")
-	check(float(b1.sy) < 0.9 and float(b1.dim) < 0.6 and b1.done, "頭目崩落壓扁、變暗")
+	# Sprint 3 第二輪（美術總監 A1）：之前這裡鎖住「壓扁到 0.9 以下、變暗到 0.6 以下」，正是要拿掉的效果。
+	# 改成：先停住再晃，倒下全程等比、不轉、最暗 ≥ 0.72，播完
+	var b0 := EnemyFx.boss_fall(60.0)
+	var b1 := EnemyFx.boss_fall(300.0)
+	var b2 := EnemyFx.boss_fall(EnemyFx.BOSS_FALL_MS)
+	check(float(b0.shake) == 0.0 and absf(float(b1.shake)) > 0.0 and not b1.done, "頭目先停住（頓幀）再晃")
+	check(float(b2.sx) == float(b2.sy) and float(b2.rot) == 0.0 and b2.done, "頭目倒下等比、不轉，會播完")
+	var grey := EnemyFx.boss_fall_tint(Color.WHITE, float(b2.grey))
+	check(minf(grey.r, minf(grey.g, grey.b)) >= 0.72, "頭目倒下最暗 ≥ 0.72（%s）" % grey)
 	var bits := EnemyFx.debris(3, 8, 900.0, 100.0, 150.0, 1000.0)
 	check(bits.size() == 8, "碎屑數量對")
 	for bit in bits:
@@ -1332,16 +1346,18 @@ func _test_art_director_fixes() -> void:
 	check(HitFlash.amount(1090.0, 1090.0) == 0.0 and HitFlash.amount(2000.0, 1090.0) == 0.0, "閃完回原色")
 	check(HitFlash.PEAK < 1.0, "不整隻變成純色")
 	check(HitFlash.material() is ShaderMaterial, "閃光材質建得出來")
-	# 崩落：腳底一直貼著地面（之前沉進地面約 45 px）
-	for half_w in [60.0, 120.0]:
-		for t in [0.0, 400.0, 900.0, 1400.0, EnemyFx.BOSS_FALL_MS]:
-			var fall := EnemyFx.boss_fall(t)
-			check(not fall.has("sink"), "崩落不再往下沉")
-			var rot := float(fall.rot)
-			var hw := float(half_w)
-			var lowest := -EnemyFx.tilt_lift(rot, hw) + hw * absf(sin(rot))
-			check(absf(lowest) < 0.01, "崩落 %s 毫秒時最低點貼地（%s）" % [t, lowest])
-	check(absf(float(EnemyFx.boss_fall(EnemyFx.BOSS_FALL_MS).rot)) > 0.05, "崩落還是會傾斜")
+	# 崩落：腳底一直貼著地面（之前沉進地面約 45 px）。
+	# Sprint 3 第二輪（美術總監 A1）：之前這裡要求「崩落還是會傾斜」，整張圖轉 7° 就是總監截圖的斜切；
+	# 改成倒下全程 rotation == 0、sx == sy、腳底不低於地面（lift ≥ 0，只會抬起再落下）
+	for mode in [EnemyFx.FALL_SINGLE, EnemyFx.FALL_POSE, EnemyFx.FALL_ART]:
+		for t in [0.0, 400.0, 900.0, 1400.0, EnemyFx.BOSS_FALL_MS, 3000.0]:
+			var fall := EnemyFx.boss_fall(t, mode)
+			check(not fall.has("sink") and not fall.has("dim"), "崩落不再往下沉、不再乘暗")
+			check(float(fall.rot) == 0.0, "%s 崩落 %s 毫秒不旋轉" % [mode, t])
+			check(float(fall.sx) == 1.0 and float(fall.sy) == 1.0, "%s 崩落 %s 毫秒等比" % [mode, t])
+			check(float(fall.lift) >= 0.0, "%s 崩落 %s 毫秒腳底不低於地面" % [mode, t])
+	var gate_src := FileAccess.get_file_as_string("res://scripts/boss/stone_gate.gd")
+	check(gate_src != "" and not gate_src.contains("tilt_lift") and not gate_src.contains("fall.dim"), "石門守像不再斜抬、不再乘暗")
 	var m := StoneGate.MIST_TINT
 	check(m.b > m.r and StoneGate.MIST_ALPHA <= 0.6, "霧波偏冷、半透明，和白貓分開")
 
@@ -2157,12 +2173,14 @@ func _test_enemy_attack_rhythm() -> void:
 	var s1 := EnemyRhythm.phase("recover", 99999.0, total, 80.0)
 	check(s0.name == "strike" and s1.name == "strike", "出手那一刻")
 	check(float(EnemyRhythm.pose(s1, 0.0).lean) > 0.15, "出手往前撲")
-	# 收招：慢慢回正
-	var r0 := EnemyRhythm.phase("recover", 99999.0, total, 130.0)
-	var r1 := EnemyRhythm.phase("recover", 99999.0, total, 380.0)
-	check(r0.name == "settle" and r1.name == "settle", "出手後收招")
+	# 收招：垂頭（settle）再慢慢回待機（return），一直動到 recover_ms 結束（第二輪 A6：之前 420 毫秒後就沒有動作）
+	var r0 := EnemyRhythm.phase("recover", 99999.0, total, 260.0)
+	var r1 := EnemyRhythm.phase("recover", 99999.0, total, 440.0)
+	var r2 := EnemyRhythm.phase("recover", 99999.0, total, 600.0)
+	check(r0.name == "settle" and r1.name == "settle" and r2.name == "return", "出手後收招：垂頭再回待機")
 	check(float(EnemyRhythm.pose(r1, 0.0).lean) < float(EnemyRhythm.pose(r0, 0.0).lean), "收招慢慢回正")
-	check(EnemyRhythm.phase("recover", 99999.0, total, 600.0).name == "", "收招完站好")
+	check(float(EnemyRhythm.pose(r2, 0.0).lean) < float(EnemyRhythm.pose(r1, 0.0).lean), "回待機繼續回正")
+	check(EnemyRhythm.phase("recover", 99999.0, total, 650.0).name == "", "收招完站好")
 	check(EnemyRhythm.phase("stagger", 99999.0, total, 50.0).name == "", "出手時被打成硬直：不再擺出手姿勢")
 	# 草偶真的用這套姿勢；預備中的硬直照舊抖
 	near(float(StrawDoll.pose("windup", 0.0, 0.0, h0).lean), float(EnemyRhythm.pose(h0, 0.0).lean), "草偶預備姿勢照節奏", 0.001)
@@ -2175,3 +2193,320 @@ func _test_enemy_attack_rhythm() -> void:
 	events = brain.step(_enemy_input(dur, 100.0, 140.0)).events
 	check(_types(events) == ["strike"], "預備完出手")
 	check(EnemyRhythm.phase(brain.mode, 99999.0, dur, 0.0).name == "strike", "出手後進入撲擊姿勢")
+
+
+
+func _test_boss_fall_timeline() -> void:
+	var m := EnemyFx.FALL_POSE
+	# 0–120 停住（頓幀那一格），門心放大到 0.3、全亮，hit_spark 一閃
+	var f0 := EnemyFx.boss_fall(0.0, m)
+	check(String(f0.frame) == "" and float(f0.shake) == 0.0 and float(f0.lift) == 0.0, "0 毫秒停在被打倒那一格")
+	near(float(f0.heart_k), 0.3, "門心放大到 0.3 倍")
+	check(float(f0.heart_a) == 1.0 and float(f0.spark_a) > 0.9, "門心全亮、hit_spark 一閃")
+	near(EnemyFx.boss_fall(119.0, m).shake, 0.0, "120 毫秒前不晃")
+	# 120–450 只左右晃（≤ 6 px，越晃越小），不轉、不壓
+	var max_early := 0.0
+	var max_late := 0.0
+	for t in range(120, 450, 5):
+		var f := EnemyFx.boss_fall(float(t), m)
+		check(absf(float(f.shake)) <= 6.0, "晃動 ≤ 6 px（%d 毫秒）" % t)
+		if t < 250:
+			max_early = maxf(max_early, absf(float(f.shake)))
+		elif t > 350:
+			max_late = maxf(max_late, absf(float(f.shake)))
+	check(max_early > 2.0 and max_late < max_early * 0.5, "晃動幅度衰減（前段 %.1f、後段 %.1f）" % [max_early, max_late])
+	check(String(EnemyFx.boss_fall(449.0, m).frame) == "", "450 前還是被打倒那一格")
+	# 450 換跪地、抬 28 px，110 ms ease-in 落到地面（越掉越快）
+	var f450 := EnemyFx.boss_fall(450.0, m)
+	check(String(f450.frame) == "pose_5" and float(f450.shake) == 0.0, "450 換跪地、不再晃")
+	near(float(f450.lift), 28.0, "換圖當下抬 28 px")
+	var a := float(EnemyFx.boss_fall(450.0, m).lift) - float(EnemyFx.boss_fall(505.0, m).lift)
+	var b := float(EnemyFx.boss_fall(505.0, m).lift) - float(EnemyFx.boss_fall(559.0, m).lift)
+	check(a < b, "落下越掉越快（ease-in：前半掉 %.1f、後半掉 %.1f）" % [a, b])
+	near(float(EnemyFx.boss_fall(560.0, m).lift), 0.0, "560 落到地面")
+	check(float(EnemyFx.boss_fall(630.0, m).lift) > 2.0, "落地彈一下")
+	for t in [700.0, 900.0, 1500.0, 1799.0, 1800.0, 5000.0]:
+		var f := EnemyFx.boss_fall(t, m)
+		check(String(f.frame) == "pose_5" and float(f.lift) == 0.0 and float(f.shake) == 0.0, "%d 毫秒靜止跪地（對話中留著當殘骸）" % t)
+	# 顏色：450 前原色，450–1300 漸變到冷灰，最暗 ≥ 0.72（不再乘到 55%）
+	near(float(EnemyFx.boss_fall(400.0, m).grey), 0.0, "450 前不變色")
+	near(float(EnemyFx.boss_fall(1300.0, m).grey), 1.0, "1300 變到冷灰")
+	var cold := EnemyFx.boss_fall_tint(Color.WHITE, 1.0)
+	check(cold.b >= cold.r and minf(cold.r, minf(cold.g, cold.b)) >= 0.72, "冷灰 %s 最暗 ≥ 0.72" % cold)
+	# 門心 450–600 熄
+	check(float(EnemyFx.boss_fall(450.0, m).heart_a) > 0.3 and float(EnemyFx.boss_fall(600.0, m).heart_a) == 0.0, "門心 450–600 熄滅")
+	# 落地衝擊：560 頓 60、震 8 px／250 ms，只觸發一次
+	var hits := EnemyFx.boss_fall_impacts(m)
+	check(hits.size() == 1 and float(hits[0].at) == 560.0 and float(hits[0].hitstop) == 60.0, "560 落地頓幀 60")
+	check(float(hits[0].shake_px) == 8.0 and float(hits[0].shake_ms) == 250.0, "落地鏡頭震 8 px、250 毫秒")
+	check(EnemyFx.crossed(550.0, 566.0, 560.0) and not EnemyFx.crossed(560.0, 576.0, 560.0), "落地只觸發一次")
+	check(EnemyFx.BOSS_DEFEAT_HITSTOP_MS == 120.0 and EnemyFx.BOSS_DEFEAT_HITSTOP_MS <= HitStop.MAX_MS, "打倒頓幀 120（不超過上限）")
+	check(EnemyFx.BOSS_FALL_MS == 1800.0, "總長維持 1.8 秒，結尾對話時機不變")
+	# 鏡頭震動衰減到 0
+	var c0 := EnemyFx.camera_shake(5.0, 8.0, 250.0)
+	check(c0.length() > 0.0 and absf(c0.x) <= 8.0 and absf(c0.y) <= 4.0, "鏡頭震 ≤ 8 px")
+	check(EnemyFx.camera_shake(250.0, 8.0, 250.0) == Vector2.ZERO and EnemyFx.camera_shake(-1.0, 8.0, 250.0) == Vector2.ZERO, "震完回原位")
+	check(EnemyFx.camera_shake(200.0, 8.0, 250.0).length() <= 8.0 * 0.2 * 1.2, "震動越來越小")
+	# 只有一張圖的頭目（第二到七夜）：不換圖、不抬，但晃、變灰、落地衝擊照樣
+	var single := EnemyFx.boss_fall(500.0, EnemyFx.FALL_SINGLE)
+	check(String(single.frame) == "" and float(single.lift) == 0.0, "只有一張圖：不換圖、不抬")
+	# A3：灰塵 560 左右各一張，0.42 倍、0.7 不透明，往外移、放大、淡出
+	var d0 := EnemyFx.boss_dust(560.0, 120.0, 400.0, m)
+	check(d0.size() == 2 and absf(float(d0[0].scale) - 0.42) < 0.01 and absf(float(d0[0].alpha) - 0.7) < 0.01, "落地兩側灰塵 0.42 倍、0.7")
+	check(float(d0[0].x) < 0.0 and float(d0[1].x) > 0.0, "左右各一張")
+	var d1 := EnemyFx.boss_dust(1000.0, 120.0, 400.0, m)
+	check(absf(float(d1[1].x)) > absf(float(d0[1].x)) + 40.0 and float(d1[1].scale) > 0.5 and float(d1[1].alpha) < 0.2, "灰塵往外移 60 px、放大到 0.55、淡出")
+	check(EnemyFx.boss_dust(400.0, 120.0, 400.0, m).is_empty(), "落地前沒有灰塵（拿掉一路長大的那組）")
+	var land := EnemyFx.boss_wave2_land_ms(120.0, 400.0, m)
+	var d2 := EnemyFx.boss_dust(land + 10.0, 120.0, 400.0, m)
+	check(d2.size() >= 1 and float(d2[d2.size() - 1].x) == 0.0 and float(d2[d2.size() - 1].scale) < 0.4, "第二波碎石落地補一張置中小灰塵（約 %d 毫秒）" % int(land))
+	# 守像程式：倒下時 rotation、scale 都照 boss_fall（0、等比），換圖照 frame
+	var gate_src := FileAccess.get_file_as_string("res://scripts/boss/stone_gate.gd")
+	check(gate_src.contains("sprite.rotation = float(fall.rot)") and gate_src.contains("base_scale * float(fall.sx), base_scale * float(fall.sy)"), "守像倒下照 boss_fall 擺（不轉、等比）")
+	var main_src := FileAccess.get_file_as_string("res://scripts/main.gd")
+	check(main_src.contains("hitstop.request(EnemyFx.BOSS_DEFEAT_HITSTOP_MS)") and main_src.contains("camera.offset = EnemyFx.camera_shake("), "main 接上打倒頓幀和鏡頭震動")
+
+
+func _test_boss_debris() -> void:
+	var rock := Rect2(0, 0, 405, 277)
+	for r in EnemyFx.ROCK_PIECES:
+		check(rock.encloses(r) and r.size.x < 120.0 and r.size.y < 120.0, "碎石框 %s 在 rock_chips 裡、是單顆不是整團" % r)
+	check(FxArt.meta("rock_chips").get("w", 0) == 405 and FxArt.meta("rock_chips").get("h", 0) == 277, "rock_chips 尺寸 405×277（框照這張圖量的）")
+	for mode in [EnemyFx.FALL_POSE, EnemyFx.FALL_ART]:
+		var pieces := EnemyFx.boss_pieces(120.0, 400.0, mode)
+		check(pieces.size() == (11 if mode == EnemyFx.FALL_ART else 10), "%s 碎石兩波 %d 顆" % [mode, pieces.size()])
+		for i in pieces.size():
+			var pc: Dictionary = pieces[i]
+			check(float(pc.scale) <= 0.42, "碎石縮放 ≤ 0.42")
+			if i < 6:
+				check(float(pc.start) == 560.0 and float(pc.v0.y) < -200.0, "第一波 560 毫秒往上噴")
+				check(signf(float(pc.v0.x)) == signf(float(pc.p0.x)) and absf(float(pc.v0.x)) >= 120.0, "第一波往外噴")
+			else:
+				check(float(pc.start) >= 900.0 and absf(float(pc.v0.x)) <= 40.0 and float(pc.p0.y) <= -300.0, "第二波從拱門高度往下掉")
+	# 每顆：不掉到地面下、落地彈一次、第二次碰地停住、停了以後不滑、躺 500 毫秒後 300 毫秒淡出
+	var pieces := EnemyFx.boss_pieces(120.0, 400.0, EnemyFx.FALL_POSE)
+	for i in pieces.size():
+		var pc: Dictionary = pieces[i]
+		var r := float(pc.r)
+		var stop := EnemyFx.piece_stop_ms(pc)
+		var landings := 0
+		var was_low := false
+		for t in range(0, int(stop) + 40, 4):
+			var st := EnemyFx.piece_state(pc, float(t))
+			check(float(st.pos.y) <= -r + 0.01, "碎石 %d 在 %d 毫秒沒掉到地面下" % [i, t])
+			var low := absf(float(st.pos.y) + r) < 0.5
+			if low and not was_low:
+				landings += 1
+			was_low = low
+		check(landings >= 1 and landings <= 2, "碎石 %d 落地彈一次（碰地 %d 次）" % [i, landings])
+		var s0 := EnemyFx.piece_state(pc, stop + 20.0)
+		var s1 := EnemyFx.piece_state(pc, stop + 450.0)
+		check(s0.stopped and s0.pos == s1.pos and float(s0.rot) == float(s1.rot), "碎石 %d 停住後不橫滑、不轉" % i)
+		check(float(s1.alpha) == 1.0 and float(EnemyFx.piece_state(pc, stop + 650.0).alpha) < 1.0, "躺 500 毫秒才淡")
+		near(float(EnemyFx.piece_state(pc, stop + 801.0).alpha), 0.0, "300 毫秒淡完")
+	# 第一波彈起來那一下真的離地
+	var pc0: Dictionary = pieces[0]
+	var mid := (EnemyFx.piece_stop_ms(pc0) + 380.0) / 2.0
+	var hop := false
+	for t in range(0, int(EnemyFx.piece_stop_ms(pc0)), 4):
+		var st := EnemyFx.piece_state(pc0, float(t))
+		if st.landed and float(st.pos.y) < -float(pc0.r) - 1.0:
+			hop = true
+	check(hop, "碰地後彈起來一次（%d）" % int(mid))
+	# 守像程式不再把整張 rock_chips 當一顆碎片畫
+	var gate_src := FileAccess.get_file_as_string("res://scripts/boss/stone_gate.gd")
+	check(gate_src.contains("draw_region(layer, \"rock_chips\"") and not gate_src.contains("EnemyFx.debris("), "碎石用 draw_region 切單顆")
+
+
+func _test_doll_death_pieces() -> void:
+	# 身體：0–90 停住；90–220 換走路第 3 格、退 10 px、後仰到 0.12 後停住；220–420 淡出
+	var d0 := EnemyFx.doll_death(50.0)
+	check(int(d0.frame) == -1 and float(d0.alpha) == 1.0, "頓幀時停在被打倒那一格")
+	var d1 := EnemyFx.doll_death(220.0)
+	check(int(d1.frame) == 3 and absf(float(d1.shift) - 10.0) < 0.01 and absf(float(d1.lean) - 0.12) < 0.001, "220 毫秒：第 3 格、退 10 px、後仰 0.12")
+	near(float(EnemyFx.doll_death(300.0).lean), 0.12, "之後停住不再倒")
+	check(float(EnemyFx.doll_death(320.0).alpha) > 0.5 and float(EnemyFx.doll_death(420.0).alpha) == 0.0, "220–420 淡出")
+	# 碎片：不用中間那塊正面大面具；S1 面具碎片 120 毫秒從頭部往後上方彈出，S2–S6 稻草 240 毫秒從身體中心噴
+	var big_mask := Rect2(255, 40, 220, 260)
+	for r in EnemyFx.STRAW_PIECES:
+		check(Rect2(0, 0, 487, 344).encloses(r) and not r.intersects(big_mask), "稻草框 %s 不含中間的大面具" % r)
+	var pieces := EnemyFx.doll_pieces(150.0, 1.0)
+	check(pieces.size() == 6, "六塊碎片")
+	check(float(pieces[0].start) == 120.0 and float(pieces[0].p0.y) < -100.0 and float(pieces[0].v0.x) > 0.0, "面具碎片 120 毫秒從頭部往背對主角的方向彈出")
+	for i in range(1, 6):
+		check(float(pieces[i].start) == 240.0 and absf(float(pieces[i].p0.y) + 75.0) < 0.1, "稻草 240 毫秒從身體中心噴")
+	# 各自飛：同一時間速度、方向不一樣（不是一張貼紙一起平移）
+	var at := EnemyFx.pieces_at(pieces, 420.0)
+	var dirs := {}
+	for st in at:
+		dirs[signf(float(st.pos.x))] = true
+	check(at.size() == 6 and dirs.size() == 2, "碎片往左右兩邊各自飛")
+	check(Vector2(at[1].pos - at[2].pos).length() > 10.0, "碎片位置各不相同")
+	# 落地就停（稻草不彈），不掉到地面下；所有碎片在 DOLL_DEATH_MS 前淡完
+	for k in [1.0, 1.25]:
+		for pc in EnemyFx.doll_pieces(150.0 * k, k):
+			var stop := EnemyFx.piece_stop_ms(pc)
+			for t in range(0, int(stop) + 20, 5):
+				check(float(EnemyFx.piece_state(pc, float(t)).pos.y) <= -float(pc.r) + 0.01, "碎片不掉到地面下")
+			var s0 := EnemyFx.piece_state(pc, stop + 10.0)
+			check(s0.stopped and s0.pos == EnemyFx.piece_state(pc, stop + 300.0).pos, "碎片落地就停")
+			check(float(pc.start) + stop + 650.0 < EnemyFx.DOLL_DEATH_MS, "碎片在倒地動畫播完前淡完（大小 %.2f）" % k)
+	# 灰塵、火花
+	check(float(EnemyFx.doll_dust(200.0, true).alpha) == 0.0 and absf(float(EnemyFx.doll_dust(300.0, true).alpha) - 0.45) < 0.01, "300 毫秒腳邊灰塵 0.45")
+	check(float(EnemyFx.doll_dust(300.0, true).scale) == 0.16 and float(EnemyFx.doll_dust(300.0, false).scale) == 0.18, "草偶灰塵 0.16、其他 0.18")
+	check(EnemyFx.death_spark(0.0) == 1.0 and EnemyFx.death_spark(120.0) == 0.0, "其他敵人倒下 hit_spark 一閃 120 毫秒")
+	# A5：分種類——有自己側面圖的敵人不噴稻草；用草偶圖（含借圖染色）的才噴
+	var own := 0
+	var straw := 0
+	for def in Night.all:
+		for spawn in def.get("enemies", []):
+			var arch: Dictionary = spawn.get("archetype", {})
+			var path := StrawDoll.texture_for(str(arch.get("id", "")))
+			if path == StrawDoll.TEXTURE_PATH:
+				straw += 1
+				check(StrawDoll.sheds_straw(path), "%s 用草偶圖：噴稻草" % arch.get("id", ""))
+			else:
+				own += 1
+				check(not StrawDoll.sheds_straw(path), "%s 有自己的圖：不噴稻草面具" % arch.get("id", ""))
+	check(own > 0 and straw > 0, "七夜裡兩種都有（自己圖 %d、草偶圖 %d）" % [own, straw])
+	check(not StrawDoll.sheds_straw("res://assets/enemies/bell-thief-side.png"), "駝鈴盜不噴稻草")
+	var doll_src := FileAccess.get_file_as_string("res://scripts/enemies/straw_doll.gd")
+	check(not doll_src.contains("draw_at(self, \"straw_scraps\""), "不再整張 straw_scraps 貼在身上")
+	check(doll_src.contains("if straw():") and doll_src.contains("not straw()"), "死亡碎片照種類分")
+
+
+func _test_attack_frames_and_squash() -> void:
+	var total := 520.0
+	var coil := EnemyRhythm.coil_ms(total)
+	# 借走路格：預備第 3 格、出手和垂頭第 4 格、回待機第 0 格
+	check(int(EnemyRhythm.pose(EnemyRhythm.phase("windup", 10.0, total, 99999.0), 0.0).frame) == 3, "預備第 3 格（雙腳併攏）")
+	check(int(EnemyRhythm.pose(EnemyRhythm.phase("windup", total - 1.0, total, 99999.0), 0.0).frame) == 3, "停住第 3 格")
+	check(int(EnemyRhythm.pose(EnemyRhythm.phase("recover", 99999.0, total, 10.0), 0.0).frame) == 4, "出手第 4 格（大跨步）")
+	check(int(EnemyRhythm.pose(EnemyRhythm.phase("recover", 99999.0, total, 300.0), 0.0).frame) == 4, "垂頭第 4 格")
+	check(int(EnemyRhythm.pose(EnemyRhythm.phase("recover", 99999.0, total, 500.0), 0.0).frame) == 0, "回待機第 0 格")
+	# 預備：往後傾到 -0.18、退 8 px，拿掉 1.08 拉高（sy ≤ 1.04）
+	var hold := EnemyRhythm.pose(EnemyRhythm.phase("windup", coil + 20.0, total, 99999.0), 0.0)
+	near(float(hold.lean), -0.18, "後仰到 -0.18")
+	near(float(hold.shift), -8.0, "重心往後退 8 px")
+	check(float(hold.sy) <= 1.04 and float(hold.sx) >= 0.98, "預備拉高 ≤ 4%")
+	# 停住：前段完全不動，只有最後 100 毫秒抖 ≤ 1.5 px
+	var still := true
+	for t in range(int(coil) + 1, int(total) - 100, 10):
+		var p := EnemyRhythm.pose(EnemyRhythm.phase("windup", float(t), total, 99999.0), float(t) * 3.1)
+		still = still and absf(float(p.shift) + 8.0) < 0.001 and float(p.lean) == -0.18
+	check(still, "停住前段完全不動（這一拍最好讀）")
+	var shook := 0.0
+	for t in range(int(total) - 99, int(total), 3):
+		var p := EnemyRhythm.pose(EnemyRhythm.phase("windup", float(t), total, 99999.0), float(t) * 7.0)
+		shook = maxf(shook, absf(float(p.shift) + 8.0))
+	check(shook > 0.2 and shook <= 1.5, "最後 100 毫秒抖 %.2f px（≤ 1.5）" % shook)
+	# 出手：一格內前傾 0.22；撲擊距離 70 毫秒內補間走完（不再一格瞬移），之後定住到 220
+	var s0 := EnemyRhythm.pose(EnemyRhythm.phase("recover", 99999.0, total, 0.0), 0.0)
+	check(float(s0.lean) == 0.22 and float(s0.lag) == 1.0, "出手那一格前傾 0.22，圖還在原地（撲擊距離還沒走）")
+	var s35 := EnemyRhythm.pose(EnemyRhythm.phase("recover", 99999.0, total, 35.0), 0.0)
+	check(float(s35.lag) > 0.0 and float(s35.lag) < 0.5, "35 毫秒走了一大半（ease-out）")
+	var s70 := EnemyRhythm.pose(EnemyRhythm.phase("recover", 99999.0, total, 70.0), 0.0)
+	var s200 := EnemyRhythm.pose(EnemyRhythm.phase("recover", 99999.0, total, 200.0), 0.0)
+	check(float(s70.lag) == 0.0 and float(s200.lag) == 0.0 and float(s200.lean) == 0.22, "70 毫秒走完、定住到 220")
+	var prev := 2.0
+	var mono := true
+	for t in range(0, 71, 5):
+		var lag := float(EnemyRhythm.pose(EnemyRhythm.phase("recover", 99999.0, total, float(t)), 0.0).lag)
+		mono = mono and lag <= prev
+		prev = lag
+	check(mono, "撲擊補間一路往前，不倒退")
+	check(Tuning.FEEL.enemy_strike_ms == 220.0 and Tuning.FEEL.enemy_lunge_ms == 70.0, "出手 220、撲擊補間 70")
+	# 收招：垂頭 0.22 → 0.12、sy 0.97，再回待機；一直動到 recover_ms（650）
+	var e450 := EnemyRhythm.pose(EnemyRhythm.phase("recover", 99999.0, total, 449.0), 0.0)
+	check(absf(float(e450.lean) - 0.12) < 0.01 and absf(float(e450.sy) - 0.97) < 0.01, "垂頭到 0.12、sy 0.97")
+	var e640 := EnemyRhythm.pose(EnemyRhythm.phase("recover", 99999.0, total, 640.0), 0.0)
+	check(float(e640.lean) < 0.01 and float(e640.lean) >= 0.0, "650 前回到待機")
+	# 判定時機、預備總長、資料都沒動（第一輪的切法保留）
+	check(Tuning.FEEL.enemy_hold_ms == 350.0 and EnemyRhythm.hold_ms(total) == 350.0, "停住時間照第一輪（350）")
+	var doll_src := FileAccess.get_file_as_string("res://scripts/enemies/straw_doll.gd")
+	check(doll_src.contains("position.x += float(event.direction) * float(event.lunge_px)"), "判定照舊用出手那一刻撲擊後的位置")
+	check(not doll_src.contains("\"ground_warn\""), "小怪還是不畫地面預警（第一輪 #35，總監決定）")
+	# A7：每一段、每一種模式的壓扁拉長都在 ±6%；受擊時只取受擊那一組，不和攻擊相乘
+	for nm in ["coil", "hold", "strike", "settle", "return"]:
+		for p in [0.0, 0.5, 1.0]:
+			var pz := EnemyRhythm.pose({"name": nm, "p": p, "t": p * 200.0, "dur": 200.0}, 0.0)
+			check(absf(float(pz.sx) - 1.0) <= 0.0601 and absf(float(pz.sy) - 1.0) <= 0.0601, "%s 變形在 ±6%%" % nm)
+	for mode in ["patrol", "chase", "idle", "stagger", "windup"]:
+		for ph in [0.0, PI / 2.0, PI]:
+			var pz := StrawDoll.pose(mode, 100.0, ph, EnemyRhythm.phase(mode, 300.0, total, 99999.0))
+			for hs in [-1.0, 0.0, 45.0, 90.0, 179.0]:
+				var b := StrawDoll.blend(pz, EnemyFx.hurt_pose(hs), 1.0)
+				check(absf(float(b.sx) - 1.0) <= 0.0601 and absf(float(b.sy) - 1.0) <= 0.0601, "%s 疊受擊 %s 毫秒仍在 ±6%%" % [mode, hs])
+	var strike_pz := StrawDoll.pose("recover", 0.0, 0.0, EnemyRhythm.phase("recover", 99999.0, total, 100.0))
+	var hurt := EnemyFx.hurt_pose(90.0)
+	var mixed := StrawDoll.blend(strike_pz, hurt, 1.0)
+	near(float(mixed.sx), float(hurt.sx), "受擊優先：只用受擊的 sx（不乘攻擊的 1.06）", 0.0001)
+	near(float(mixed.lean), float(hurt.lean), "受擊優先：只用受擊的傾斜", 0.0001)
+	var calm := StrawDoll.blend(strike_pz, EnemyFx.hurt_pose(-1.0), 1.25)
+	near(float(calm.shift), float(strike_pz.shift) * 1.25, "沒被打時用攻擊姿勢（位移乘大小）", 0.0001)
+	# 頭目：施法變形和受擊不相乘，有姿勢圖時施法壓扁只留三成，夾在 ±6%
+	var cast := StoneGate.cast_pose("active", "", 0.0, 100.0, "slam", 0.0)
+	var bs := StoneGate.body_scale(cast, EnemyFx.hurt_pose(-1.0), 0.3)
+	near(bs.x, 1.0 + (float(cast.sx) - 1.0) * 0.3, "有姿勢圖時施法 sx 乘 0.3", 0.0001)
+	var bh := StoneGate.body_scale(cast, EnemyFx.hurt_pose(90.0), 1.0)
+	near(bh.x, 1.0 + (float(EnemyFx.hurt_pose(90.0).sx) - 1.0) * 0.5, "頭目受擊優先，不乘施法", 0.0001)
+	for attack in ["slam", "rockfall", "mist_wave", "charge", "volley", ""]:
+		for p in [0.0, 1.0]:
+			var pz := StoneGate.cast_pose("windup", attack, p, 100.0, "slam", 0.0)
+			var v := StoneGate.body_scale(pz, EnemyFx.hurt_pose(45.0 if p > 0.5 else -1.0), 1.0)
+			check(absf(v.x - 1.0) <= 0.0601 and absf(v.y - 1.0) <= 0.0601, "頭目 %s 變形在 ±6%%" % attack)
+
+
+func _test_new_art_hooks() -> void:
+	# 頭目倒下四格（B1、B2）：100 fall_1 → 450 fall_2 → 950 fall_3 → 1250 fall_4，對話中留著
+	var art := EnemyFx.FALL_ART
+	check(String(EnemyFx.boss_fall(50.0, art).frame) == "", "B 圖：一開始停在被打倒那一格")
+	check(String(EnemyFx.boss_fall(200.0, art).frame) == "fall_1", "B 圖：100 起 fall_1 失衡後仰")
+	check(String(EnemyFx.boss_fall(600.0, art).frame) == "fall_2", "B 圖：450 起 fall_2 跪倒")
+	check(String(EnemyFx.boss_fall(1000.0, art).frame) == "fall_3", "B 圖：950 起 fall_3 崩碎")
+	check(String(EnemyFx.boss_fall(1300.0, art).frame) == "fall_4" and String(EnemyFx.boss_fall(9000.0, art).frame) == "fall_4", "B 圖：1250 起 fall_4 殘骸，一直留著")
+	near(float(EnemyFx.boss_fall(450.0, art).recoil), -12.0, "B 圖：fall_1 往後退 12 px")
+	check(absf(float(EnemyFx.boss_fall(300.0, art).shake)) <= 4.0, "B 圖：晃 ≤ 4 px")
+	var hits := EnemyFx.boss_fall_impacts(art)
+	check(hits.size() == 2 and float(hits[1].at) == 1250.0 and float(hits[1].shake_px) == 4.0, "B 圖：1250 殘骸再震 4 px")
+	check(EnemyFx.boss_dust(1260.0, 120.0, 400.0, art).size() >= 1, "B 圖：1250 中央灰塵")
+	var good := {}
+	for i in range(1, 5):
+		good["fall_%d" % i] = {"w": 700, "h": 760, "base_x": 350, "base_y": 740}
+	check(StoneGate.has_fall_frames(good), "fall.json 四格齊全才換")
+	good.erase("fall_3")
+	check(not StoneGate.has_fall_frames(good), "少一格就照舊用 pose_5")
+	var gate_src := FileAccess.get_file_as_string("res://scripts/boss/stone_gate.gd")
+	check(gate_src.contains("res://assets/bosses/night1-fall/") and gate_src.contains("fall_mode = EnemyFx.FALL_ART"), "守像會找 night1-fall/fall.json")
+	check(not ResourceLoader.exists("res://assets/bosses/night1-fall/fall_1.png") or FileAccess.file_exists("res://assets/bosses/night1-fall/fall.json"), "倒下四格有圖就有 json")
+	# 草偶死亡三格（B3）：90 death_1 → 230 death_2 → 430 death_3 → 880–1180 淡出
+	check(String(EnemyFx.doll_death(100.0, true).sheet) == "death" and int(EnemyFx.doll_death(100.0, true).frame) == 0, "B 圖：death_1")
+	check(int(EnemyFx.doll_death(300.0, true).frame) == 1 and int(EnemyFx.doll_death(500.0, true).frame) == 2, "B 圖：death_2、death_3")
+	check(float(EnemyFx.doll_death(870.0, true).alpha) == 1.0 and float(EnemyFx.doll_death(1180.0, true).alpha) == 0.0, "B 圖：880–1180 淡出")
+	check(float(EnemyFx.doll_death(500.0, true).lean) == 0.0, "B 圖：不再程式後仰（圖自己會塌）")
+	# 面具碎片（B4）：fx.json 的 doll_pieces.pieces，mask 開頭的從頭部彈、其他從身體中心噴，230 起
+	var custom := [{"rect": Rect2(10, 10, 200, 40), "kind": "mask_front"}, {"rect": Rect2(300, 10, 200, 40), "kind": "straw"}]
+	var cp := EnemyFx.doll_pieces(150.0, 1.0, custom)
+	check(cp.size() == 2 and float(cp[0].start) == 230.0 and float(cp[0].p0.y) < -100.0 and absf(float(cp[1].p0.y) + 75.0) < 0.1, "B4 碎片：面具從頭、稻草從身體")
+	# 草偶攻擊三格（B5）：預備 attack_1、出手 attack_2、收招 attack_3，最後 150 毫秒換回走路第 0 格
+	var total := 520.0
+	var f1 := EnemyRhythm.frame_for(EnemyRhythm.phase("windup", 100.0, total, 99999.0), true)
+	var f2 := EnemyRhythm.frame_for(EnemyRhythm.phase("recover", 99999.0, total, 50.0), true)
+	var f3 := EnemyRhythm.frame_for(EnemyRhythm.phase("recover", 99999.0, total, 300.0), true)
+	var f4 := EnemyRhythm.frame_for(EnemyRhythm.phase("recover", 99999.0, total, 600.0), true)
+	check(f1.sheet == "attack" and int(f1.frame) == 0 and int(f2.frame) == 1 and int(f3.frame) == 2, "B 圖：預備、出手、收招三格")
+	check(f4.sheet == "walk" and int(f4.frame) == 0, "B 圖：收招最後 150 毫秒換回走路第 0 格")
+	var w := EnemyRhythm.frame_for(EnemyRhythm.phase("recover", 99999.0, total, 50.0), false)
+	check(w.sheet == "walk" and int(w.frame) == 4, "沒有攻擊圖：借走路第 4 格")
+	check(EnemyRhythm.frame_for(EnemyRhythm.phase("patrol", 99999.0, total, 99999.0), true).frame == -1, "不在攻擊：不換格")
+	# 刀光（B6）：0–50 第 0 格、50–130 第 1 格、130–220 第 2 格
+	var sf := []
+	for t in [10.0, 60.0, 150.0, 260.0]:
+		sf.append(EnemyRhythm.slash_frame(EnemyRhythm.phase("recover", 99999.0, total, t)))
+	check(sf == [0, 1, 2, -1], "刀光三格時間（%s）" % [sf])
+	var doll_src := FileAccess.get_file_as_string("res://scripts/enemies/straw_doll.gd")
+	check(doll_src.contains("straw-doll-attack.png") and doll_src.contains("straw-doll-death.png") and doll_src.contains("sickle_slash"), "草偶會找攻擊、死亡分格圖和刀光")
+	# 現在還沒有 B 類圖：程式照 A 類跑（有了也不會壞）
+	print("    （B 類圖：倒下四格 %s、草偶攻擊 %s、草偶死亡 %s、面具碎片 %s、刀光 %s）" % [
+		ResourceLoader.exists("res://assets/bosses/night1-fall/fall_1.png"), ResourceLoader.exists(StrawDoll.ATTACK_PATH),
+		ResourceLoader.exists(StrawDoll.DEATH_PATH), FxArt.has("doll_pieces"), FxArt.has("sickle_slash")])
