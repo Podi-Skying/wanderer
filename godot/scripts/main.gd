@@ -751,6 +751,9 @@ func _autopilot(frame: int) -> void:
 		var feature_x := _first_feature_x()
 		if feature_x > 0.0:
 			player.global_position = Vector2(feature_x - 220.0, G - 4.0)
+		elif not Night.THORN_ROWS.is_empty():
+			# 沒有地形機關的夜晚（第一夜）改送到第一排荊棘前，拍荊棘和村裡的擺設
+			player.global_position = Vector2(_safe_x(float(Night.THORN_ROWS[0].x) - 200.0), G - 4.0)
 	if shot_dir != "" and frame == 220 and not Night.ENEMY_SPAWNS.is_empty():
 		player.global_position = Vector2(float(Night.ENEMY_SPAWNS[0].x) - 270.0, G - 4.0)
 	# 走得太慢就往前送，確保頭目戰也跑得到
@@ -787,6 +790,26 @@ var fx_shots := {}
 
 
 func _fx_in_view() -> bool:
+	var cx := camera.position.x
+	# 荊棘伸出、存檔燈臺還沒點亮、草偶出手預備、頭目招式預備：各拍一張，確認美術圖都有出現
+	if not fx_shots.has("thorns") and Night.thorns_out(now):
+		for row in Night.THORN_ROWS:
+			if absf(float(row.x) - cx) < 300.0:
+				fx_shots["thorns"] = true
+				return true
+	if not fx_shots.has("lamp"):
+		for stand in Night.LAMP_STANDS:
+			if not level.lit_lamps.has(stand.id) and absf(float(stand.x) - cx) < 260.0:
+				fx_shots["lamp"] = true
+				return true
+	if not fx_shots.has("doll_warn"):
+		for doll in enemies:
+			if doll.alive() and now < doll.telegraph_until and now - doll.telegraph_start > 250.0:
+				fx_shots["doll_warn"] = true
+				return true
+	if boss.telegraph_attack != "" and not fx_shots.has("boss_" + boss.telegraph_attack) and boss._telegraph_progress() > 0.6:
+		fx_shots["boss_" + boss.telegraph_attack] = true
+		return true
 	if not fx_shots.has("doll"):
 		for doll in enemies:
 			if doll.died_at >= 0.0 and now - doll.died_at > 320.0 and doll.visible:

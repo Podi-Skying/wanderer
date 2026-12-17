@@ -4,6 +4,7 @@ extends Node2D
 ## 相加混色；燈光偏琥珀，亮度由 Lighting.starfire_energy 依附近的燈臺和提燈減光（任務 #9）。
 
 const SPARK_SCALE := 0.18
+const TINT := Color(1.0, 0.78, 0.5)
 ## 飛行方向：1 朝右、-1 朝左（朝左時圖水平翻轉，尾巴拖在後面）
 var dir := 1.0
 var light: PointLight2D
@@ -21,4 +22,5 @@ func _ready() -> void:
 
 
 func _draw() -> void:
-	FxArt.draw_at(self, "star_spark", "hot_spot", Vector2.ZERO, SPARK_SCALE, Color.WHITE, dir < 0.0)
+	# 星芒原圖偏黃綠，夜色（CanvasModulate 偏藍）壓上去會更綠，往琥珀推一點
+	FxArt.draw_at(self, "star_spark", "hot_spot", Vector2.ZERO, SPARK_SCALE, TINT, dir < 0.0)

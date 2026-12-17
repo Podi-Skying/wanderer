@@ -31,6 +31,7 @@ const SLAM_CRACK_SCALE := 0.72
 const NIGHT_SHELL_RADIUS := 182.0
 ## 落石、光球落地揚起的灰塵播多久
 const IMPACT_MS := 450.0
+const DUST_TINT := Color(0.78, 0.78, 0.74)
 var impacts: Array = []      # {"x", "at", "chips"}
 ## 相加混色的特效層（在守像前面）
 var glow_layer: FxLayer
@@ -400,7 +401,7 @@ func _draw() -> void:
 	for hit in impacts:
 		var t := clampf((_now - float(hit.at)) / IMPACT_MS, 0.0, 1.0)
 		var at := Vector2(float(hit.x) + origin.x, GROUND_LOCAL)
-		FxArt.draw_at(self, "impact_dust", "base_center", at, lerpf(0.3, 0.42, t), Color(1, 1, 1, sin((1.0 - t) * PI * 0.5) * 0.85))
+		FxArt.draw_at(self, "impact_dust", "base_center", at, lerpf(0.3, 0.42, t), Color(DUST_TINT, sin((1.0 - t) * PI * 0.5) * 0.7))
 		if hit.chips:
 			FxArt.draw_at(self, "rock_chips", "center", at + Vector2(0, -20.0 * t - 10.0), 0.3, Color(1, 1, 1, 1.0 - t), int(hit.x) % 2 == 0)
 	if brain.mode == "defeated" and defeated_at >= 0.0:
@@ -509,7 +510,8 @@ func _draw_fall() -> void:
 			i += 1
 	var dust := float(fall.dust)
 	if dust > 0.0:
-		var a := 0.9 * sin(dust * PI)
+		# 灰塵是淡灰白，夜裡太搶眼：壓暗一點、最濃 0.65
+		var a := 0.65 * sin(dust * PI)
 		for side: float in [-1.0, 1.0]:
 			var at := Vector2(side * (box_w * 0.35 + 90.0 * dust), GROUND_LOCAL)
-			FxArt.draw_at(self, "impact_dust", "base_center", at, lerpf(0.5, 0.6, dust), Color(1, 1, 1, a), side < 0.0)
+			FxArt.draw_at(self, "impact_dust", "base_center", at, lerpf(0.5, 0.6, dust), Color(DUST_TINT, a), side < 0.0)
