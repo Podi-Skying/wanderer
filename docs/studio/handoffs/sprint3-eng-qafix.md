@@ -86,3 +86,41 @@
 - QA3-12：等企劃（對話選項 250 ms 手感）。
 - QA「請程式部補」的具名截圖（小怪預備／停頓／收招、頭目大招預警、燈臺前復活、掉坑後 200 ms、觸控測試、Web 換行）本輪沒做。
 - 第二、七夜挪動的關卡位置待設計部確認；暫停暫代底待美術總監看過。
+
+## 合併前修正（美術總監 `sprint3-art-review-qafix.md` A–D）
+
+- 提交 `2f2761e`，CI run `50119401441` 成功：邏輯測試 86 組全過（含新的 `_test_menu_premerge`），七夜 SMOKE_OK finished true、讀檔接結尾 finished true、DEATH_TRACE ok、PAUSE_TRACE ok，沒有 SCRIPT ERROR。
+- 截圖：`/mnt/project-files/qianye/screens/sprint3-premerge/pm-*.jpg`。
+
+### 修了什麼
+
+- **A 暫代標題牌都不透明**：`menu_screen.gd` 暫停根頁、確認框、設定、操作說明四處 `MenuArt.draw_plaque(..., a, true)`。`pm-menu-menu_settings_video.jpg`：從標題進設定，牌內不再透出月亮。
+- **B 設定分頁置中**：`tab_center(i, count, y)` 依看得到的分頁數對 x 640 置中，Q／E 提示跟著第一、最後一頁走。三頁現在是 480／640／800（原本 400／560／720）；聲音頁打開時四頁仍是 400–880。點擊範圍（`hit_areas`）一起改。
+- **C 確認框「取消」離框**：暫代確認框按鈕列 y 404 → 392。內文（含各夜各燈臺的回主選單句）都在高亮條上方，不重疊。`pm-menu-menu_confirm_new.jpg`、`pm-menu-menu_pause_confirm.jpg`：高亮條下緣離內框約 10 px。
+- **D 設定頁高亮條不橫向放大**：`MenuArt.draw_highlight` 中段比原圖中段（512 px）寬時，改成同一段重複貼，每段不超過原圖（`highlight_mid_pieces`）。設定頁 960 寬：原本一段拉 1.52 倍，現在兩段各 390 px（0.76 倍，和高度的 0.75 一致）。其他畫面的高亮條中段都比原圖窄，照舊一段，畫面不變。
+- 沒做：C 的暫停根頁選項列往下 16 px、E 月亮被標題牌咬一口（可選）、第二夜斷木樁在哪一層的確認。QA3-10（第七夜拱門壓石柱）沒有動。
+
+### 補拍（美術總監待補 1、2）
+
+- 地形巡禮多兩站（`main.gd` `_tour_stops`）：
+  - `thorns`：最靠近頭目場的那排荊棘，強制畫成伸出（`NightLevel.force_thorns_out`，只有這一站）；第七夜就是棧板下 x 5085 那排，鏡頭對準這排中心 x 5130。
+  - `arena_lamp_lit`：鎖場時把頭目場左邊最近的燈臺點亮，點亮後約 0.5 秒拍（燈臺沒有漸亮，0.5 和 0.6 秒畫面一樣）；下一站熄掉，石門的截圖和以前一樣。
+  - CI 巡禮 380 → 480 格（最多 11 站 × 40 格）。
+- 量測（灰階平均、≥240 的比例）：
+  - 第二夜點燈 65.7、0.11%（未點 63.5、0.08%）
+  - 第七夜點燈 57.3、0.08%（未點 55.0、0.014%）
+  - 第七夜荊棘 49.1、0.01%
+  - 光沒有過亮；燈臺的光、石柱、貓提燈沒有疊成一團亮。
+- 看到的（給美術總監判斷）：
+  - `pm-t7-fx_t_thorns.jpg`：棧板（y≈425）沒有蓋到荊棘，但荊棘又細又暗，和背景的王座、雜物混在一起，不容易看出是危險。
+  - 這一格未眠衛士剛好站在荊棘上面。它會走動，只是這一格。
+  - 主角這一站被安全位置移到畫面外。
+  - `pm-t2-fx_t_arena_lamp_lit.jpg`、`pm-t7-fx_t_arena_lamp_lit.jpg`：燈臺亮的燈籠在貓旁邊，石柱沒有被照亮過頭。
+
+### 改了哪些檔案
+
+- `godot/scripts/ui/menu_screen.gd`、`menu_art.gd`
+- `godot/scripts/main.gd`、`godot/scripts/level/night_level.gd`
+- `godot/tests/run_tests.gd`
+- `.github/workflows/godot.yml`
+- `docs/studio/handoffs/sprint3-art-review-qafix.md`（美術總監審核，一起提交）
