@@ -21,8 +21,11 @@ const FOREST_DIR := "res://assets/environment/forest/"
 const GROUND_ART_SCALE := 0.8
 const LEDGE_ART_SCALE := 0.6
 const LAMP_ART_SCALE := 0.45
-## 沙地兩夜（流沙古道、沉沙門）的地面和木棧板換成 ChatGPT 畫的沙路平台，燈柱照用霧林的
-const GROUND_SETS := {1: "desert", 2: "desert"}
+## 第二夜起每夜一組 ChatGPT 畫的地面石塊、棧板和燈柱（霧林那組是預設）
+const GROUND_SETS := {1: "desert", 2: "sandgate", 3: "market", 4: "well", 5: "library", 6: "palace"}
+## 流沙、裂牆、水池、墨鉤、蓮花石塊的 ChatGPT 圖
+const MECH_DIR := "res://assets/environment/mechanisms/"
+var mech := {}
 var art := {}
 var art_meta := {}
 ## 第二夜起的地形機關
@@ -48,6 +51,9 @@ func _ready() -> void:
 		for key in extra:
 			art_meta[key] = extra[key]
 			art[key] = load(set_dir + key + ".png")
+	for key in ["quicksand", "crack_wall", "pool", "hook", "lotus_block"]:
+		if ResourceLoader.exists(MECH_DIR + key + ".png"):
+			mech[key] = load(MECH_DIR + key + ".png")
 	for seg in Night.GROUND_SEGMENTS:
 		_add_body(Rect2(seg.from, G, seg.to - seg.from, 160.0), 1, false)
 	for ledge in Night.LEDGES:
@@ -321,13 +327,22 @@ func _draw_terrain_features() -> void:
 	for zone in Night.QUICKSAND:
 		var w := float(zone.to) - float(zone.from)
 		var deep: bool = zone.deep
-		_draw_quicksand(float(zone.from), w, deep)
+		if mech.has("quicksand"):
+			_draw_quicksand_art(float(zone.from), w, deep)
+		else:
+			_draw_quicksand(float(zone.from), w, deep)
 	for pool in Night.POOLS:
 		var w := float(pool.to) - float(pool.from)
-		draw_rect(Rect2(pool.from, G + 18.0, w, 160.0), Color(0.16, 0.32, 0.42, 0.75))
+		draw_rect(Rect2(pool.from, G + 18.0, w, 160.0), Color(0.1, 0.2, 0.26, 0.85))
+		if mech.has("pool"):
+			# 池子圖左右各多出一點岩岸，水面（圖高 41% 處）對齊 G+18
+			var tex: Texture2D = mech.pool
+			var draw_w := w * 1.15
+			var draw_h := draw_w * tex.get_height() / tex.get_width()
+			draw_texture_rect(tex, Rect2(float(pool.from) - w * 0.075, G + 18.0 - draw_h * 0.41, draw_w, draw_h), false)
 		for k in int(w / 48.0):
 			var x := float(pool.from) + 24.0 + k * 48.0
-			draw_line(Vector2(x - 12.0, G + 20.0 + sin(thorns_now / 500.0 + k) * 2.0), Vector2(x + 12.0, G + 20.0 + sin(thorns_now / 500.0 + k + 1.0) * 2.0), Color(0.75, 0.9, 1.0, 0.5), 2.0)
+			draw_line(Vector2(x - 12.0, G + 20.0 + sin(thorns_now / 500.0 + k) * 2.0), Vector2(x + 12.0, G + 20.0 + sin(thorns_now / 500.0 + k + 1.0) * 2.0), Color(0.75, 0.9, 1.0, 0.4), 2.0)
 	for i in Night.BLOCKS.size():
 		var block: Dictionary = Night.BLOCKS[i]
 		var h := float(block.height)
@@ -336,6 +351,10 @@ func _draw_terrain_features() -> void:
 			var t := clampf((thorns_now - float(broken_blocks[i])) / 500.0, 0.0, 1.0)
 			if t < 1.0:
 				draw_rect(rect, Color(0.55, 0.5, 0.42, 0.6 * (1.0 - t)))
+			continue
+		var key := "crack_wall" if block.breakable else "lotus_block"
+		if mech.has(key):
+			_draw_block_art(key, rect)
 			continue
 		draw_rect(rect, Color8(0x3a, 0x3c, 0x38))
 		draw_rect(rect, Color8(0x6e, 0x6a, 0x5c), false, 2.0)
@@ -352,6 +371,46 @@ func _draw_terrain_features() -> void:
 		var hook: Dictionary = Night.HOOKS[i]
 		var at := Vector2(hook.x, hook.y)
 		var lit := hook_flash.has(i) and thorns_now - float(hook_flash[i]) < 400.0
+		if mech.has("hook"):
+			# 墨鉤圖：上面的環（圖上 (36,42)，半徑 36）對齊鉤點，縮一半
+			var tex: Texture2D = mech.hook
+			var k := 0.5
+			draw_circle(at, 30.0, Color(1.0, 0.85, 0.55, 0.35 if lit else 0.1))
+			draw_line(at + Vector2(0, -18), at + Vector2(0, -70), Color(0.2, 0.2, 0.24, 0.8), 2.0)
+			draw_texture_rect(tex, Rect2(at - Vector2(36.0, 42.0) * k, Vector2(tex.get_width(), tex.get_height()) * k), false)
+			continue
 		draw_circle(at, 22.0, Color(0.1, 0.1, 0.14, 0.5))
 		draw_arc(at, 14.0, 0.0, TAU, 24, Color(0.95, 0.9, 0.75, 1.0 if lit else 0.7), 3.0)
 		draw_line(at + Vector2(0, -14), at + Vector2(0, -60), Color(0.2, 0.2, 0.24, 0.8), 2.0)
+
+
+## 流沙圖橫向拉到流沙區寬度，沙帶中線對齊地面；深流沙壓暗。沙粒照舊往中心流。
+func _draw_quicksand_art(from_x: float, w: float, deep: bool) -> void:
+	var tex: Texture2D = mech.quicksand
+	var draw_w := w + 60.0
+	var draw_h := clampf(draw_w * tex.get_height() / tex.get_width(), 60.0, 110.0)
+	draw_rect(Rect2(from_x, G + 10.0, w, 40.0), Color8(0x5e, 0x46, 0x2a) if deep else Color8(0x8a, 0x6c, 0x44))
+	var tint := Color(0.72, 0.62, 0.52) if deep else Color(0.95, 0.9, 0.82)
+	draw_texture_rect(tex, Rect2(from_x - 30.0, G + 8.0 - draw_h * 0.55, draw_w, draw_h), false, tint)
+	var mid_x := from_x + w / 2.0
+	for k in int(w / 22.0):
+		var phase := fposmod(thorns_now / 2600.0 + k * 0.37, 1.0)
+		var side := -1.0 if k % 2 == 0 else 1.0
+		var start := mid_x + side * w / 2.0 * (0.9 - float(k % 5) * 0.12)
+		var x := lerpf(start, mid_x, phase)
+		var y := G - 2.0 + float(k % 3) * 6.0 + phase * 6.0
+		draw_line(Vector2(x, y), Vector2(x - side * 7.0, y - 1.0), Color(1, 0.9, 0.65, 0.45 * (1.0 - phase)), 1.5)
+
+
+## 石塊和裂牆：圖寬對齊石塊寬，往上一層一層疊到石塊高度（裂牆取中間一段發亮的裂縫）
+func _draw_block_art(key: String, rect: Rect2) -> void:
+	var tex: Texture2D = mech[key]
+	var src := Rect2(0, 0, tex.get_width(), tex.get_height())
+	if key == "crack_wall":
+		src = Rect2(tex.get_width() * 0.4, 20.0, 70.0, 130.0)
+	var tile_h := rect.size.x * src.size.y / src.size.x
+	var n := maxi(1, roundi(rect.size.y / tile_h))
+	var each := rect.size.y / n
+	draw_rect(rect, Color(0.12, 0.12, 0.12, 0.6))
+	for k in n:
+		draw_texture_rect_region(tex, Rect2(rect.position.x - 4.0, rect.end.y - each * (k + 1), rect.size.x + 8.0, each), src)

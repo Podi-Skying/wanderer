@@ -100,6 +100,8 @@ func _ready() -> void:
 
 
 const PROPS_DIR := "res://assets/environment/forest/props"
+## 第二夜起的中景零件（ChatGPT 畫的），沒有的夜晚照用霧林樹幹
+const MID_SETS := {1: "caravan", 2: "caravan", 3: "market", 4: "well", 5: "library"}
 
 
 func _build_background() -> void:
@@ -111,13 +113,20 @@ func _build_background() -> void:
 	sky_rect.size = Vector2(1280, 720)
 	sky.add_child(sky_rect)
 	add_child(sky)
-	# 每一夜用自己的色調蓋在霧林背景上，等 ChatGPT 畫好各夜背景再換圖
-	# 這一夜有自己的遠景（例如沙路的 desert/far.png）就用，不然霧林遠景染色
-	var own_far := NightLevel.ground_set_dir(Night.index) + "far.png"
-	if NightLevel.ground_set_dir(Night.index) != "" and ResourceLoader.exists(own_far):
+	# 這一夜有 ChatGPT 畫的遠景（far/night2.jpg 起）就用，不然霧林遠景染這一夜的色調
+	var own_far := "res://assets/environment/far/night%d.jpg" % (Night.index + 1)
+	if ResourceLoader.exists(own_far):
 		_add_layer(own_far, 0.15, -20, 1.0)
 	else:
 		_add_layer("res://assets/environment/far.png", 0.15, -20, 1.0, Night.color("far_tint"))
+	if MID_SETS.has(Night.index):
+		var props := PropScatter.read_set("res://assets/environment/props/" + MID_SETS[Night.index], "prop")
+		if not props.is_empty():
+			# 中景零件比遠景近、比地面遠：壓暗偏藍，後排更淡
+			var mid_tint := Night.color("mid_tint")
+			_add_scatter(props, 0.3, -19, Color(0.5, 0.55, 0.62) * mid_tint, 650.0, 101, 260.0, 520.0, 200.0, 290.0)
+			_add_scatter(props, 0.45, -18, Color(0.62, 0.66, 0.72) * mid_tint, 690.0, 202, 380.0, 760.0, 260.0, 360.0)
+			return
 	var trunks := PropScatter.read_set(PROPS_DIR, "trunk")
 	if trunks.is_empty():
 		_add_layer("res://assets/environment/mid.png", 0.4, -19, 0.92, Night.color("mid_tint"))

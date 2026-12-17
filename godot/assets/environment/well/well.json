@@ -1,0 +1,47 @@
+{
+ "stone_left": {
+  "w": 259,
+  "h": 267,
+  "surface_y": 150
+ },
+ "stone_mid": {
+  "w": 307,
+  "h": 118,
+  "surface_y": 1
+ },
+ "stone_right": {
+  "w": 259,
+  "h": 266,
+  "surface_y": 149
+ },
+ "stone_small": {
+  "w": 191,
+  "h": 116,
+  "surface_y": 18
+ },
+ "plank_mid": {
+  "w": 191,
+  "h": 116,
+  "surface_y": 18
+ },
+ "lamp_unlit": {
+  "w": 267,
+  "h": 447,
+  "base_x": 113,
+  "base_y": 446,
+  "glow": [
+   147,
+   184
+  ]
+ },
+ "lamp_lit": {
+  "w": 267,
+  "h": 447,
+  "base_x": 113,
+  "base_y": 446,
+  "glow": [
+   147,
+   184
+  ]
+ }
+}

@@ -465,15 +465,27 @@ func _test_prop_scatter() -> void:
 	check(StrawDoll.texture_for("bell-thief") == "res://assets/enemies/bell-thief-side.png", "駝鈴盜用自己的圖")
 	check(StoneGate.own_art_path(0) == "", "第一夜頭目還是石門守像")
 	check(StoneGate.own_art_path(1) == "res://assets/bosses/night2-boss.png", "第二夜頭目用鈴駝之主")
-	for i in [2, 3, 4]:
+	for i in [2, 3, 4, 5, 6]:
 		check(StoneGate.own_art_path(i) == "res://assets/bosses/night%d-boss.png" % (i + 1), "第%d夜頭目用自己的圖" % (i + 1))
-	check(StoneGate.own_art_path(5) == "", "第六夜頭目還沒有圖")
-	for id in ["shadow-puppet", "mask-seller", "well-hound", "ink-scribe"]:
+	for id in ["shadow-puppet", "mask-seller", "well-hound", "ink-scribe", "sleepless-guard"]:
 		check(StrawDoll.texture_for(id) == "res://assets/enemies/%s-side.png" % id, id + " 用自己的圖")
 	check(NightLevel.ground_set_dir(0) == "" and NightLevel.ground_set_dir(1) != "", "第二夜換沙路平台，第一夜照舊")
 	var desert = JSON.parse_string(FileAccess.get_file_as_string(NightLevel.ground_set_dir(1) + "desert.json"))
 	for key in ["stone_left", "stone_mid", "stone_right", "plank_mid"]:
 		check(desert is Dictionary and desert.has(key) and ResourceLoader.exists(NightLevel.ground_set_dir(1) + key + ".png"), "沙路素材有 %s" % key)
+	for i in range(1, 7):
+		var dir := NightLevel.ground_set_dir(i)
+		var set_name: String = NightLevel.GROUND_SETS[i]
+		var meta = JSON.parse_string(FileAccess.get_file_as_string(dir + set_name + ".json")) if dir != "" else null
+		var ok := meta is Dictionary
+		for key in ["stone_left", "stone_mid", "stone_right", "plank_mid", "lamp_unlit", "lamp_lit"]:
+			ok = ok and meta.has(key) and ResourceLoader.exists(dir + key + ".png")
+		check(ok and meta.lamp_lit.has("glow") and meta.lamp_lit.has("base_x"), "第%d夜有自己的平台和燈柱：%s" % [i + 1, set_name])
+		check(ResourceLoader.exists("res://assets/environment/far/night%d.jpg" % (i + 1)), "第%d夜有自己的遠景" % (i + 1))
+	for set_name in ["caravan", "market", "well", "library"]:
+		check(PropScatter.read_set("res://assets/environment/props/" + set_name, "prop").size() >= 4, "中景零件組 %s" % set_name)
+	for key in ["quicksand", "crack_wall", "pool", "hook", "lotus_block"]:
+		check(ResourceLoader.exists(NightLevel.MECH_DIR + key + ".png"), "機關圖 %s" % key)
 	var trunks := PropScatter.read_set("res://assets/environment/forest/props", "trunk")
 	check(trunks.size() == 7, "樹幹組 7 根：%d" % trunks.size())
 	check(StrawDoll.texture_for("no-such-enemy") == StrawDoll.TEXTURE_PATH, "還沒有圖的敵人借草偶圖")
