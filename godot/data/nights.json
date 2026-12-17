@@ -26,7 +26,7 @@
   "arena_left": 5120,
   "arena_right": 6400,
   "arena_gate_x": 5180,
-  "boss_x": 6020,
+  "boss_x": 5660,
   "exit_x": 6250,
   "ground": [
    {
@@ -386,7 +386,7 @@
   "arena_left": 4720,
   "arena_right": 6000,
   "arena_gate_x": 4780,
-  "boss_x": 5620,
+  "boss_x": 5300,
   "exit_x": 5850,
   "ground": [
    {
@@ -751,7 +751,7 @@
   "arena_left": 4920,
   "arena_right": 6200,
   "arena_gate_x": 4980,
-  "boss_x": 5820,
+  "boss_x": 5620,
   "exit_x": 6050,
   "ground": [
    {
@@ -1127,7 +1127,7 @@
   "arena_left": 4920,
   "arena_right": 6200,
   "arena_gate_x": 4980,
-  "boss_x": 5820,
+  "boss_x": 5600,
   "exit_x": 6050,
   "ground": [
    {
@@ -1463,7 +1463,7 @@
   "arena_left": 5120,
   "arena_right": 6400,
   "arena_gate_x": 5180,
-  "boss_x": 6020,
+  "boss_x": 5790,
   "exit_x": 6250,
   "ground": [
    {
@@ -1829,7 +1829,7 @@
   "arena_left": 5120,
   "arena_right": 6400,
   "arena_gate_x": 5180,
-  "boss_x": 6020,
+  "boss_x": 5770,
   "exit_x": 6250,
   "ground": [
    {
@@ -2214,7 +2214,7 @@
   "arena_left": 5520,
   "arena_right": 6800,
   "arena_gate_x": 5580,
-  "boss_x": 6420,
+  "boss_x": 6160,
   "exit_x": 6650,
   "ground": [
    {

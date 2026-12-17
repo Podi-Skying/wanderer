@@ -1,0 +1,42 @@
+{
+ "dialogue_panel": {
+  "w": 1703,
+  "h": 446,
+  "center": [851.5, 223.0],
+  "visible": [24, 24, 1655, 398],
+  "patch_margin": {"left": 354, "top": 229, "right": 349, "bottom": 172},
+  "stretch_x": [[354, 564], [1144, 1354]],
+  "fixed_center_x": [564, 1144],
+  "stretch_y": [229, 274],
+  "slate_alpha": 0.87,
+  "text_area": [150, 104, 1400, 262],
+  "scale": 0.6
+ },
+ "portrait_ring": {
+  "w": 475,
+  "h": 488,
+  "center": [237.5, 244.0],
+  "visible": [24, 24, 427, 440],
+  "hole_center": [240, 247],
+  "hole_radius": 146,
+  "hole_clear_radius": 132,
+  "scale": 0.36
+ },
+ "star_charm": {
+  "w": 256,
+  "h": 260,
+  "center": [128, 129],
+  "visible": [25, 24, 207, 211],
+  "scale": 0.14
+ },
+ "choice_highlight": {
+  "w": 752,
+  "h": 122,
+  "center": [376, 61],
+  "visible": [24, 24, 704, 74],
+  "patch_margin": {"left": 120, "top": 40, "right": 120, "bottom": 40},
+  "body_y": [42, 80],
+  "diamond_x": [[40, 112], [640, 713]],
+  "scale": 0.75
+ }
+}
