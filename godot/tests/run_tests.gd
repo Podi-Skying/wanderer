@@ -2168,7 +2168,7 @@ func _test_enemy_attack_rhythm() -> void:
 	near(float(StrawDoll.pose("windup", 0.0, 0.0, h0).lean), float(EnemyRhythm.pose(h0, 0.0).lean), "草偶預備姿勢照節奏", 0.001)
 	# 照實際的大腦跑一次：預備 → 出手事件 → 收招，節奏照時間走
 	var brain := EnemyBrain.new(Night.STRAW_DOLL)
-	var events := brain.step(_enemy_input(0.0, 100.0, 140.0)).events
+	var events: Array = brain.step(_enemy_input(0.0, 100.0, 140.0)).events
 	check(_types(events) == ["telegraph"], "靠近先預備")
 	var dur := float(events[0].duration_ms)
 	check(EnemyRhythm.phase(brain.mode, dur - 1.0, dur, 99999.0).name == "hold", "出手前最後一刻還停著")
