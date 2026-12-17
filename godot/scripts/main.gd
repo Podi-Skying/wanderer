@@ -99,6 +99,7 @@ var smoke_frames := -1
 var smoke_total := 0
 var shot_dir := ""
 var shots_taken := {}
+var smoke_skip_done := false
 var smoke_stats := {"max_x": 0.0, "downs": 0, "boss_hits": 0, "kills": 0}
 ## 這一夜的劇情（data/story/night<N>.json）：村民對話、選擇、結局分支
 var story: Dictionary = {}
@@ -434,6 +435,8 @@ func _physics_process(delta: float) -> void:
 		# 死亡：世界（敵人、頭目、陷阱、粒子以外的關卡）停住，主角、骨架、鏡頭、燈光、特效層繼續走
 		if not frozen:
 			_step_death(delta)
+		# 倒下中 _update_presentation 不跑：生命條在這裡跟上（致命那一下若在這一格之前才扣，條要變空）
+		hud.health_ratio = float(player.health) / float(Tuning.ACTION.max_health)
 		hud.tick(now)
 		return
 	if boss_rebuild_at >= 0.0 and now >= boss_rebuild_at:
@@ -1182,9 +1185,12 @@ func _autopilot(frame: int) -> void:
 					doll.brain.shell_intact = false
 					_hit_doll(doll, doll.brain.health + 999, Tuning.FEEL.enemy_knockback_finisher_px)
 				break
-	# 走得太慢就往前送，確保頭目戰也跑得到
-	if frame == smoke_total / 3 and x < Night.ARENA_LEFT:
-		player.global_position = Vector2(Night.ARENA_LEFT - 200.0, G - 4.0)
+	# 走得太慢就往前送，確保頭目戰也跑得到。倒下中不送（倒下要走完 1.5 秒，重生會回到燈臺，
+	# 送過去等於白送；第四夜大缺口前常在倒下中，之前在這一格送過去又被重生拉回來，頭目戰沒跑到）
+	if not smoke_skip_done and frame >= smoke_total / 3 and not player.dying:
+		smoke_skip_done = true
+		if x < Night.ARENA_LEFT:
+			player.global_position = Vector2(Night.ARENA_LEFT - 200.0, G - 4.0)
 	if boss.active():
 		Input.action_release("move_right")
 		if boss.brain.shell_intact:
