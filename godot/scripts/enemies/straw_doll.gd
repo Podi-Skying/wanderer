@@ -5,6 +5,10 @@ extends Node2D
 const TEXTURE_PATH := "res://assets/enemies/straw-doll-side.png"
 ## 腳底中心在圖寬的 43%（鐮刀往右伸出去）
 const PIVOT_X := 0.43
+## ChatGPT 畫的八格走路（朝右），霧林草偶這一家用它；腳底中心在每格寬的 45%
+const WALK_PATH := "res://assets/enemies/straw-doll-walk.png"
+const WALK_FRAMES := 8
+const WALK_FOOT_X := 0.45
 const LOOK_HEIGHT := 150.0
 
 var brain: EnemyBrain
@@ -46,7 +50,13 @@ func setup(spawn: Dictionary) -> void:
 
 ## 草偶的鐮刀往右伸，腳在 43%；其他敵人的圖去背後裁切，腳在正中間
 func pivot_x() -> float:
+	if sprite != null and sprite.hframes > 1:
+		return WALK_FOOT_X
 	return PIVOT_X if texture_path == TEXTURE_PATH else 0.5
+
+
+func _frame_width() -> float:
+	return float(sprite.texture.get_width()) / float(sprite.hframes)
 
 
 ## 敵人有 ChatGPT 畫的側面圖（assets/enemies/<id>-side.png）就用，沒有就用草偶
@@ -58,12 +68,15 @@ static func texture_for(id: String) -> String:
 func _ready() -> void:
 	sprite = Sprite2D.new()
 	var texture: Texture2D = load(texture_path)
+	if texture_path == TEXTURE_PATH and ResourceLoader.exists(WALK_PATH):
+		texture = load(WALK_PATH)
+		sprite.hframes = WALK_FRAMES
 	sprite.texture = texture
 	sprite.centered = false
 	var s := look_height / float(texture.get_height()) * size_scale
 	sprite.scale = Vector2(s, s)
 	_base_scale = s
-	sprite.offset = Vector2(-texture.get_width() * pivot_x(), -texture.get_height() * 0.99)
+	sprite.offset = Vector2(-_frame_width() * pivot_x(), -texture.get_height() * 0.99)
 	sprite.modulate = tint
 	if brain.arch.shelled:
 		sprite.modulate = tint * Color8(0x9f, 0xb0, 0xb4)
@@ -103,7 +116,7 @@ func tick(now: float, delta_ms: float, player: Player) -> Array:
 	var face := -1.0 if brain.facing < 0 else 1.0
 	var walked := absf(position.x - before) if absf(push_velocity) < 1.0 else 0.0
 	_animate(now, face, walked)
-	sprite.offset.x = -sprite.texture.get_width() * pivot_x()
+	sprite.offset.x = -_frame_width() * pivot_x()
 	var red := now < hit_flash_until
 	var base := (Color8(0x9f, 0xb0, 0xb4) if brain.shell_intact else Color.WHITE) * tint
 	sprite.modulate = Color(1.0, 0.55, 0.5) if red else base
@@ -148,7 +161,12 @@ func _animate(now: float, face: float, walked: float) -> void:
 	var moving := walked > 0.05
 	var mode := brain.mode if moving or brain.mode != "patrol" and brain.mode != "chase" else "idle"
 	var pz := pose(mode, now, walk_phase, p, now - _strike_at)
-	sprite.position = Vector2(0, -float(pz.lift) * size_scale)
+	var lift := float(pz.lift)
+	if sprite.hframes > 1:
+		# 分格圖自己會邁腿：走路時照步伐換格，彈跳減到三成；停下來站第一格
+		sprite.frame = int(fposmod(walk_phase, TAU) / TAU * WALK_FRAMES) % WALK_FRAMES if moving else 0
+		lift *= 0.3
+	sprite.position = Vector2(0, -lift * size_scale)
 	sprite.rotation = float(pz.lean) * face
 	sprite.scale = Vector2(_base_scale * float(pz.sx) * face, _base_scale * float(pz.sy))
 

@@ -465,15 +465,52 @@ func _test_prop_scatter() -> void:
 	check(StrawDoll.texture_for("bell-thief") == "res://assets/enemies/bell-thief-side.png", "駝鈴盜用自己的圖")
 	check(StoneGate.own_art_path(0) == "", "第一夜頭目還是石門守像")
 	check(StoneGate.own_art_path(1) == "res://assets/bosses/night2-boss.png", "第二夜頭目用鈴駝之主")
-	for i in [2, 3, 4]:
+	for i in [2, 3, 4, 5, 6]:
 		check(StoneGate.own_art_path(i) == "res://assets/bosses/night%d-boss.png" % (i + 1), "第%d夜頭目用自己的圖" % (i + 1))
-	check(StoneGate.own_art_path(5) == "", "第六夜頭目還沒有圖")
-	for id in ["shadow-puppet", "mask-seller", "well-hound", "ink-scribe"]:
+	for id in ["shadow-puppet", "mask-seller", "well-hound", "ink-scribe", "sleepless-guard"]:
 		check(StrawDoll.texture_for(id) == "res://assets/enemies/%s-side.png" % id, id + " 用自己的圖")
 	check(NightLevel.ground_set_dir(0) == "" and NightLevel.ground_set_dir(1) != "", "第二夜換沙路平台，第一夜照舊")
 	var desert = JSON.parse_string(FileAccess.get_file_as_string(NightLevel.ground_set_dir(1) + "desert.json"))
 	for key in ["stone_left", "stone_mid", "stone_right", "plank_mid"]:
 		check(desert is Dictionary and desert.has(key) and ResourceLoader.exists(NightLevel.ground_set_dir(1) + key + ".png"), "沙路素材有 %s" % key)
+	for i in range(1, 7):
+		var dir := NightLevel.ground_set_dir(i)
+		var set_name: String = NightLevel.GROUND_SETS[i]
+		var meta = JSON.parse_string(FileAccess.get_file_as_string(dir + set_name + ".json")) if dir != "" else null
+		var set_ok := meta is Dictionary
+		for key in ["stone_left", "stone_mid", "stone_right", "plank_mid", "lamp_unlit", "lamp_lit"]:
+			set_ok = set_ok and meta.has(key) and ResourceLoader.exists(dir + key + ".png")
+		check(set_ok and meta.lamp_lit.has("glow") and meta.lamp_lit.has("base_x"), "第%d夜有自己的平台和燈柱：%s" % [i + 1, set_name])
+		check(ResourceLoader.exists("res://assets/environment/far/night%d.jpg" % (i + 1)), "第%d夜有自己的遠景" % (i + 1))
+	for set_name in ["caravan", "sandgate", "market", "well", "library", "palace"]:
+		check(PropScatter.read_set("res://assets/environment/props/" + set_name, "prop").size() >= 4, "中景零件組 %s" % set_name)
+	for key in ["quicksand", "crack_wall", "pool", "hook", "lotus_block"]:
+		check(ResourceLoader.exists(NightLevel.MECH_DIR + key + ".png"), "機關圖 %s" % key)
+	check(StoneGate.cast_frame("idle", "", 9999.0, "") == "pose_1", "石門守像平常待機")
+	check(StoneGate.cast_frame("idle", "slam", 9999.0, "") == "pose_2", "砸地蓄力舉拳")
+	check(StoneGate.cast_frame("idle", "rockfall", 9999.0, "") == "pose_4", "落石蓄力石頭浮起")
+	check(StoneGate.cast_frame("idle", "", 200.0, "slam") == "pose_3", "砸地出手")
+	check(StoneGate.cast_frame("kneel", "", 9999.0, "") == "pose_5", "跪地")
+	var cast_meta = JSON.parse_string(FileAccess.get_file_as_string(StoneGate.CAST_DIR + "poses.json"))
+	var cast_ok := cast_meta is Dictionary
+	for k in range(1, 6):
+		cast_ok = cast_ok and cast_meta.has("pose_%d" % k) and ResourceLoader.exists(StoneGate.CAST_DIR + "pose_%d.png" % k)
+	check(cast_ok, "石門守像五個施法姿勢都有圖")
+	var walk: Texture2D = load(StrawDoll.WALK_PATH)
+	check(walk != null and walk.get_width() % StrawDoll.WALK_FRAMES == 0, "草偶走路八格等寬")
+	var flap: Texture2D = load(LanternMoth.FLAP_PATH)
+	check(flap != null and flap.get_width() % LanternMoth.FLAP_FRAMES == 0, "燈蛾振翅六格等寬")
+	var frames = JSON.parse_string(FileAccess.get_file_as_string(Hud.UI_DIR + "frames.json"))
+	var frames_ok := frames is Dictionary
+	for key in ["medallion", "bar_long", "bar_short", "boss_frame", "slot"]:
+		frames_ok = frames_ok and frames.has(key) and ResourceLoader.exists(Hud.UI_DIR + key + ".png")
+	for key in ["bar_long", "bar_short", "boss_frame"]:
+		frames_ok = frames_ok and frames[key].gap is Array and frames[key].inner is Array
+	check(frames_ok, "介面框五件，長條框有上下空隙和左右邊界")
+	for icon in Hud.SKILL_ICONS:
+		check(ResourceLoader.exists(Hud.UI_DIR + "skill_%d.png" % Hud.SKILL_ICONS[icon]), "技能圖示 %s" % icon)
+	for id in Hud.ABILITY_ICONS:
+		check(Journey.ABILITIES.has(id) and ResourceLoader.exists(Hud.UI_DIR + "ability_%d.png" % Hud.ABILITY_ICONS[id]), "能力圖示 %s" % id)
 	var trunks := PropScatter.read_set("res://assets/environment/forest/props", "trunk")
 	check(trunks.size() == 7, "樹幹組 7 根：%d" % trunks.size())
 	check(StrawDoll.texture_for("no-such-enemy") == StrawDoll.TEXTURE_PATH, "還沒有圖的敵人借草偶圖")
