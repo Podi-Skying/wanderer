@@ -38,7 +38,7 @@ if "band" in flags:
     outputs.append(("band", band))
 # hud：每一張的左上（生命、燈火、徽章）和最下面一帶（技能欄、頭目條）原始解析度並排，檢查 HUD 不放大、不重疊
 if "hud" in flags:
-    tl = (0, 0, 460, 140)
+    tl = (0, 0, 500, 140)
     bottom = (0, 560, 1280, 720)
     row_h = bottom[3] - bottom[1]
     hud = Image.new("RGB", (tl[2] + bottom[2], row_h * len(frames)))

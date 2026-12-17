@@ -78,6 +78,9 @@ func _init() -> void:
 	_run("小怪死亡：後仰定格淡出、面具碎片和稻草各自飛落地；其他夜有自己圖的敵人不噴稻草（#34 A4、A5）", _test_doll_death_pieces)
 	_run("小怪攻擊借走路格、出手 70 毫秒補間不瞬移、收招動到 650、變形不疊加且在 ±6%（#35 A6、A7）", _test_attack_frames_and_squash)
 	_run("B 類新圖接口：倒下四格、草偶攻擊／死亡分格圖、面具碎片、刀光（圖到了自動換）", _test_new_art_hooks)
+	_run("主角死亡：down 動作跪地貼地、燈熄、星砂淡出、鏡頭平移、閃爍只有 1.0／0.7（sprint3 美術 A1–A6）", _test_player_death_timeline)
+	_run("復活無敵 3 秒：敵人、頭目、陷阱都傷不到，前 350 毫秒鎖輸入，3 秒後恢復（遊戲總監）", _test_respawn_guard)
+	_run("死亡新圖接口：B7 倒地分格圖、B8 星砂和燈熄圖（圖到了自動換）", _test_death_art_hooks)
 	print("")
 	print("通過 %d 項，失敗 %d 項" % [passes, failures])
 	quit(1 if failures > 0 else 0)
@@ -1284,7 +1287,7 @@ func _test_dialogue_layout() -> void:
 		if img != null and not img.is_empty():
 			check(img.has_mipmaps(), "%s 有 mipmap" % key)
 	var pm: Dictionary = meta.get("dialogue_panel", {})
-	var vitals := Rect2(0, 0, 420, 130)
+	var vitals := Rect2(0, 0, 490, 130)
 	var skills := Hud.skill_bar_rect()
 	for n in 5:
 		var lay := DialogueBox.layout(n)
@@ -1687,14 +1690,12 @@ func _test_hud_art_only() -> void:
 			check(code.find(word) < 0, "%s 沒有 %s" % [f, word])
 	var frames: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(Hud.UI_DIR + "frames.json"))
 	var boss := Hud.boss_bar_rect()
-	var bars := [["bar_long", Hud.HEALTH_BAR, []], ["bar_short", Hud.ENERGY_BAR, Hud.ENERGY_TICKS], ["boss_frame", boss, Hud.BOSS_TICKS]]
-	var extents := {}
+	# 生命條和燈火條都取 bar_long 的上橫桿（同一個框、同一套端飾）
+	var bars := [["bar_long", Hud.HEALTH_BAR, []], ["bar_long", Hud.ENERGY_BAR, Hud.ENERGY_TICKS], ["boss_frame", boss, Hud.BOSS_TICKS]]
 	for bar: Array in bars:
 		var key: String = bar[0]
 		var r: Rect2 = bar[1]
 		var ticks: Array = bar[2]
-		var meta: Dictionary = frames[key]
-		var img := Rect2(0, 0, float(meta.w), float(meta.h))
 		var art: Dictionary = Hud.BAR_ART[key]
 		var rail := Rect2(float(art.straight[0]), float(art.rail[0]), float(art.straight[1]) - float(art.straight[0]), float(art.rail[1]))
 		# 填色長度照數值，每段 1 倍取圖（不放大），只取橫桿直段
@@ -1739,35 +1740,71 @@ func _test_hud_art_only() -> void:
 			t_hi = maxf(t_hi, part.dest.end.x)
 		near(t_lo, r.position.x + r.size.x * 0.4, "%s 白條起點" % key, 0.05)
 		near(t_hi, r.position.x + r.size.x * 0.55, "%s 白條終點" % key, 0.05)
-		# 框：倍率 ≤ 1、等比例、取圖在圖裡、各段接起來沒有空隙
-		var fparts := Hud.frame_parts(key, meta, r.grow(2.0))
+	# 框：倍率 ≤ 1、等比例、取圖在圖裡、各段接起來沒有空隙。左上整組只有一個框（bar_long 套在 VITALS_GAP）
+	var extents := {}
+	var frame_cases := [["vitals", "bar_long", Hud.vitals_frame_parts(frames.bar_long), Hud.VITALS_GAP], ["boss_frame", "boss_frame", Hud.frame_parts("boss_frame", frames.boss_frame, boss.grow(2.0)), boss]]
+	for fc: Array in frame_cases:
+		var name: String = fc[0]
+		var key: String = fc[1]
+		var fparts: Array = fc[2]
+		var r: Rect2 = fc[3]
+		var meta: Dictionary = frames[key]
+		var img := Rect2(0, 0, float(meta.w), float(meta.h))
 		var box := Rect2()
 		var xs: Array = []
 		for part in fparts:
 			var d: Rect2 = part.dest
 			var sr: Rect2 = part.src
-			check(img.grow(0.01).encloses(sr), "%s 框取圖在圖裡（%s）" % [key, sr])
-			check(d.size.x <= sr.size.x + 0.01 and d.size.y <= sr.size.y + 0.01, "%s 框不放大（%s ← %s）" % [key, d, sr])
-			near(d.size.x / sr.size.x, d.size.y / sr.size.y, "%s 框不變形" % key, 0.001)
+			check(img.grow(0.01).encloses(sr), "%s 框取圖在圖裡（%s）" % [name, sr])
+			check(d.size.x <= sr.size.x + 0.01 and d.size.y <= sr.size.y + 0.01, "%s 框不放大（%s ← %s）" % [name, d, sr])
+			near(d.size.x / sr.size.x, d.size.y / sr.size.y, "%s 框不變形" % name, 0.001)
 			box = d if box.size == Vector2.ZERO else box.merge(d)
 			xs.append([d.position.x, d.end.x])
 		xs.sort_custom(func(a, b): return a[0] < b[0])
 		for i in range(1, xs.size()):
-			check(float(xs[i][0]) <= float(xs[i - 1][1]) + 0.01, "%s 框各段接起來沒有空隙" % key)
-		check(box.grow(0.01).encloses(r), "%s 框包住條" % key)
-		check(Rect2(0, 0, 1280, 720).encloses(box), "%s 框在畫面裡" % key)
-		extents[key] = box
-	# 左上：生命和燈火的框整組在左上一角（440×130，生命條框右端的菱形到 x 433）
-	check(Rect2(0, 0, 440, 130).encloses(extents.bar_long) and Rect2(0, 0, 440, 130).encloses(extents.bar_short), "生命和燈火在左上一角")
-	# 星辰小圓章在燈火框右端菱形的右邊，不疊在一起
-	var charm_left := Hud.ENERGY_BAR.end.x + Hud.STAR_CHARM_GAP - Hud.STAR_CHARM_CENTER.x * Hud.STAR_CHARM_K + 25.0 * Hud.STAR_CHARM_K
-	check(charm_left >= extents.bar_short.end.x, "星辰圓章不疊在燈火框上（%s ≥ %s）" % [charm_left, extents.bar_short.end.x])
-	# 圓章看得到的上緣（原圖 y 24）在生命條框下橫桿（原圖 bar_long 最後一列不透明 y 47）下面
-	var charm_top := Hud.ENERGY_BAR.get_center().y + Hud.STAR_CHARM_DY - (Hud.STAR_CHARM_CENTER.y - 24.0) * Hud.STAR_CHARM_K
-	var health_k: float = extents.bar_long.size.y / float(frames.bar_long.h)
-	var rail_bottom: float = extents.bar_long.position.y + 48.0 * health_k
-	check(charm_top >= rail_bottom, "星辰圓章不碰生命條框（%s ≥ %s）" % [charm_top, rail_bottom])
-	check(Hud.HEALTH_BAR.end.y + 2.0 < Hud.ENERGY_BAR.position.y - 2.0, "生命條和燈火條分開")
+			check(float(xs[i][0]) <= float(xs[i - 1][1]) + 0.01, "%s 框各段接起來沒有空隙" % name)
+		check(box.grow(0.01).encloses(r), "%s 框包住條" % name)
+		check(Rect2(0, 0, 1280, 720).encloses(box), "%s 框在畫面裡" % name)
+		extents[name] = box
+	# 左上：生命和燈火同一個框，整組在左上一角
+	check(Rect2(0, 0, 440, 130).encloses(extents.vitals), "生命和燈火在左上一角（%s）" % extents.vitals)
+	var vk: float = extents.vitals.size.y / float(frames.bar_long.h)
+	near(vk, 1.0, "左上框 1 倍不縮放", 0.02)
+	# 兩條槽、分隔線都在框的槽裡，左右對齊，上下不重疊
+	check(Hud.VITALS_GAP.encloses(Hud.HEALTH_BAR) and Hud.VITALS_GAP.encloses(Hud.ENERGY_BAR) and Hud.VITALS_GAP.encloses(Hud.VITALS_DIVIDER), "生命條、分隔線、燈火條都在框的槽裡")
+	near(Hud.HEALTH_BAR.position.x, Hud.ENERGY_BAR.position.x, "兩條左端對齊")
+	near(Hud.HEALTH_BAR.end.x, Hud.ENERGY_BAR.end.x, "兩條右端對齊")
+	check(Hud.HEALTH_BAR.end.y <= Hud.VITALS_DIVIDER.position.y and Hud.VITALS_DIVIDER.end.y <= Hud.ENERGY_BAR.position.y, "生命條在上、分隔線、燈火條在下，不重疊")
+	check(Hud.HEALTH_BAR.size.y > Hud.ENERGY_BAR.size.y * 2.0, "生命條比燈火條粗")
+	# 分隔線：bar_long 橫桿最亮兩列，1 倍，橫跨整條
+	var div := Hud.divider_parts()
+	var d_lo := INF
+	var d_hi := -INF
+	for part in div:
+		near(part.dest.size.x, part.src.size.x, "分隔線 1 倍")
+		near(part.dest.size.y, Hud.VITALS_DIVIDER.size.y, "分隔線高 %s" % Hud.VITALS_DIVIDER.size.y)
+		near(part.src.position.y, Hud.DIVIDER_RAIL.x, "分隔線取最亮那兩列")
+		d_lo = minf(d_lo, part.dest.position.x)
+		d_hi = maxf(d_hi, part.dest.end.x)
+	near(d_lo, Hud.VITALS_DIVIDER.position.x, "分隔線從左端開始")
+	near(d_hi, Hud.VITALS_DIVIDER.end.x, "分隔線到右端")
+	# 星辰小圓章在右端菱形的右邊，看得到的外環（原圖 x 25 起）不碰框的不透明部分
+	var vc := _frame_alpha_columns("bar_long", frames.bar_long, Hud.VITALS_GAP)
+	var frame_right := -INF
+	for x in vc:
+		frame_right = maxf(frame_right, float(x) + 1.0)
+	var charm_left := Hud.STAR_CHARM_AT.x - (Hud.STAR_CHARM_CENTER.x - 25.0) * Hud.STAR_CHARM_K
+	check(charm_left >= frame_right + 2.0, "星辰圓章不疊在框上（%s ≥ %s + 2）" % [charm_left, frame_right])
+	var charm_box := Rect2(Hud.STAR_CHARM_AT - Hud.STAR_CHARM_CENTER * Hud.STAR_CHARM_K, Hud.STAR_CHARM_SIZE * Hud.STAR_CHARM_K)
+	check(Rect2(0, 0, 520, 130).encloses(charm_box), "星辰圓章在左上一角（%s）" % charm_box)
+	near(charm_box.get_center().y, Hud.VITALS_GAP.get_center().y, "星辰圓章和框同高", 3.0)
+	# 徽章和框連在一起：徽章中心和框同高、在框左邊
+	near(Hud.MEDALLION_CENTER.y, Hud.VITALS_GAP.get_center().y, "徽章和框同高", 3.0)
+	check(Hud.MEDALLION_CENTER.x < Hud.VITALS_GAP.position.x, "徽章在框左邊")
+	# 倒下燈熄：徽章燈籠固定暗、燈火多少都一樣
+	near(Hud.medallion_lit(1.0, true), PlayerDeath.MEDALLION_OUT, "燈熄時徽章暗到 %s" % PlayerDeath.MEDALLION_OUT)
+	near(Hud.medallion_lit(0.2, true), PlayerDeath.MEDALLION_OUT, "燈熄時不看燈火量")
+	check(Hud.medallion_lit(1.0, false) > Hud.medallion_lit(0.0, false), "平常燈火越多越亮")
 	# 頭目條框不蓋名字、不蓋技能欄
 	var band := Hud.boss_name_band()
 	check(extents.boss_frame.position.y >= band.y - 0.5, "頭目條框在名字下面（%s ≥ %s）" % [extents.boss_frame.position.y, band.y])
@@ -1838,7 +1875,7 @@ func _test_hud_round2(frames: Dictionary, extents: Dictionary) -> void:
 	hud.free()
 	# 2. 燈火條每一個刻度：不管燈火多少，細縫那裡只有深底，兩邊都有填色或空段底（空段也看得到刻度）
 	for value in [0.0, 0.1, 0.3, 0.5, 0.79, 1.0]:
-		var layers := Hud.bar_layers("bar_short", eb, value, value, Hud.ENERGY_TICKS, true)
+		var layers := Hud.bar_layers("bar_long", eb, value, value, Hud.ENERGY_TICKS, true)
 		for t: float in Hud.ENERGY_TICKS:
 			var tx := eb.position.x + eb.size.x * t
 			var in_slit := false
@@ -1856,27 +1893,17 @@ func _test_hud_round2(frames: Dictionary, extents: Dictionary) -> void:
 					if d.position.x <= tx + Hud.TICK_GAP / 2.0 + 0.05 and d.end.x >= tx + Hud.TICK_GAP / 2.0 + 0.5:
 						right_lit = true
 			check(not in_slit and left_lit and right_lit, "燈火 %s 時刻度 %s 看得到（細縫露出深底，兩邊有底色）" % [value, t])
-	# 3. 生命框和燈火框：用圖的透明度逐欄量，不透明的部分上下至少隔 FRAME_CLEARANCE
-	var hc := _frame_alpha_columns("bar_long", frames.bar_long, hb.grow(2.0))
-	var ec := _frame_alpha_columns("bar_short", frames.bar_short, eb.grow(2.0))
-	var min_gap := INF
-	var shared := 0
-	for x in hc:
-		if ec.has(x):
-			shared += 1
-			var hv: Vector2 = hc[x]
-			var ev: Vector2 = ec[x]
-			min_gap = minf(min_gap, ev.x - hv.y)
-	check(shared > 100, "生命框和燈火框有上下重疊的欄（量到 %d 欄）" % shared)
-	check(min_gap >= Hud.FRAME_CLEARANCE, "生命框和燈火框不重疊、至少隔 %s 像素（最近 %s）" % [Hud.FRAME_CLEARANCE, min_gap])
-	# 能力圓章在燈火框下面，至少隔 2 像素
+	# 3. 左上只有一個框：用圖的透明度逐欄量，能力圓章在框下面，至少隔 2 像素
+	var ec := _frame_alpha_columns("bar_long", frames.bar_long, Hud.VITALS_GAP)
+	check(ec.size() > 250, "量得到框的透明度（%d 欄）" % ec.size())
 	for badge in Hud.ability_badges_for(Journey.ABILITIES.keys()):
 		var d: Rect2 = badge.dest
 		for x in range(int(floor(d.position.x)), int(ceil(d.end.x))):
 			if ec.has(x):
 				var ev: Vector2 = ec[x]
-				check(ev.y + 2.0 <= d.position.y, "能力圓章 %s 不碰燈火框（%s ≤ %s）" % [badge.id, ev.y + 2.0, d.position.y])
+				check(ev.y + 2.0 <= d.position.y, "能力圓章 %s 不碰框（%s ≤ %s）" % [badge.id, ev.y + 2.0, d.position.y])
 				break
+		check(d.position.y >= extents.vitals.end.y + 2.0 or d.end.x <= extents.vitals.position.x, "能力圓章 %s 在框下面" % badge.id)
 	# 4. 技能欄外框：等比例縮小、不放大；用圖的透明度逐列量，相鄰兩格的外框不重疊
 	var slot_img := Image.load_from_file(ProjectSettings.globalize_path(Hud.UI_DIR + "slot.png"))
 	check(slot_img != null and not slot_img.is_empty(), "讀得到 slot.png 的圖素")
@@ -1907,6 +1934,202 @@ func _test_hud_round2(frames: Dictionary, extents: Dictionary) -> void:
 				gap = minf(gap, rv.x - lv.y)
 		check(gap >= 1.0, "第 %d、%d 格外框不重疊（最近 %s）" % [i - 1, i, gap])
 	check(not extents.boss_frame.intersects(Hud.skill_bar_rect()), "技能欄拉開後還是不碰頭目條框")
+
+
+## sprint3 美術第二輪 A1–A6：主角倒下的時間表
+func _test_player_death_timeline() -> void:
+	var rig := CatRig.load_rig()
+	check(rig.clips.has("down"), "骨架有 down 動作")
+	if not rig.clips.has("down"):
+		return
+	var clip: Dictionary = rig.clips.down
+	check(not bool(clip.get("loop", true)), "down 不循環")
+	var ms := float(clip.ms)
+	check(ms >= PlayerDeath.KNEEL_AT, "down 動作在跪地前不會播完（%s ≥ %s）" % [ms, PlayerDeath.KNEEL_AT])
+	var k := float(rig.scale)
+	var w0 := CatRig.solve(rig, CatRig.sample_clip(rig, "down", 0.0))
+	var w600 := CatRig.solve(rig, CatRig.sample_clip(rig, "down", minf(600.0 / ms, 1.0)))
+	var drop := (float(w600.head.y) - float(w0.head.y)) * k
+	check(drop >= 10.0, "0 和 600 毫秒頭的高度差 ≥ 10 px（%s）" % drop)
+	# 跪地後：腰往下沉、兩隻靴子的關節貼近地面（不浮空、不陷地；部件外形另外看截圖）
+	var idle := CatRig.solve(rig, CatRig.sample_clip(rig, "idle", 0.0))
+	for t01 in [PlayerDeath.KNEEL_AT / ms + 0.2, 1.0]:
+		var w := CatRig.solve(rig, CatRig.sample_clip(rig, "down", minf(t01, 1.0)))
+		check(float(w.torso.y) > float(idle.torso.y) + 20.0, "跪下時腰比站著低（%s）" % t01)
+		for boot in ["bootF", "bootB"]:
+			var dy := (float(w[boot].y) - float(idle[boot].y)) * k
+			check(absf(dy) <= 6.0, "跪下時 %s 和站著一樣貼地（差 %s px）" % [boot, dy])
+	# 燈熄、世界停住變暗、骨架淡出
+	near(PlayerDeath.lantern_light_k(0.0), 1.0, "倒下時燈還亮")
+	near(PlayerDeath.lantern_light_k(PlayerDeath.LAMP_OUT_AT - 1.0), 1.0, "700 毫秒前燈還亮")
+	check(PlayerDeath.lantern_light_k(1000.0) <= 0.05, "1000 毫秒燈熄（%s）" % PlayerDeath.lantern_light_k(1000.0))
+	check(not PlayerDeath.lamp_out(600.0) and PlayerDeath.lamp_out(700.0), "700 毫秒燈熄")
+	near(PlayerDeath.world_dim(0.0), 1.0, "倒下時世界不變暗")
+	near(PlayerDeath.world_dim(1200.0), PlayerDeath.WORLD_DIM, "燈熄後世界暗到 %s" % PlayerDeath.WORLD_DIM)
+	near(PlayerDeath.rig_alpha(800.0), 1.0, "900 毫秒前骨架不透明")
+	check(PlayerDeath.rig_alpha(1400.0) <= 0.05, "1400 毫秒骨架淡完（%s）" % PlayerDeath.rig_alpha(1400.0))
+	var last := 2.0
+	for t in range(0, 1501, 25):
+		var a := PlayerDeath.rig_alpha(float(t))
+		check(a <= last + 0.0001, "骨架透明度只降不升（%s）" % t)
+		last = a
+	# 星砂：16 顆、從身上各處冒出、往上飄
+	var spawns := PlayerDeath.mote_spawns(false)
+	check(spawns.size() == PlayerDeath.MOTE_COUNT, "星砂 %d 顆" % PlayerDeath.MOTE_COUNT)
+	for sp: Dictionary in spawns:
+		check(float(sp.at) >= PlayerDeath.DISSOLVE_FROM and float(sp.at) < PlayerDeath.DISSOLVE_TO, "星砂在淡出時冒出（%s）" % sp.at)
+		check(PlayerDeath.MOTE_BONES.has(String(sp.bone)), "星砂從身上冒出（%s）" % sp.bone)
+		var a := PlayerDeath.mote_state(sp, float(sp.at) + 50.0, Vector2.ZERO, 1.0)
+		var b := PlayerDeath.mote_state(sp, float(sp.at) + 400.0, Vector2.ZERO, 1.0)
+		check(not a.is_empty() and not b.is_empty() and (b.pos as Vector2).y < (a.pos as Vector2).y, "星砂往上飄")
+		check(PlayerDeath.mote_state(sp, float(sp.at) + float(sp.life) + 1.0, Vector2.ZERO, 1.0).is_empty(), "星砂飄完就不見")
+	# 鏡頭平移 450 毫秒
+	var from := Vector2(100, 50)
+	var to := Vector2(900, 50)
+	check(PlayerDeath.camera_pan(0.0, from, to).distance_to(from) < 0.01, "平移從倒下處開始")
+	check(PlayerDeath.camera_pan(PlayerDeath.PAN_MS, from, to).distance_to(to) < 0.01, "%s 毫秒到燈臺" % PlayerDeath.PAN_MS)
+	var mid := PlayerDeath.camera_pan(PlayerDeath.PAN_MS / 2.0, from, to)
+	check(mid.x > from.x and mid.x < to.x, "平移中間")
+	check(PlayerDeath.panning(0.0) and not PlayerDeath.panning(PlayerDeath.PAN_MS), "平移時間")
+	# 重生後：250–450 浮現，之後只在 1.0／0.7 交替，最後 600 毫秒加快，3 秒後恢復；沒有舊的 0.45 閃
+	check(PlayerDeath.respawn_alpha(0.0) <= 0.01, "剛重生還看不到")
+	var guard := float(Tuning.FEEL.respawn_invulnerable_ms)
+	var flips_slow := 0
+	var flips_fast := 0
+	var prev := 1.0
+	for rt in range(int(PlayerDeath.BLINK_FROM), int(guard), 5):
+		var a := PlayerDeath.respawn_alpha(float(rt))
+		check(is_equal_approx(a, 1.0) or is_equal_approx(a, PlayerDeath.BLINK_LOW), "閃爍只有 1.0 和 0.7（%s：%s）" % [rt, a])
+		if not is_equal_approx(a, prev):
+			if guard - float(rt) <= PlayerDeath.BLINK_FAST_LAST:
+				flips_fast += 1
+			else:
+				flips_slow += 1
+		prev = a
+	near(PlayerDeath.BLINK_LOW, 0.7, "閃爍低點 0.7")
+	near(PlayerDeath.BLINK_PERIOD, 200.0, "閃爍週期 200 毫秒")
+	var slow_span := guard - PlayerDeath.BLINK_FAST_LAST - PlayerDeath.BLINK_FROM
+	check(absf(flips_slow - slow_span / 100.0) <= 2.0, "前段每 100 毫秒換一次（%d 次）" % flips_slow)
+	check(flips_fast >= int(PlayerDeath.BLINK_FAST_LAST / (PlayerDeath.BLINK_FAST_PERIOD / 2.0)) - 1, "最後 600 毫秒加快（%d 次）" % flips_fast)
+	near(PlayerDeath.respawn_alpha(guard), 1.0, "3 秒後不閃")
+	check(PlayerDeath.casting(300.0) and not PlayerDeath.casting(100.0) and not PlayerDeath.casting(700.0), "重生後舉一次燈")
+	check(PlayerDeath.light_back_k(0.0) <= 0.01 and PlayerDeath.light_back_k(800.0) >= 0.99, "提燈的光 300 毫秒起回來")
+	# 頭目戰中倒下：平移完才重建頭目，比無敵結束早
+	check(PlayerDeath.boss_rebuild_at(1000.0) >= 1000.0 + PlayerDeath.PAN_MS - 0.01, "平移完才重建頭目")
+	check(PlayerDeath.boss_rebuild_at(1000.0) < 1000.0 + guard, "重建頭目在無敵時間裡")
+	# 致命一擊的停頓 140 毫秒（上限放寬只給這一下）
+	check(float(Tuning.FEEL.fatal_hit_stop_ms) > HitStop.MAX_MS, "致命停頓比一般上限長")
+	# 自動試玩的死亡紀錄：條件寫錯會抓到
+	var main_script: GDScript = load("res://scripts/main.gd")
+	var ok := {"deaths": 2, "respawns": 2, "ground_deaths": 1, "air_deaths": 1, "air_drop": 40.0, "half_alpha": 0, "min_alpha": 0.0, "guard_blocked": 3, "rebuilt": "dormant"}
+	check(main_script.death_trace_ok(ok), "死亡紀錄齊全時算過")
+	for key in ["deaths", "air_deaths", "guard_blocked"]:
+		var bad := ok.duplicate()
+		bad[key] = 0
+		check(not main_script.death_trace_ok(bad), "死亡紀錄 %s 是 0 時不算過" % key)
+	var half := ok.duplicate()
+	half.half_alpha = 1
+	check(not main_script.death_trace_ok(half), "出現舊的 0.45 閃時不算過")
+
+
+## 遊戲總監：復活後 3 秒無敵（從重生那一刻算），每一夜每一個重生點周圍的敵人、頭目、陷阱都傷不到
+func _test_respawn_guard() -> void:
+	var guard := float(Tuning.FEEL.respawn_invulnerable_ms)
+	near(guard, 3000.0, "重生無敵 3000 毫秒")
+	near(float(Tuning.FEEL.respawn_input_lock_ms), 350.0, "重生鎖輸入 350 毫秒")
+	check(PlayerDeath.input_locked(0.0) and PlayerDeath.input_locked(349.0) and not PlayerDeath.input_locked(350.0), "前 350 毫秒鎖輸入")
+	check(not PlayerDeath.input_locked(-100000.0), "沒重生過不鎖")
+	check(not PlayerDeath.guarded(500.0, -100000.0), "沒重生過不算無敵")
+	# 主角本身：重生後 0–2990 毫秒怎麼打都不扣血（連無視無敵的陷阱傷害也一樣），3000 毫秒起照常
+	var p := Player.new()
+	p.respawn(800.0, 1000.0)
+	var full := p.health
+	var blocked := true
+	for t in range(0, int(guard), 10):
+		if p.hurt(10, 700.0, 1000.0 + float(t), true, false) or p.hurt(10, 700.0, 1000.0 + float(t), false, false):
+			blocked = false
+	check(blocked and p.health == full, "重生後 3 秒內不扣血")
+	check(p.is_invulnerable(1000.0 + guard - 1.0), "無敵到 3 秒")
+	check(not p.is_invulnerable(1000.0 + guard), "3 秒後不無敵")
+	check(p.hurt(10, 700.0, 1000.0 + guard, false, false) and p.health == full - 10, "3 秒後照常受傷")
+	p.start_death(9000.0)
+	check(not p.hurt(10, 700.0, 9100.0, true, false), "倒下中不再受傷")
+	p.free()
+	var main_script: GDScript = load("res://scripts/main.gd")
+	check(main_script.player_damage_blocked(true, 50.0, -100000.0), "倒下中擋傷害")
+	check(not main_script.player_damage_blocked(false, 50.0, -100000.0), "平常不擋")
+	# 每一夜、每一個重生點：附近的敵人照 AI 跑 3 秒，出手時都被擋；頭目重建後不動
+	var code := FileAccess.get_file_as_string("res://scripts/main.gd")
+	check(code.count("player.hurt(") == 1, "主角扣血只有 _hurt_player 一個入口（敵人、頭目、荊棘、掉坑、流沙都走這裡）")
+	for n in Night.count():
+		Night.load_night(n)
+		var spots: Array = [Night.HERO_START_X]
+		for stand in Night.LAMP_STANDS:
+			spots.append(float(stand.x))
+		var strikes := 0
+		for x: float in spots:
+			var r := 10000.0
+			var sx := Traversal.safe_ground_x(x, Night.GROUND_SEGMENTS, Night.BLOCKS, Night.QUICKSAND, 70.0, Night.THORN_ROWS)
+			check(is_equal_approx(sx, x), "第 %d 夜重生點 %s 不在荊棘、流沙、坑上" % [n + 1, x])
+			for spawn in Night.ENEMY_SPAWNS:
+				var lo := float(spawn.home_left)
+				var hi := float(spawn.home_right)
+				if x < lo - 600.0 or x > hi + 600.0:
+					continue
+				# 最壞的情況：敵人就站在重生點旁邊
+				var arch: Dictionary = spawn.archetype if spawn.has("archetype") else Night.archetype(spawn.get("kind", "straw"))
+				var brain := EnemyBrain.new(arch)
+				var ex := clampf(x + 60.0, lo, hi)
+				var t := r
+				while t < r + guard + 500.0:
+					var out := brain.step({"now": t, "x": ex, "player_x": x, "player_y": Night.GROUND_TOP, "enemy_y": Night.GROUND_TOP, "home_left": lo, "home_right": hi})
+					ex = clampf(ex + float(out.velocity_x) * 0.016, lo, hi)
+					for ev: Dictionary in out.events:
+						if String(ev.type) == "strike" and absf(ex - x) <= float(ev.get("reach", 130.0)):
+							strikes += 1
+							if t < r + guard:
+								check(main_script.player_damage_blocked(false, t, r), "第 %d 夜 %s 重生後 %d 毫秒的出手被擋" % [n + 1, x, int(t - r)])
+					t += 16.0
+			# 頭目戰中倒下：重建的頭目是 dormant，重生點在競技場門外就不會醒，3 秒內沒有任何招式
+			var boss := BossBrain.new(Night.STONE_GATE_BOSS)
+			var rebuild := PlayerDeath.boss_rebuild_at(r)
+			if x > Night.ARENA_GATE_X:
+				boss.awaken(rebuild)
+			var t2 := rebuild
+			while t2 < r + guard:
+				for ev: Dictionary in boss.step(t2):
+					if String(ev.get("type", "")) in ["strike", "charge", "volley", "slam", "hit"]:
+						check(main_script.player_damage_blocked(false, t2, r), "第 %d 夜頭目重建後 %d 毫秒的招式被擋" % [n + 1, int(t2 - r)])
+				t2 += 16.0
+			if x <= Night.ARENA_GATE_X:
+				check(boss.mode == "dormant", "第 %d 夜 %s 重生後頭目沒醒" % [n + 1, x])
+		check(strikes >= 0, "第 %d 夜模擬了 %d 次出手" % [n + 1, strikes])
+	Night.load_night(0)
+
+
+## B7、B8 新圖接口：圖還沒到時走骨架和 star_spark，到了自動換；資料寫錯不會壞
+func _test_death_art_hooks() -> void:
+	check(not PlayerDeath.valid_sheet_meta(null), "沒有分格圖資料")
+	check(not PlayerDeath.valid_sheet_meta({"frames": 3, "w": 100, "h": 100, "base_y": 90, "foot_x": 50}), "少於 4 格不用")
+	check(not PlayerDeath.valid_sheet_meta({"frames": 4, "w": 100, "h": 100, "foot_x": 50}), "缺 base_y 不用")
+	check(PlayerDeath.valid_sheet_meta({"frames": 4, "w": 100, "h": 100, "base_y": 90, "foot_x": [50, 52, 54, 56]}), "四格、每格腳底錨點")
+	near(PlayerDeath.sheet_foot_x({"foot_x": [50, 52, 54, 56]}, 2), 54.0, "每格各自的錨點")
+	near(PlayerDeath.sheet_foot_x({"foot_x": 48}, 3), 48.0, "共用錨點")
+	check(int(PlayerDeath.sheet_frame(100.0).frame) == -1, "295 毫秒前還是骨架")
+	var frames_seen: Array = []
+	for t in range(0, 1500, 10):
+		var f: Dictionary = PlayerDeath.sheet_frame(float(t))
+		if int(f.frame) >= 0 and not frames_seen.has(int(f.frame)):
+			frames_seen.append(int(f.frame))
+	check(frames_seen == [0, 1, 2, 3], "四格依序（%s）" % [frames_seen])
+	check(float(PlayerDeath.sheet_frame(1449.0).alpha) < 0.2 and float(PlayerDeath.sheet_frame(1100.0).alpha) > 0.9, "第四格 1100 起淡出")
+	check(PlayerDeath.rig_alpha(400.0, true) == 0.0 and PlayerDeath.rig_alpha(400.0, false) == 1.0, "有分格圖時骨架藏起來")
+	check(PlayerDeath.dissolve_from(true) > PlayerDeath.dissolve_from(false), "分格圖的星砂晚一點冒")
+	if not PlayerDeath.has_sheet():
+		check(not ResourceLoader.exists(PlayerDeath.SHEET_PNG) or not PlayerDeath.valid_sheet_meta(PlayerDeath.sheet_meta()), "B7 還沒到：走骨架")
+	if not FxArt.has(PlayerDeath.MOTES_KEY):
+		check(PlayerDeath.mote_piece("mote_big") == Rect2(), "B8 星砂圖還沒到：用 star_spark")
+	check(FxArt.has("star_spark"), "星砂暫代用的 star_spark 在")
 
 
 func _layer(layers: Array, name: String) -> Array:

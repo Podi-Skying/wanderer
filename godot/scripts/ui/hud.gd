@@ -8,6 +8,8 @@ var energy_ratio := 1.0
 var star_ratio := -1.0
 var star_active := false
 var boss_ratio := -1.0
+## 主角倒下、燈熄了（PlayerDeath A3）：徽章裡的燈籠暗到 0.55、燈光收掉，重生 300 ms 後亮回來
+var lantern_out := false
 var boss_name := ""
 var boss_shell := false
 ## 技能欄：每格 {"key", "name", "icon", "cd"（0 好了，1 剛用掉）, "usable"}，main.gd 每格更新
@@ -47,10 +49,10 @@ const ABILITY_STAND_INS := {
 	"puppetThrust": {"art": "res://assets/enemies/shadow-puppet-side.png", "region": Rect2(40, 0, 119, 119), "tint": Color(1, 1, 1)},
 	"starDive": {"art": "res://assets/fx/star_spark.png", "region": Rect2(248, 72, 130, 130), "tint": Color(0.9, 0.88, 0.85)},
 }
-## 能力圓章：26×26，從燈火條左端 +10 起每 30 一個，中心 y（燈火框下緣以下）
+## 能力圓章：26×26，從燈火條左端 +10 起每 30 一個，中心 y（Sprint 3 第三輪：整組框底從 97 變 71，圓章從 116 上移到 100）
 const ABILITY_SIZE := 26.0
 const ABILITY_STEP := 30.0
-const ABILITY_Y := 116.0
+const ABILITY_Y := 100.0
 ## 暫代圓章的比例（以圓章寬為 1）：外環內緣半徑 0.40（ability 圖 96 像素裡約 38.5）、
 ## 圓心美術的正方形半寬 0.42（比內緣大一點，四角由圓形遮掉，不會看到方形的邊）
 const STAND_IN_INNER_R := 0.40
@@ -99,10 +101,8 @@ const STAR_CHARM := "res://assets/ui/panels/star_charm.png"
 const STAR_CHARM_K := 0.14
 const STAR_CHARM_CENTER := Vector2(128, 129)
 const STAR_CHARM_SIZE := Vector2(256, 260)
-## 圓章中心離燈火條右端多遠：燈火框右端菱形到條外 32，圓章看得到的部分從中心往左約 14，留一點空
-const STAR_CHARM_GAP := 50.0
-## 圓章往下 4：上緣才不會碰到生命條框的下橫桿（圓章已經移到生命條右端底下）
-const STAR_CHARM_DY := 4.0
+## 星辰圓章中心（Sprint 3 第三輪）：放在整組框右邊菱形尖端外 8 px，和框的中線對齊
+const STAR_CHARM_AT := Vector2(469, 43)
 ## 畫面上主角腳底最低到 y 576：鏡頭 y 夾在 300–420、拉近 1.2 倍，地面 600 → 360 + (600 − 420) × 1.2
 const HERO_FEET_SCREEN_MAX := 576.0
 ## 字型行高（約 1.3 倍字級）
@@ -540,13 +540,20 @@ static func skill_key_baseline(i: int) -> float:
 
 
 ## 左上：燈籠徽章＋生命條＋燈火條。全部用美術圖（Issue #19：不再用程式畫的方塊、線、圓）
-## 生命條 280×16、燈火條 220×9（燈火框 bar_short 的空隙高 13，條高 9＋上下各 2 剛好 1 倍，不放大）
-## 燈火條 (112, 62) → (132, 75)（驗收 P3：兩個框貼住約 1px）：往下 13、往右 20，燈火框左端的菱形移到生命框左端菱形的右邊，
-## 兩個框不透明的部分每一欄上下至少隔 4 像素（測試用圖的透明度逐欄量）
-const HEALTH_BAR := Rect2(112, 30, 280, 16)
-const ENERGY_BAR := Rect2(132, 75, 220, 9)
-## 框之間至少隔幾像素（不透明度 > FRAME_ALPHA_MIN 才算框）
-const FRAME_CLEARANCE := 4.0
+## Sprint 3 第三輪（美術總監 sprint3-art-round2 第三部分，遊戲總監覺得上下兩條像分開的零件）：
+## 一個框、兩條槽。只畫一個 bar_long 框（1 倍：框的內空隙 22 px 剛好放「生命 12＋分隔線 2＋燈火 5」，上下各 1 px 縫），
+## 燈火條自己的框（bar_short）不畫了；兩條共用一對菱形端飾，左右端點對齊（x 111–399），徽章接在左邊菱形上
+const MEDALLION_CENTER := Vector2(58, 44)
+const VITALS_GAP := Rect2(110, 32, 290, 22)
+const HEALTH_BAR := Rect2(111, 33, 288, 12)
+## 分隔線：bar_long 直段上橫桿最亮的兩列（原圖 y 9–10），1 倍一段段接
+const VITALS_DIVIDER := Rect2(111, 46, 288, 2)
+const DIVIDER_RAIL := Vector2(9, 2)
+const DIVIDER_TINT := Color(0.9, 0.85, 0.78)
+const ENERGY_BAR := Rect2(111, 49, 288, 5)
+## 燈火滿了：只有分隔線和燈火條的底往這個顏色拉（sin 220 ms），框不亮，免得連生命條一起閃
+const ENERGY_FULL_GLOW := Color(1.2, 1.1, 0.85)
+## 量框圖不透明範圍時，透明度大於這個才算框（測試量框、技能外框有沒有重疊用）
 const FRAME_ALPHA_MIN := 0.24
 ## 燈火每 20 一格（星火要 20）：填色在這些位置斷開一道細縫，代替以前畫的刻度線
 const ENERGY_TICKS := [0.2, 0.4, 0.6, 0.8]
@@ -588,33 +595,41 @@ const SLOT_BACK_TINT := Color(0.5, 0.5, 0.55, 0.85)
 const SKILL_DIM := Color(0.45, 0.45, 0.45, 0.85)
 
 
+## 徽章裡燈籠的亮度：跟著燈火量；倒下燈熄時固定 0.55（PlayerDeath.MEDALLION_OUT）
+static func medallion_lit(energy: float, out: bool) -> float:
+	return PlayerDeath.MEDALLION_OUT if out else 0.55 + 0.45 * clampf(energy, 0.0, 1.0)
+
+
 func _draw_vitals(c: Control) -> void:
-	var center := Vector2(58, 52)
+	var center := MEDALLION_CENTER
 	var flicker := 0.9 + 0.1 * sin(_now / 130.0)
 	if ui.has("medallion"):
 		# 徽章圖：圓框中心在圖上 (100, 80)、半徑 64，縮一半；燈火少時燈籠變暗
 		var tex: Texture2D = ui.medallion
 		var k := 0.5
-		var lit := 0.55 + 0.45 * energy_ratio
+		var lit := medallion_lit(energy_ratio, lantern_out)
 		c.draw_texture_rect(tex, Rect2(center - Vector2(100.0, 80.0) * k, tex.get_size() * k), false, Color(lit, lit, lit))
-		# 燈籠的光：星芒圖，跟著燈火量變亮
+		# 燈籠的光：星芒圖，跟著燈火量變亮（燈熄了就不畫）
 		var glow := medallion_glow(center + Vector2(0, 4))
 		var fx := FxArt.texture(GLOW_FX)
-		if fx != null and energy_ratio > 0.0:
+		if fx != null and energy_ratio > 0.0 and not lantern_out:
 			c.draw_texture_rect_region(fx, glow.dest, glow.src, Color(1.0, 0.85, 0.6, 0.35 * flicker * energy_ratio))
+	# 一個框、兩條槽：生命條各層 → 分隔線 → 燈火條各層 → 框（只畫一次）→ 星辰圓章
 	var layers := vitals_layers()
-	# 生命條
-	_draw_layers(c, "bar_long", HEALTH_BAR, layers.health, HEALTH_TINTS)
-	# 燈火條：滿了框會微微亮起來（框圖調亮，不另外畫外框）
-	var frame_tint := Color.WHITE
+	var glow_tint := Color.WHITE
 	if energy_ratio >= 0.999:
-		var glow_k := 0.5 + 0.5 * sin(_now / 220.0)
-		frame_tint = Color.WHITE.lerp(Color(1.2, 1.1, 0.85), glow_k)
-	_draw_layers(c, "bar_short", ENERGY_BAR, layers.energy, ENERGY_TINTS, frame_tint)
-	var e := ENERGY_BAR
-	# 星辰被動：燈火條右邊的小圓章（美術部 star_charm.png）。底是暗的整顆，集氣時由下往上亮起來，發動時整顆亮、微微閃
+		glow_tint = Color.WHITE.lerp(ENERGY_FULL_GLOW, 0.5 + 0.5 * sin(_now / 220.0))
+	_draw_bar_layers(c, "bar_long", layers.health, HEALTH_TINTS)
+	if ui.has("bar_long"):
+		for part in divider_parts():
+			c.draw_texture_rect_region(ui.bar_long, part.dest, part.src, DIVIDER_TINT * glow_tint)
+	_draw_bar_layers(c, "bar_long", layers.energy, ENERGY_TINTS, glow_tint)
+	if ui.has("bar_long") and ui_meta.has("bar_long"):
+		for part in vitals_frame_parts(ui_meta.bar_long):
+			c.draw_texture_rect_region(ui.bar_long, part.dest, part.src)
+	# 星辰被動：右邊菱形外的小圓章（美術部 star_charm.png）。底是暗的整顆，集氣時由下往上亮起來，發動時整顆亮、微微閃
 	if star_ratio >= 0.0 and ui.has("star_charm"):
-		_draw_star_charm(c, Vector2(e.end.x + STAR_CHARM_GAP, e.get_center().y + STAR_CHARM_DY))
+		_draw_star_charm(c, STAR_CHARM_AT)
 	# 拿到的旅程能力：有幾個畫幾個，依序排。有圖示的在這裡畫；影偶、星潛是暫代圓章（_stand_ins 節點，tick 時擺好位置）
 	for badge in ability_badges():
 		var key := "ability_" + String(badge.id)
@@ -669,12 +684,23 @@ static func bar_layers(key: String, r: Rect2, value: float, trail: float, ticks:
 	return out
 
 
-## 這一格左上兩條要畫的層：生命（數值 health_ratio、白條 _health_trail）、燈火（energy_ratio，空段有刻度）
+## 這一格左上兩條要畫的層：生命（數值 health_ratio、白條 _health_trail）、燈火（energy_ratio，空段有刻度）。
+## 兩條都取 bar_long 的上橫桿染色（燈火條不再用 bar_short）
 func vitals_layers() -> Dictionary:
 	return {
 		"health": bar_layers("bar_long", HEALTH_BAR, health_ratio, _health_trail, []),
-		"energy": bar_layers("bar_short", ENERGY_BAR, energy_ratio, energy_ratio, ENERGY_TICKS, true),
+		"energy": bar_layers("bar_long", ENERGY_BAR, energy_ratio, energy_ratio, ENERGY_TICKS, true),
 	}
+
+
+## 左上整組唯一的框：bar_long 套在 VITALS_GAP 上（k = 22 / 22 = 1，不放大）
+static func vitals_frame_parts(meta: Dictionary) -> Array:
+	return frame_parts("bar_long", meta, VITALS_GAP)
+
+
+## 生命條和燈火條之間的分隔線：bar_long 上橫桿最亮的兩列，1 倍一段段接（純計算，測試用）
+static func divider_parts() -> Array:
+	return fill_parts("bar_long", VITALS_DIVIDER, 0.0, 1.0, [], DIVIDER_RAIL)
 
 
 ## 這一格頭目條要畫的層（boss_ratio、_boss_trail、夜殼 boss_shell）
@@ -686,14 +712,23 @@ func boss_layers() -> Array:
 func _draw_layers(c: Control, key: String, r: Rect2, layers: Array, tints: Array, frame_tint: Color = Color.WHITE) -> void:
 	if not ui.has(key) or not ui_meta.has(key):
 		return
+	_draw_bar_layers(c, key, layers, tints)
+	for part in frame_parts(key, ui_meta[key], r.grow(2.0)):
+		c.draw_texture_rect_region(ui[key], part.dest, part.src, frame_tint)
+
+
+## 長條的各層（不含框）。base_tint 乘在深底和空段上（燈火滿了的微光）
+func _draw_bar_layers(c: Control, key: String, layers: Array, tints: Array, base_tint: Color = Color.WHITE) -> void:
+	if not ui.has(key):
+		return
 	var tex: Texture2D = ui[key]
 	for layer: Dictionary in layers:
 		var kind := String(layer.layer)
 		for part in layer.parts:
-			var tint := TROUGH_TINT
+			var tint := TROUGH_TINT * base_tint
 			match kind:
 				"empty":
-					tint = ENERGY_EMPTY_TINT
+					tint = ENERGY_EMPTY_TINT * base_tint
 				"trail":
 					tint = TRAIL_TINT
 				"fill":
@@ -701,17 +736,16 @@ func _draw_layers(c: Control, key: String, r: Rect2, layers: Array, tints: Array
 				"shell":
 					tint = Color(SHELL_TINT, SHELL_ALPHA + SHELL_PULSE * sin(_now / 200.0))
 			c.draw_texture_rect_region(tex, part.dest, part.src, tint)
-	for part in frame_parts(key, ui_meta[key], r.grow(2.0)):
-		c.draw_texture_rect_region(tex, part.dest, part.src, frame_tint)
 
 
 ## 填色各段（純計算，畫圖和測試用）：條的 from–to 那一段，在 ticks 的位置斷開 TICK_GAP 的細縫。
 ## 取圖是框圖上橫桿（rail）的直段，1 倍：條比橫桿高就上下疊幾條（每條不比橫桿高）、比直段長就一段段接。
 ## 每段 {"dest", "src", "row"}（row 0 是最上面那條）
-static func fill_parts(key: String, r: Rect2, from: float, to: float, ticks: Array) -> Array:
+## rail 給了（y, 高）就改取那幾列（分隔線用 bar_long 最亮的兩列）
+static func fill_parts(key: String, r: Rect2, from: float, to: float, ticks: Array, rail: Vector2 = Vector2(-1, -1)) -> Array:
 	var art: Dictionary = BAR_ART[key]
-	var rail_y := float(art.rail[0])
-	var rail_h := float(art.rail[1])
+	var rail_y := float(art.rail[0]) if rail.x < 0.0 else rail.x
+	var rail_h := float(art.rail[1]) if rail.x < 0.0 else rail.y
 	var s0 := float(art.straight[0])
 	var seg_w := float(art.straight[1]) - s0
 	var out: Array = []

@@ -23,6 +23,9 @@ var clip := "idle"
 var _last_now := -1.0
 var _flashing := false
 var _image_scale := 2.0
+## 提燈部件的原本取圖、熄掉的燈籠取圖（B8：cat-parts.json 有 lantern_out 部件才有，同尺寸同關節點）
+var _lantern_region := Rect2()
+var _lantern_out_region := Rect2()
 
 
 func _ready() -> void:
@@ -75,6 +78,11 @@ func _build_sprites() -> void:
 			sprite.modulate = BACK_TINT
 		add_child(sprite)
 		sprites[bone_name] = sprite
+		if bone_name == "lantern":
+			_lantern_region = region.region
+	if frames.has("lantern_out"):
+		var out_frame: Dictionary = frames.lantern_out.frame
+		_lantern_out_region = Rect2(out_frame.x, out_frame.y, out_frame.w, out_frame.h)
 
 
 ## 換動作。同一個循環動作重複呼叫不會重來；restart=true 一定重頭播（連擊每一下）。
@@ -124,6 +132,22 @@ func bone_transform(bone_name: String) -> Transform2D:
 func bone_local(bone_name: String) -> Vector2:
 	var p := bone_transform(bone_name).origin
 	return Vector2(p.x * scale.x, p.y)
+
+
+## 提燈熄掉／亮回來（主角死亡 A3、重生 A5）：有 B8 的熄燈籠部件就換貼圖（out 決定），沒有就把燈籠染暗（tint）
+func set_lantern(tint: Color, out: bool) -> void:
+	var sprite: Sprite2D = sprites.get("lantern")
+	if sprite == null:
+		return
+	if has_lantern_out_art():
+		(sprite.texture as AtlasTexture).region = _lantern_out_region if out else _lantern_region
+		sprite.modulate = Color.WHITE
+	else:
+		sprite.modulate = tint
+
+
+func has_lantern_out_art() -> bool:
+	return _lantern_out_region.has_area()
 
 
 ## 受傷時一閃紅；傳 null 還原

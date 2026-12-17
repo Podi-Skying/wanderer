@@ -860,6 +860,159 @@
      }
     }
    ]
+  },
+  "down": {
+   "ms": 700,
+   "loop": false,
+   "keys": [
+    {
+     "t": 0,
+     "y": -4,
+     "r": {
+      "torso": -18,
+      "head": -22,
+      "upperF": -40,
+      "foreF": -30,
+      "upperB": -50,
+      "foreB": 0,
+      "lantern": -40,
+      "cloak": 10,
+      "thighF": -24,
+      "shinF": 20,
+      "bootF": 0,
+      "thighB": 10,
+      "shinB": 30,
+      "bootB": 0,
+      "tail": -20
+     }
+    },
+    {
+     "t": 0.22,
+     "y": -6,
+     "r": {
+      "torso": -26,
+      "head": -30,
+      "upperF": -55,
+      "foreF": -35,
+      "upperB": -65,
+      "foreB": -10,
+      "lantern": -55,
+      "cloak": 16,
+      "thighF": -30,
+      "shinF": 18,
+      "bootF": 0,
+      "thighB": 14,
+      "shinB": 26,
+      "bootB": 0,
+      "tail": -28
+     }
+    },
+    {
+     "t": 0.42,
+     "y": -5,
+     "r": {
+      "torso": -24,
+      "head": -28,
+      "upperF": -52,
+      "foreF": -33,
+      "upperB": -60,
+      "foreB": -8,
+      "lantern": -45,
+      "cloak": 14,
+      "thighF": -28,
+      "shinF": 20,
+      "bootF": 0,
+      "thighB": 12,
+      "shinB": 28,
+      "bootB": 0,
+      "tail": -24
+     }
+    },
+    {
+     "t": 0.62,
+     "y": 26,
+     "r": {
+      "torso": -4,
+      "head": 6,
+      "upperF": -10,
+      "foreF": -10,
+      "upperB": -10,
+      "foreB": 0,
+      "lantern": 0,
+      "cloak": 4,
+      "thighF": -30,
+      "shinF": 76,
+      "bootF": 20,
+      "thighB": 14,
+      "shinB": 48,
+      "bootB": 20,
+      "tail": -10
+     }
+    },
+    {
+     "t": 0.78,
+     "y": 52,
+     "r": {
+      "torso": 12,
+      "head": 20,
+      "upperF": 40,
+      "foreF": 10,
+      "upperB": 18,
+      "foreB": 8,
+      "lantern": 0,
+      "cloak": -2,
+      "thighF": -12,
+      "shinF": 62,
+      "bootF": 30,
+      "thighB": 6,
+      "shinB": 40,
+      "bootB": 30,
+      "tail": -40
+     }
+    },
+    {
+     "t": 0.88,
+     "y": 48,
+     "r": {
+      "torso": 10,
+      "head": 18,
+      "upperF": 36,
+      "foreF": 10,
+      "upperB": 16,
+      "foreB": 8,
+      "lantern": 0,
+      "cloak": -2,
+      "thighF": -12,
+      "shinF": 60,
+      "bootF": 30,
+      "thighB": 6,
+      "shinB": 40,
+      "bootB": 30,
+      "tail": -36
+     }
+    },
+    {
+     "t": 1,
+     "y": 52,
+     "r": {
+      "torso": 16,
+      "head": 28,
+      "upperF": 44,
+      "foreF": 12,
+      "upperB": 22,
+      "foreB": 10,
+      "lantern": 0,
+      "cloak": -4,
+      "thighF": -16,
+      "shinF": 62,
+      "bootF": 30,
+      "thighB": 2,
+      "shinB": 40,
+      "bootB": 30,
+      "tail": -44
+     }
+    }
+   ]
   }
  },
  "parts": {

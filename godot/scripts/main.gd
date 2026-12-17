@@ -40,7 +40,28 @@ var checkpoint_x := Night.HERO_START_X
 var arena_locked := false
 var finished := false
 var finished_at := 0.0
-var dead_until := 0.0
+## 主角死亡與重生（PlayerDeath 的時間表；Sprint 3 第三輪 A1–A6）
+## 重生那一刻（-100000 = 還沒重生過）、鏡頭平移的起點、頭目戰中倒下要在平移結束後重建頭目的時間（-1 = 不用）
+var respawned_at := -100000.0
+var respawn_cam_from := Vector2.ZERO
+var respawn_panning := false
+var boss_rebuild_at := -1.0
+## 化成星砂時每根骨頭的世界位置（900 ms 那一格記下來）、這次死亡的星砂出生表
+var death_bones := {}
+var death_motes: Array = []
+var death_banner_shown := false
+## 死亡、重生的特效：相加層（星砂、煙、燈臺亮一下）、一般層（觸地灰塵）
+var death_glow_layer: FxLayer
+var death_dust_layer: FxLayer
+var gather_motes: Array = PlayerDeath.gather_spawns()
+## 自動試玩 --force-death：記下死亡、重生、頭目重建、無敵期間擋下幾次傷害，結束時印成 DEATH_TRACE
+const FORCE_DEATH_ARG := "--force-death"
+var force_death := false
+var death_trace := {"deaths": 0, "respawns": 0, "guard_blocked": 0, "hurt_after_guard": 0, "min_alpha": 1.0,
+	"half_alpha": 0, "air": false, "air_drop": -1.0, "rebuilt": "", "air_deaths": 0, "ground_deaths": 0}
+## 整個世界的暗度（死亡時一起暗一點）
+var dark: CanvasModulate
+var dark_base := Color.WHITE
 ## 命中火花（assets/fx/hit_spark.png）：{"pos", "at", "rot"}
 var sparks: Array = []
 var spark_layer: FxLayer
@@ -90,6 +111,8 @@ func _ready() -> void:
 			fake_resume = true
 		elif arg == TERRAIN_TOUR_ARG:
 			terrain_tour = true
+		elif arg == FORCE_DEATH_ARG:
+			force_death = true
 	if fake_resume and smoke_frames >= 0 and not save_checked:
 		Story.set_flag(BossOutro.boss_down_flag(Night.index))
 		resumed = true
@@ -143,9 +166,12 @@ func _ready() -> void:
 	lantern_light.energy = LANTERN_ENERGY
 	add_child(lantern_light)
 	spark_layer = FxArt.add_layer(self, _draw_sparks, true, 5)
-	var dark := CanvasModulate.new()
+	death_dust_layer = FxArt.add_layer(self, _draw_death_dust, false, 4)
+	death_glow_layer = FxArt.add_layer(self, _draw_death_glow, true, 6)
+	dark = CanvasModulate.new()
 	dark.color = Color(0.46, 0.5, 0.54) * Night.darkness_scale()
 	dark.color.a = 1.0
+	dark_base = dark.color
 	add_child(dark)
 	_build_foreground()
 	camera = Camera2D.new()
@@ -350,6 +376,8 @@ func _physics_process(delta: float) -> void:
 			if not shell_trace.is_empty():
 				print("SHELL_TRACE ", " | ".join(shell_trace))
 			var killed := enemies.filter(func(d): return not d.alive()).size()
+			if force_death:
+				print("DEATH_TRACE ", "ok" if death_trace_ok(death_trace) else "bad", " ", death_trace)
 			print("SMOKE_OK player at ", player.global_position, " health ", player.health,
 				" max_x ", smoke_stats.max_x, " downs ", smoke_stats.downs, " dolls_down ", killed,
 				" boss ", boss.brain.mode, " boss_hp ", boss.brain.health, " finished ", finished)
@@ -371,9 +399,14 @@ func _physics_process(delta: float) -> void:
 				_new_journey()
 			get_tree().reload_current_scene()
 		return
-	if now < dead_until:
+	if player.dying:
+		# 死亡：世界（敵人、頭目、陷阱、粒子以外的關卡）停住，主角、骨架、鏡頭、燈光、特效層繼續走
+		if not frozen:
+			_step_death(delta)
 		hud.tick(now)
 		return
+	if boss_rebuild_at >= 0.0 and now >= boss_rebuild_at:
+		_rebuild_boss()
 	_sync_passive_group()
 	player.passive_speed = passive.speed_mult(now)
 	if frozen:
@@ -399,7 +432,9 @@ func _update_world(delta_ms: float) -> void:
 	_update_enemies(delta_ms)
 	_update_moths(delta_ms)
 	_update_starfires(delta_ms)
-	_update_boss(delta_ms)
+	# 頭目戰中倒下：舊的頭目停在原地，等鏡頭平移完重建（A5）
+	if boss_rebuild_at < 0.0:
+		_update_boss(delta_ms)
 	if Input.is_action_just_pressed("starfire"):
 		_try_starfire()
 	if arena_locked and player.global_position.x < Night.ARENA_LEFT + 20.0:
@@ -408,12 +443,14 @@ func _update_world(delta_ms: float) -> void:
 
 func _update_presentation() -> void:
 	var cam_x := _aim_camera()
+	_respawn_presentation()
 	if village_far:
 		village_far.modulate.a = clampf(1.0 - (cam_x - 1400.0) / 900.0, 0.0, 1.0)
 	lantern_light.position = player.lantern_point()
 	lantern_light.texture_scale = player.light_radius() / 128.0 * 1.25
 	# 曝光補償：靠近點亮的燈臺時，提燈的光自動收小，兩盞光疊在一起不會爆白
-	lantern_light.energy = LANTERN_ENERGY * Lighting.lantern_exposure(player.lantern_point(), level.lit_lamp_points())
+	lantern_light.energy = LANTERN_ENERGY * Lighting.lantern_exposure(player.lantern_point(), level.lit_lamp_points()) \
+		* (PlayerDeath.light_back_k(now - respawned_at) if now - respawned_at < PlayerDeath.LIGHT_BACK_AT + PlayerDeath.LIGHT_BACK_MS else 1.0)
 	var solid := Night.veiled_platform_solid(player.raised, player.last_raised_at, now)
 	var alpha := 1.0 if player.raised else (clampf(1.0 - (now - player.last_raised_at) / Tuning.FEEL.veiled_platform_linger_ms, 0.0, 1.0) * 0.65 + 0.35 if solid else 0.0)
 	level.tick(now, alpha)
@@ -430,7 +467,7 @@ func _update_presentation() -> void:
 	hud.abilities = Journey.abilities
 	hud.star_ratio = passive.ratio() if passive.group != "" else -1.0
 	hud.star_active = passive.is_active(now)
-	if boss.active():
+	if boss.active() and boss_rebuild_at < 0.0:
 		hud.boss_ratio = float(boss.brain.health) / float(boss.brain.boss_def.max_health)
 		hud.boss_name = boss.brain.boss_def.name
 		hud.boss_shell = boss.brain.shell_intact
@@ -701,6 +738,11 @@ func _hurt_player(amount: int, from_x: float, ignore_invulnerable: bool = false)
 	# 頭目崩落的 1.8 秒裡主角不受傷（任務 #14）
 	if BossOutro.protects_player(boss.defeated_at, now):
 		return false
+	# 倒下中、重生後 3 秒（遊戲總監）：敵人、頭目、荊棘、掉坑、深流沙一律不扣血
+	if player_damage_blocked(player.dying, now, player.respawned_at):
+		if not player.dying:
+			death_trace.guard_blocked += 1
+		return false
 	if not ignore_invulnerable and player.is_invulnerable(now):
 		# 閃避途中躲掉的攻擊：星辰被動算一次「精準閃避」
 		if player.is_dashing(now):
@@ -715,6 +757,8 @@ func _hurt_player(amount: int, from_x: float, ignore_invulnerable: bool = false)
 		return false
 	_passive_fired(passive.feed("hurt", now))
 	hitstop.request(Tuning.FEEL.hurt_hit_stop_ms)
+	if PlayerDeath.guarded(now, player.respawned_at + Tuning.FEEL.respawn_invulnerable_ms):
+		death_trace.hurt_after_guard += 1
 	if player.health <= 0:
 		_on_player_down()
 	return true
@@ -783,23 +827,162 @@ func _finish_night() -> void:
 
 func _on_player_down() -> void:
 	smoke_stats["downs"] += 1
-	hud.show_banner("燈火熄了……", now, 1500.0)
-	dead_until = now + 1500.0
-	await get_tree().create_timer(1.5).timeout
+	# 致命那一下頓 140 ms（一般受傷 80），讓玩家知道這是最後一下（A1）
+	hitstop.request(Tuning.FEEL.fatal_hit_stop_ms, Tuning.FEEL.fatal_hit_stop_ms)
+	player.start_death(now)
+	death_bones = {}
+	death_motes = PlayerDeath.mote_spawns(player.death_sheet != null)
+	death_banner_shown = false
+	death_trace.deaths += 1
+	death_trace.min_alpha = 1.0
+	death_trace.air = not player.is_on_floor()
+	death_trace.air_drop = -1.0
+
+
+## 倒下中每一格（頓幀時不呼叫）：A1–A4
+func _step_death(delta: float) -> void:
+	player.death_step(now, delta)
+	var t := player.death_t(now)
+	# 橫幅在燈熄那一刻才出現（A3）
+	if not death_banner_shown and t >= PlayerDeath.BANNER_AT:
+		death_banner_shown = true
+		hud.show_banner("燈火熄了……", now, PlayerDeath.BANNER_MS)
+	hud.lantern_out = PlayerDeath.lamp_out(t)
+	# 化成星砂：開始那一格記下每根骨頭的位置，星砂從這些點出生
+	if death_bones.is_empty() and t >= PlayerDeath.dissolve_from(player.death_sheet != null):
+		for bone in PlayerDeath.MOTE_BONES:
+			death_bones[bone] = player.global_position + Vector2(0.0, player.rig.position.y) + player.rig.bone_local(bone)
+	_aim_camera()
+	lantern_light.position = player.lantern_point()
+	lantern_light.energy = LANTERN_ENERGY * Lighting.lantern_exposure(player.lantern_point(), level.lit_lamp_points()) * PlayerDeath.lantern_light_k(t)
+	dark.color = Color(dark_base * PlayerDeath.world_dim(t), 1.0)
+	death_trace.min_alpha = minf(float(death_trace.min_alpha), player.rig.modulate.a)
+	if player.rig.modulate.a > 0.4 and player.rig.modulate.a < 0.5:
+		death_trace.half_alpha += 1
+	if death_trace.air and player.is_on_floor() and death_trace.air_drop < 0.0:
+		death_trace.air_drop = player.global_position.y - player.death_from.y
+	death_glow_layer.queue_redraw()
+	death_dust_layer.queue_redraw()
+	if t >= PlayerDeath.DEATH_MS:
+		_respawn_now()
+
+
+## 1500 ms：在燈臺前重生（A5）。頭目戰中倒下：競技場先解鎖，頭目等鏡頭平移完再重建
+func _respawn_now() -> void:
+	respawn_cam_from = camera.get_screen_center_position()
 	if arena_locked:
-		# 頭目戰中倒下：守像回到沉睡，下次走進來重新開戰
-		boss.queue_free()
-		boss = StoneGate.new()
-		add_child(boss)
-		boss.hurt_player.connect(_on_boss_hurt_player)
-		boss.announce.connect(func(text): hud.show_banner(text, now))
-		boss.phase_changed.connect(_on_boss_phase)
-		boss.defeated.connect(_on_boss_defeated)
-		boss.fall_impact.connect(_on_boss_fall_impact)
 		arena_locked = false
 		level.lock_arena(false)
-		camera.limit_left = 0
+		boss_rebuild_at = PlayerDeath.boss_rebuild_at(now)
 	player.respawn(_safe_x(checkpoint_x), now)
+	respawned_at = now
+	respawn_panning = true
+	camera.position_smoothing_enabled = false
+	hud.lantern_out = true
+	death_trace.respawns += 1
+
+
+## 平移結束（競技場已經不在畫面裡）：把倒下時那一隻頭目換成新的、沉睡的
+func _rebuild_boss() -> void:
+	boss_rebuild_at = -1.0
+	boss.queue_free()
+	boss = StoneGate.new()
+	add_child(boss)
+	boss.hurt_player.connect(_on_boss_hurt_player)
+	boss.announce.connect(func(text): hud.show_banner(text, now))
+	boss.phase_changed.connect(_on_boss_phase)
+	boss.defeated.connect(_on_boss_defeated)
+	boss.fall_impact.connect(_on_boss_fall_impact)
+	_shell_was = false
+	death_trace.rebuilt = boss.brain.mode
+	camera.limit_left = 0
+
+
+## 重生後的畫面：鏡頭平移、世界亮回來、徽章的燈亮回來（_update_presentation 每格呼叫）
+func _respawn_presentation() -> void:
+	var rt := now - respawned_at
+	if respawn_panning:
+		if PlayerDeath.panning(rt):
+			camera.position = PlayerDeath.camera_pan(rt, respawn_cam_from, camera.position)
+		else:
+			respawn_panning = false
+			camera.position_smoothing_enabled = true
+			camera.reset_smoothing()
+	if rt >= 0.0 and rt < PlayerDeath.LIGHT_BACK_AT + PlayerDeath.LIGHT_BACK_MS + 100.0:
+		dark.color = Color(dark_base * PlayerDeath.respawn_world_dim(rt), 1.0)
+		hud.lantern_out = rt < PlayerDeath.LIGHT_BACK_AT
+	# 聚回來的星砂、燈臺亮一下、死亡那邊最後幾顆星砂飄完（畫完最後一格也要清掉，所以每格都重畫）
+	death_glow_layer.queue_redraw()
+	death_dust_layer.queue_redraw()
+
+
+## 倒下的地方：觸地灰塵（一般混色）
+func _draw_death_dust(layer: CanvasItem) -> void:
+	if not player.dying:
+		return
+	var d := PlayerDeath.dust(player.death_t(now))
+	if d.on:
+		FxArt.draw_at(layer, "impact_dust", "base_center", player.global_position + Vector2(0.0, 4.0), PlayerDeath.DUST_SCALE, Color(1, 1, 1, float(d.alpha)))
+
+
+## 相加層：熄燈的煙、化成的星砂、燈臺亮一下、聚回來的星砂（有 B8 cat_motes 就用新圖）
+func _draw_death_glow(layer: CanvasItem) -> void:
+	var t := player.death_t(now) if player.dying else now - player.died_at - player.death_air_wait
+	if player.dying:
+		var sm := PlayerDeath.smoke(t)
+		if sm.on:
+			var at := player.global_position + Vector2(0.0, player.rig.position.y) + player.rig.bone_local("lantern") + Vector2(0.0, -PlayerDeath.SMOKE_ABOVE_LANTERN + float(sm.dy))
+			_draw_mote(layer, "smoke", at, PlayerDeath.SMOKE_SCALE, Color(PlayerDeath.SMOKE_COLOR, float(sm.alpha)))
+	if not death_bones.is_empty():
+		var drift := -player.death_knock_dir
+		for spawn in death_motes:
+			var st := PlayerDeath.mote_state(spawn, t, death_bones.get(spawn.bone, player.death_from), drift)
+			if not st.is_empty():
+				_draw_mote(layer, "mote" if spawn.kind == "star" else "mote_trail", st.pos, float(st.scale), Color(PlayerDeath.MOTE_COLOR, float(st.alpha)))
+	var rt := now - respawned_at
+	if rt < 0.0 or rt > PlayerDeath.FLARE_AT + PlayerDeath.FLARE_UP_MS + PlayerDeath.FLARE_DOWN_MS + 50.0:
+		return
+	var lamp := _checkpoint_lamp_point()
+	var target := player.global_position + Vector2(0.0, PlayerDeath.BODY_CENTER_DY)
+	for spawn in gather_motes:
+		var st := PlayerDeath.gather_state(spawn, rt, lamp, target)
+		if not st.is_empty():
+			_draw_mote(layer, "mote", st.pos, float(st.scale), Color(PlayerDeath.MOTE_COLOR, float(st.alpha)))
+	var flare := PlayerDeath.lamp_flare_k(rt)
+	if flare > 0.0 and _checkpoint_has_lamp():
+		FxArt.draw_at(layer, "star_spark", "hot_spot", lamp, PlayerDeath.lamp_flare_scale(rt), Color(1.0, 0.85, 0.6, 0.8 * flare), false, -PI / 2.0)
+
+
+## 一顆星砂／一縷煙：有 B8 的那一件就用，沒有就用 star_spark（星砂）、moth_dust（散的星砂、煙）
+func _draw_mote(layer: CanvasItem, kind: String, at: Vector2, scale_k: float, color: Color) -> void:
+	var piece := PlayerDeath.mote_piece(kind)
+	if piece.has_area():
+		# 新圖的一件縮到和現有 star_spark 同樣的顯示寬度
+		var want_px := scale_k * float(FxArt.meta("star_spark").get("w", 439))
+		FxArt.draw_region(layer, PlayerDeath.MOTES_KEY, piece, at, want_px / maxf(piece.size.x, 1.0), color)
+	elif kind == "mote":
+		FxArt.draw_at(layer, "star_spark", "hot_spot", at, scale_k, color, false, -PI / 2.0)
+	else:
+		FxArt.draw_at(layer, "moth_dust", "hot_spot", at, scale_k, color)
+
+
+## 重生的燈臺：存檔點是燈臺就用燈頭，起點沒有燈臺就用主角頭上
+func _checkpoint_has_lamp() -> bool:
+	for stand in Night.LAMP_STANDS:
+		if absf(float(stand.x) - checkpoint_x) < 1.0:
+			return true
+	return false
+
+
+func _checkpoint_lamp_point() -> Vector2:
+	if _checkpoint_has_lamp():
+		return level.lamp_glow_point(checkpoint_x)
+	return player.global_position + Vector2(0.0, -110.0)
+
+
+## 倒下中、重生無敵中不扣血（純判斷，測試用）
+static func player_damage_blocked(dying: bool, at: float, respawned: float) -> bool:
+	return dying or PlayerDeath.guarded(at, respawned)
 
 
 ## 自動測試用：沒有人玩的時候，假裝按鍵走完第一夜，讓每條程式路徑都真的跑過一次。
@@ -814,6 +997,9 @@ func _autopilot(frame: int) -> void:
 	smoke_stats["max_x"] = maxf(smoke_stats.max_x, x)
 	if finished:
 		Input.action_release("move_right")
+		return
+	if force_death:
+		_death_autopilot(frame)
 		return
 	Input.action_press("move_right")
 	var near_gap := x > 2450.0 and x < 3300.0
@@ -868,6 +1054,65 @@ func _autopilot(frame: int) -> void:
 					boss.expose(true, 100.0, now)
 			boss.take_hit(40.0, now)
 			smoke_stats["boss_hits"] += 1
+
+
+## 自動試玩 --force-death（主角死亡重生的檢查跑）：
+## 40 格送到起點右邊 500 px 的地面，60 格在地上倒下（截圖 death_600、death_1200、respawn_300）；
+## 重生那一刻把一隻小怪擺到主角旁邊 40 px，3 秒無敵要擋得住它的出手和碰撞；
+## 重生 3.3 秒後走進競技場叫醒頭目，叫醒 50 格後跳起來、在半空中倒下：要先往下掉再跪、頭目在鏡頭平移完重建且回到沉睡
+var death_stage := 0
+var death_stage_frame := 0
+
+
+func _death_autopilot(frame: int) -> void:
+	Input.action_release("move_right")
+	Input.action_release("raise_lantern")
+	match death_stage:
+		0:
+			if frame >= 40:
+				player.global_position = Vector2(_safe_x(Night.HERO_START_X + 500.0), G - 4.0)
+				death_stage = 1
+		1:
+			if frame >= 60 and player.is_on_floor() and not player.dying:
+				_force_down()
+				if player.dying:
+					death_trace.ground_deaths += 1
+					death_stage = 2
+		2:
+			if death_trace.respawns >= 1:
+				for doll in enemies:
+					if doll.alive():
+						doll.position.x = player.global_position.x + 40.0
+						break
+				death_stage = 3
+		3:
+			if now - respawned_at > Tuning.FEEL.respawn_invulnerable_ms + 300.0:
+				player.global_position = Vector2(Night.ARENA_GATE_X + 60.0, G - 4.0)
+				death_stage = 4
+				death_stage_frame = frame
+		4:
+			if boss.brain.mode != "dormant" and frame - death_stage_frame >= 50 and player.is_on_floor():
+				Input.action_press("jump")
+				death_stage = 5
+		5:
+			if not player.is_on_floor() and player.velocity.y < 0.0 and not player.dying:
+				_force_down()
+				if player.dying:
+					death_trace.air_deaths += 1
+					death_stage = 6
+
+
+func _force_down() -> void:
+	player.health = 1
+	_hurt_player(999, player.global_position.x - player.facing * 30.0, true)
+
+
+## DEATH_TRACE 判定：地上、空中各倒下一次都重生了；半空中倒下有往下掉；死亡中沒有出現受傷閃爍的 0.45；
+## 骨架最後淡到 0；無敵期間擋下過小怪；頭目在平移後重建、回到沉睡
+static func death_trace_ok(tr: Dictionary) -> bool:
+	return int(tr.deaths) >= 2 and int(tr.respawns) >= 2 and int(tr.ground_deaths) >= 1 and int(tr.air_deaths) >= 1 \
+		and float(tr.air_drop) > 0.0 and int(tr.half_alpha) == 0 and float(tr.min_alpha) <= 0.05 \
+		and int(tr.guard_blocked) > 0 and String(tr.rebuilt) == "dormant"
 
 
 func _process(_delta: float) -> void:
@@ -957,7 +1202,7 @@ func _nightshell_in_view() -> bool:
 ## 截圖用：草偶出手、倒地到一半，頭目倒下 0.6／1.5／1.8 秒各截一張
 var fx_shots := {}
 ## 這幾張另外存原尺寸（看斜切、壓扁、拖影、面具有沒有裂開）
-const NAMED_FX_SHOTS := ["doll_strike", "doll", "boss_600", "boss_1500", "boss_1800"]
+const NAMED_FX_SHOTS := ["doll_strike", "doll", "boss_600", "boss_1500", "boss_1800", "death_600", "death_1200", "respawn_300"]
 ## 截圖那一輪已經把第一隻小怪打倒了沒（拍死亡中段用）
 var shot_kill_done := false
 
@@ -965,6 +1210,17 @@ var shot_kill_done := false
 ## 這一格要不要拍特效截圖，回傳名字（"" 不拍）
 func _fx_in_view() -> String:
 	var cx := camera.position.x
+	# 主角死亡：600 ms（跪定）、1200 ms（化成星砂）；重生後 300 ms（星砂聚回來）（sprint3-art-round2 驗收）
+	if player.dying:
+		var t := player.death_t(now)
+		for mark in [[600.0, "death_600"], [1200.0, "death_1200"]]:
+			if t >= float(mark[0]) and t < float(mark[0]) + 150.0 and not fx_shots.has(mark[1]):
+				fx_shots[mark[1]] = true
+				return String(mark[1])
+	var rt := now - respawned_at
+	if rt >= 300.0 and rt < 450.0 and not fx_shots.has("respawn_300"):
+		fx_shots["respawn_300"] = true
+		return "respawn_300"
 	# 荊棘伸出、存檔燈臺還沒點亮、草偶出手預備（#35 起是後仰停住的姿勢，沒有地面預警）、頭目招式預備：各拍一張
 	if not fx_shots.has("thorns") and Night.thorns_out(now):
 		for row in Night.THORN_ROWS:

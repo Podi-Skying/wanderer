@@ -44,6 +44,11 @@ jobs:
           timeout 180 godot --headless --path godot --fixed-fps 60 -- --smoke-frames=900 --resume-outro 2>&1 | tee smoke_r.log | grep -E "SMOKE|SCRIPT ERROR|Parse Error" || true
           if grep -E "SCRIPT ERROR|Parse Error|Failed to load script" smoke_r.log; then exit 1; fi
           grep -q "SMOKE_OK.*finished true" smoke_r.log
+          # 主角倒下、重生（sprint3）：地面倒下一次、頭目戰空中倒下一次，重生 3 秒無敵擋得住
+          timeout 180 godot --headless --path godot --fixed-fps 60 -- --smoke-frames=800 --force-death 2>&1 | tee smoke_d.log | grep -E "SMOKE|DEATH_TRACE|SCRIPT ERROR|Parse Error" || true
+          if grep -E "SCRIPT ERROR|Parse Error|Failed to load script" smoke_d.log; then exit 1; fi
+          grep -q "DEATH_TRACE ok" smoke_d.log
+          grep -q "SMOKE_OK" smoke_d.log
 
       - name: 第二到第七夜也各跑一次
         run: |
@@ -77,7 +82,7 @@ jobs:
           for n in 2 3 4 5 6; do
             mkdir -p "$PWD/shots$n"
             timeout 300 xvfb-run -a -s "-screen 0 1280x720x24" godot --path godot --rendering-driver opengl3 --fixed-fps 60 -- --smoke-frames=900 --night=$n "--shot-dir=$PWD/shots$n" 2>&1 | tail -3
-            python3 .github/scripts/shots_montage.py shots$n n$n-
+            python3 .github/scripts/shots_montage.py shots$n n$n- hud
           done
           # 地形巡禮（Sprint 3 程式部第三輪 B）：七夜各看一次流沙、裂牆、蓮花石台、墨池、墨鉤、競技場石柱＋落石陰影、門（未亮／發亮）
           for n in 1 2 3 4 5 6 7; do
@@ -86,6 +91,11 @@ jobs:
             ls "tour$n"
             python3 .github/scripts/shots_montage.py tour$n t$n-
           done
+          # 主角倒下、重生：fx_death_600（跪定）、fx_death_1200（星砂）、fx_respawn_300（聚回來）
+          mkdir -p "$PWD/shots_d"
+          timeout 300 xvfb-run -a -s "-screen 0 1280x720x24" godot --path godot --rendering-driver opengl3 --fixed-fps 60 -- --smoke-frames=800 --force-death "--shot-dir=$PWD/shots_d" 2>&1 | grep -E "SMOKE|DEATH_TRACE|SCRIPT ERROR|Parse Error" || true
+          ls shots_d
+          python3 .github/scripts/shots_montage.py shots_d d- hud
 
       - name: 匯出網頁版
         run: |

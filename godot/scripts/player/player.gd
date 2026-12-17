@@ -42,6 +42,20 @@ var jump_mult := 1.0
 var sink := 0.0
 ## 墨線甩出去的這段時間不讓方向鍵蓋掉水平速度
 var fling_until := 0.0
+## 死亡與重生（PlayerDeath 的時間表）：dying 時由 main 改呼叫 death_step，世界停住、主角和骨架繼續動
+var dying := false
+var died_at := -100000.0
+## 空中被打死時停在後仰那一格等落地的時間（死亡時間表往後順延這麼久）
+var death_air_wait := 0.0
+var _death_last_now := 0.0
+## 被打退的方向（+1 往右、-1 往左），星砂往反方向飄
+var death_knock_dir := 1.0
+## 死亡開始那一刻的位置（測試、記錄用：半空中倒下有沒有往下掉）
+var death_from := Vector2.ZERO
+var respawned_at := -100000.0
+## B7 死亡分格圖（有圖才建）
+var death_sheet: Sprite2D
+var death_sheet_prev: Sprite2D
 
 
 func _ready() -> void:
@@ -59,6 +73,9 @@ func _ready() -> void:
 	add_child(shape)
 	rig = CatRigView.new()
 	add_child(rig)
+	if PlayerDeath.has_sheet():
+		death_sheet = _make_sheet_sprite()
+		death_sheet_prev = _make_sheet_sprite()
 	last_safe_x = position.x
 	last_ground_x = position.x
 
@@ -87,6 +104,8 @@ func is_invulnerable(now: float) -> bool:
 func physics_step(now: float, delta: float) -> void:
 	var delta_ms := delta * 1000.0
 	var grounded := is_on_floor()
+	# 重生後前 350 ms 鎖輸入（燈臺前聚回來的表現）
+	var locked := input_locked or PlayerDeath.input_locked(now - respawned_at)
 	if grounded:
 		last_grounded_at = now
 		jump_count = 0
@@ -98,7 +117,7 @@ func physics_step(now: float, delta: float) -> void:
 
 	var axis := 0.0
 	var wants_raise := false
-	if not input_locked:
+	if not locked:
 		axis = Input.get_axis("move_left", "move_right")
 		if absf(axis) < 0.3:
 			axis = 0.0
@@ -186,9 +205,16 @@ func _try_dash(now: float, grounded: bool, axis: float) -> void:
 	dashed.emit()
 
 
+## 重生無敵（3 秒）：連掉坑、深流沙這種平常無視無敵的傷害也擋下
+func respawn_guarded(now: float) -> bool:
+	return PlayerDeath.guarded(now, respawned_at)
+
+
 ## 受傷：擊退、無敵、打斷連擊。回傳是否真的受傷。
 ## knockback = false 時（堅定守序）不被打退、不打斷連擊
 func hurt(amount: int, from_x: float, now: float, ignore_invulnerable: bool = false, knockback: bool = true) -> bool:
+	if dying or respawn_guarded(now):
+		return false
 	if not ignore_invulnerable and is_invulnerable(now):
 		return false
 	health = maxi(0, health - amount)
@@ -203,15 +229,109 @@ func hurt(amount: int, from_x: float, now: float, ignore_invulnerable: bool = fa
 	return true
 
 
+## 倒下（main._on_player_down）：從受傷那一格接骨架的 down 動作，輸入、連擊、舉燈都停
+func start_death(now: float) -> void:
+	dying = true
+	died_at = now
+	death_air_wait = 0.0
+	_death_last_now = now
+	death_from = global_position
+	death_knock_dir = signf(velocity.x) if absf(velocity.x) > 1.0 else float(-facing)
+	raised = false
+	pending_attack = false
+	dash_until = 0.0
+	fling_until = 0.0
+	combo.reset()
+	if rig:
+		rig.play("down", now, -1.0, 60.0, true)
+
+
+## 死亡時間（扣掉空中等落地的時間）
+func death_t(now: float) -> float:
+	return now - died_at - death_air_wait
+
+
+## 死亡期間每一格（main 呼叫，取代 physics_step）：照舊有重力、擊退、地面摩擦，骨架照死亡時間表推進
+func death_step(now: float, delta: float) -> void:
+	var grounded := is_on_floor()
+	var t := death_t(now)
+	var frame_ms := maxf(0.0, now - _death_last_now)
+	_death_last_now = now
+	# 空中被打死：停在後仰那一格往下掉（骨架不前進、時間表順延），落地或等滿 600 ms 才接跪倒
+	var hold := not grounded and t >= PlayerDeath.DOWN_HOLD_AT and death_air_wait < PlayerDeath.AIR_WAIT_MAX_MS
+	if hold:
+		death_air_wait = minf(PlayerDeath.AIR_WAIT_MAX_MS, death_air_wait + frame_ms)
+		t = death_t(now)
+	velocity.y = minf(velocity.y + Tuning.GRAVITY * delta, 900.0)
+	if grounded and now >= hurt_until:
+		velocity.x = move_toward(velocity.x, 0.0, PlayerDeath.GROUND_FRICTION * delta)
+	move_and_slide()
+	global_position.x = clampf(global_position.x, 20.0, Night.WIDTH - 20.0)
+	if rig == null:
+		return
+	rig.scale.x = -1.0 if facing < 0 else 1.0
+	rig.position.y = sink
+	rig.update_pose(now, 0.0 if hold else 1.0)
+	var sheet := death_sheet != null
+	rig.modulate.a = PlayerDeath.rig_alpha(t, sheet)
+	rig.set_lantern(PlayerDeath.lantern_tint(t), PlayerDeath.lamp_out(t))
+	if sheet:
+		_update_death_sheet(t)
+
+
 func respawn(x: float, now: float) -> void:
 	global_position = Vector2(x, Night.GROUND_TOP - 2.0)
 	velocity = Vector2.ZERO
 	health = Tuning.ACTION.max_health
 	energy = Tuning.ACTION.max_energy
-	invulnerable_until = now + 1200.0
+	dying = false
+	respawned_at = now
+	# 重生無敵 3 秒（遊戲總監），從這一刻算
+	invulnerable_until = now + Tuning.FEEL.respawn_invulnerable_ms
+	hurt_until = 0.0
+	dash_until = 0.0
+	fling_until = 0.0
+	raised = false
+	sink = 0.0
 	combo.reset()
 	last_safe_x = x
 	last_ground_x = x
+	if rig:
+		rig.play("idle", now, -1.0, 0.0, true)
+		rig.modulate.a = 0.0
+		rig.set_lantern(PlayerDeath.LANTERN_OUT_TINT, true)
+	if death_sheet:
+		death_sheet.visible = false
+		death_sheet_prev.visible = false
+
+
+func _make_sheet_sprite() -> Sprite2D:
+	var sprite := Sprite2D.new()
+	sprite.texture = load(PlayerDeath.SHEET_PNG)
+	sprite.centered = false
+	sprite.region_enabled = true
+	sprite.visible = false
+	sprite.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	add_child(sprite)
+	return sprite
+
+
+## B7 分格圖：第 1 格站姿身高對齊骨架 idle 的高度（json 的 stand_h，沒寫就用格高），不放大
+func _update_death_sheet(t: float) -> void:
+	var meta := PlayerDeath.sheet_meta()
+	var state := PlayerDeath.sheet_frame(t)
+	var k := minf(1.0, CatRig.height_px(rig.rig) / float(meta.get("stand_h", meta.h)))
+	for pair in [[death_sheet, int(state.frame), float(state.alpha) * float(state.mix)], [death_sheet_prev, int(state.prev), float(state.alpha) * (1.0 - float(state.mix))]]:
+		var sprite: Sprite2D = pair[0]
+		var i: int = pair[1]
+		sprite.visible = i >= 0 and float(pair[2]) > 0.0
+		if not sprite.visible:
+			continue
+		sprite.region_rect = Rect2(float(meta.w) * i, 0.0, float(meta.w), float(meta.h))
+		sprite.scale = Vector2(k * (-1.0 if facing < 0 else 1.0), k)
+		sprite.offset = -Vector2(PlayerDeath.sheet_foot_x(meta, i), float(meta.base_y))
+		sprite.position = Vector2(float(state.dx) * facing, float(state.dy) + sink)
+		sprite.modulate.a = float(pair[2])
 
 
 func _update_rig(now: float, dashing: bool) -> void:
@@ -228,10 +348,18 @@ func _update_rig(now: float, dashing: bool) -> void:
 		rig.play("jump" if velocity.y < 0.0 else "fall", now, -1.0, 120.0)
 	elif absf(velocity.x) > 20.0:
 		rig.play("run", now, -1.0, 120.0)
-	elif raised:
+	elif raised or PlayerDeath.casting(now - respawned_at):
+		# 重生 250 ms 起舉燈一次（360 ms）再回待機
 		rig.play("cast", now, -1.0, 160.0)
 	else:
 		rig.play("idle", now, -1.0, 160.0)
+	var rt := now - respawned_at
 	rig.update_pose(now)
+	if respawn_guarded(now):
+		# 重生無敵：聚回來（0–450 ms 浮現）之後是低干擾閃爍 1.0／0.7
+		rig.modulate.a = PlayerDeath.respawn_alpha(rt)
+		if rt < PlayerDeath.LIGHT_BACK_AT + PlayerDeath.LIGHT_BACK_MS + 100.0:
+			rig.set_lantern(PlayerDeath.lantern_back_tint(rt), rt < PlayerDeath.LIGHT_BACK_AT)
+		return
 	var flicker := now < invulnerable_until and not dashing and int(now / 70.0) % 2 == 0
 	rig.modulate.a = 0.45 if flicker else 1.0

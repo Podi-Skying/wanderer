@@ -40,6 +40,11 @@ const FEEL := {
 	"hurt_hit_stop_ms": 80.0,
 	"hurt_knockback_px": 60.0,
 	"hurt_invulnerable_ms": 800.0,
+	# 死亡重生（Sprint 3 第三輪，遊戲總監）：重生後無敵 3 秒（從 respawn 那一刻算，敵人、陷阱、頭目、掉坑都不扣血），
+	# 前 350 ms 鎖輸入（燈臺前星砂聚回來的表現）；致命那一下頓幀 140 ms（一般受傷 80）
+	"respawn_invulnerable_ms": 3000.0,
+	"respawn_input_lock_ms": 350.0,
+	"fatal_hit_stop_ms": 140.0,
 	"minimum_telegraph_ms": 350.0,
 	# 小怪普通攻擊的三段節奏（#35，EnemyRhythm）：預備＝後仰（coil）＋停住（hold），出手（strike），收招（settle 垂頭＋return 回待機）。
 	# 預備總長照資料的 windup_ms，停住那段盡量 enemy_hold_ms，後仰在 min–max 之間；停住一開始閃一下白。
