@@ -40,6 +40,8 @@ func _init() -> void:
 	_run("星辰人格：累積、穩定門檻、群組", _test_personality)
 	_run("存檔：存了再讀回來一樣", _test_save_game)
 	_run("第一夜劇情：節點都接得上、選擇寫旗標", _test_night1_story)
+	_run("星辰被動：集氣、發動、四個群組的效果", _test_star_passive)
+	_run("第一夜村莊、村民、頭像圖都在", _test_night1_art)
 	print("")
 	print("通過 %d 項，失敗 %d 項" % [passes, failures])
 	quit(1 if failures > 0 else 0)
@@ -638,3 +640,62 @@ func _test_night1_story() -> void:
 	Story.reset()
 	Personality.reset()
 
+
+
+func _test_star_passive() -> void:
+	var p := StarPassive.new()
+	check(not p.feed("hit", 0.0) and p.ratio() == 0.0, "還沒有群組時不集氣")
+	p.set_group("analyst")
+	p.dodge(100.0, 0.0)
+	check(absf(p.charge - 34.0) < 0.01, "閃避集氣")
+	check(not p.dodge(100.0, 10.0) and absf(p.charge - 34.0) < 0.01, "同一次閃避只算一次")
+	p.dodge(200.0, 20.0)
+	var fired := p.dodge(300.0, 30.0)
+	check(fired and p.strike_mult() > 1.5, "解析集滿：下一擊加倍")
+	p.consume_strike()
+	check(p.strike_mult() == 1.0, "打中後用掉")
+	p.set_group("diplomat")
+	check(p.ratio() == 0.0, "換群組時集氣歸零")
+	p.feed("lamp", 0.0)
+	check(p.feed("lamp", 0.0) and p.energy_on_trigger() > 0.0, "共鳴：點兩盞燈就發動、回燈火")
+	var t := p.incoming(20, 0.0)
+	check(t.absorbed and t.amount == 0, "共鳴擋下一次傷害")
+	check(not p.incoming(20, 0.0).absorbed, "護盾只擋一次")
+	p.set_group("sentinel")
+	p.feed("hurt", 0.0)
+	p.feed("finisher", 1000.0)
+	check(absf(p.charge) < 0.01, "剛受傷不久的收尾不算穩定")
+	p.feed("finisher", 3000.0)
+	p.feed("finisher", 3100.0)
+	p.feed("finisher", 3200.0)
+	p.feed("finisher", 3250.0)
+	var hit := p.incoming(20, 3300.0)
+	check(p.is_active(3300.0) and hit.amount == 10 and not hit.knockback, "守序：減半、不被打退")
+	check(p.incoming(20, 9000.0).amount == 20, "守序時間過了就恢復")
+	p.set_group("explorer")
+	p.action("attack", 0.0)
+	p.action("dash", 300.0)
+	check(absf(p.charge - 16.0) < 0.01, "本能：換招集氣")
+	p.action("dash", 400.0)
+	check(absf(p.charge - 16.0) < 0.01, "同一招連用不算")
+	p.action("attack", 5000.0)
+	check(absf(p.charge - 16.0) < 0.01, "隔太久不算")
+	for i in 6:
+		p.action("dash" if i % 2 == 0 else "attack", 5100.0 + i * 100.0)
+	check(p.speed_mult(5700.0) > 1.0 and p.cooldown_mult(5700.0) < 1.0, "本能發動：跑快、冷卻短")
+	check(p.speed_mult(20000.0) == 1.0, "本能時間過了就恢復")
+
+
+func _test_night1_art() -> void:
+	for key in ["cat", "cat_surprised", "moren", "moren_pained", "rabbit", "rabbit_happy", "badger", "owl", "fox"]:
+		check(ResourceLoader.exists("res://assets/portraits/%s.png" % key), "頭像 %s" % key)
+	for key in ["badger", "rabbit", "moren", "owl", "fox"]:
+		check(ResourceLoader.exists("res://assets/npc/%s.png" % key), "村民圖 %s" % key)
+	check(PropScatter.read_set("res://assets/environment/props/village", "prop").size() == 9, "村莊零件 9 個")
+	check(ResourceLoader.exists("res://assets/environment/far/night1-village.jpg"), "村莊遠景")
+	var story := Dialogue.story_for(0)
+	for talk in story.talks.values():
+		for node in talk.nodes.values():
+			var key := String(node.get("portrait", "cat"))
+			var base := key.get_slice("_", 0)
+			check(ResourceLoader.exists("res://assets/portraits/%s.png" % key) or ResourceLoader.exists("res://assets/portraits/%s.png" % base), "對話用到的頭像都有圖：%s" % key)

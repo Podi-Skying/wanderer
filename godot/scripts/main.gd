@@ -16,6 +16,8 @@ const SHOT_FRAMES := [30, 120, 200, 280, 330, 450, 600, 850]
 
 var now := 0.0
 var hitstop := HitStop.new()
+## 星辰人格的群組被動（群組由 Personality 決定）
+var passive := StarPassive.new()
 var level: NightLevel
 var player: Player
 var camera: Camera2D
@@ -42,6 +44,8 @@ var story: Dictionary = {}
 var dialogue_box: DialogueBox
 var npcs := {}
 var finale_done := false
+## 第一夜：霧林外的村莊遠景，往森林深處走就淡掉
+var village_far: Parallax2D
 ## 一開遊戲先讀存檔（只讀一次）；讀到存檔時開場幾秒內按 Backspace 可以從頭開始
 static var save_checked := false
 var resumed := false
@@ -93,6 +97,10 @@ func _ready() -> void:
 	SaveGame.last_checkpoint = -1.0
 	add_child(player)
 	player.hit_window.connect(_on_hit_window)
+	player.swing.connect(func(_step): _passive_fired(passive.action("attack", now)))
+	player.dashed.connect(func(): _passive_fired(passive.action("dash", now)))
+	player.jumped.connect(func(): _passive_fired(passive.action("jump", now)))
+	passive.set_group(Personality.group())
 	lantern_light = PointLight2D.new()
 	lantern_light.texture = LightTexture.radial()
 	lantern_light.color = Color(1.0, 0.85, 0.6)
@@ -151,6 +159,9 @@ func _build_background() -> void:
 		_add_layer(own_far, 0.15, -20, 1.0)
 	else:
 		_add_layer("res://assets/environment/far.png", 0.15, -20, 1.0, Night.color("far_tint"))
+	if Night.index == 0 and ResourceLoader.exists(VILLAGE_FAR):
+		village_far = _add_layer(VILLAGE_FAR, 0.15, -20, 1.0, Color(0.92, 0.95, 0.97))
+		_build_village()
 	if MID_SETS.has(Night.index):
 		var props := PropScatter.read_set("res://assets/environment/props/" + MID_SETS[Night.index], "prop")
 		if not props.is_empty():
@@ -178,6 +189,37 @@ func _build_foreground() -> void:
 		# 前景草叢樹根：稀疏、很暗，只在畫面底邊露一點，不擋主角
 		var fg := _add_scatter(clumps, 1.2, 40, Color(0.2, 0.33, 0.37, 0.92) * Night.color("mid_tint"), 770.0, 303, 700.0, 1300.0, 170.0, 240.0)
 		fg.light_mask = 0
+
+
+const VILLAGE_FAR := "res://assets/environment/far/night1-village.jpg"
+const VILLAGE_DIR := "res://assets/environment/props/village"
+## 第一夜開頭的村莊：ChatGPT 畫的房子、水井、曬衣繩…照位置擺在地面上（x, 零件, 畫出來的高度）
+const VILLAGE_LAYOUT := [
+	[110.0, "prop_1", 280.0], [380.0, "prop_6", 62.0], [520.0, "prop_3", 84.0], [740.0, "prop_4", 140.0],
+	[1120.0, "prop_5", 128.0], [1330.0, "prop_2", 270.0], [1660.0, "prop_9", 140.0], [1760.0, "prop_8", 74.0],
+]
+
+
+func _build_village() -> void:
+	var pieces := PropScatter.read_set(VILLAGE_DIR, "prop")
+	if pieces.is_empty():
+		return
+	var root := Node2D.new()
+	root.z_index = -4
+	for spot in VILLAGE_LAYOUT:
+		if not pieces.has(spot[1]):
+			continue
+		var tex: Texture2D = pieces[spot[1]]
+		var sprite := Sprite2D.new()
+		sprite.texture = tex
+		sprite.centered = false
+		sprite.offset = Vector2(-tex.get_width() / 2.0, -tex.get_height())
+		var k: float = float(spot[2]) / float(tex.get_height())
+		sprite.scale = Vector2(k, k)
+		sprite.position = Vector2(float(spot[0]), G + 6.0)
+		sprite.modulate = Color(0.72, 0.76, 0.8)
+		root.add_child(sprite)
+	add_child(root)
 
 
 ## 把零件散放成一層：bottom 是零件底邊的 y，height_min/max 是整組最高零件畫出來的高度
@@ -260,6 +302,8 @@ func _physics_process(delta: float) -> void:
 	if now < dead_until:
 		hud.tick(now)
 		return
+	_sync_passive_group()
+	player.passive_speed = passive.speed_mult(now)
 	if frozen:
 		player.buffer_input_while_frozen(now)
 	else:
@@ -298,6 +342,8 @@ func _update_presentation() -> void:
 		# 頭目戰：鏡頭放在主角和守像中間，兩個都看得到
 		cam_x = lerpf(p.x, boss.position.x, 0.5)
 	camera.position = Vector2(cam_x, clampf(p.y - 90.0, 300.0, 420.0))
+	if village_far:
+		village_far.modulate.a = clampf(1.0 - (cam_x - 1400.0) / 900.0, 0.0, 1.0)
 	if arena_locked:
 		camera.limit_left = int(Night.ARENA_LEFT)
 	lantern_light.position = player.lantern_point()
@@ -314,6 +360,8 @@ func _update_presentation() -> void:
 		{"key": "V", "name": "舉燈", "icon": "lantern", "cd": 0.0, "usable": player.energy > 0.0},
 	]
 	hud.abilities = Journey.abilities
+	hud.star_ratio = passive.ratio() if passive.group != "" else -1.0
+	hud.star_active = passive.is_active(now)
 	if boss.active():
 		hud.boss_ratio = float(boss.brain.health) / float(boss.brain.boss_def.max_health)
 		hud.boss_name = boss.brain.boss_def.name
@@ -381,6 +429,7 @@ func _check_lamps(x: float) -> void:
 				level.light_lamp(stand.id)
 				checkpoint_x = stand.x
 				SaveGame.save(Night.index, SaveGame.PATH, checkpoint_x)
+				_passive_fired(passive.feed("lamp", now))
 				player.health = Tuning.ACTION.max_health
 				player.energy = Tuning.ACTION.max_energy
 				hud.show_banner(stand.name, now)
@@ -452,7 +501,8 @@ func _on_hit_window(step: int) -> void:
 	var reach := 95.0
 	var p := player.global_position
 	var box := Rect2(p.x if player.facing > 0 else p.x - reach, p.y - 84.0, reach, 84.0)
-	var damage := Combo.damage_for(step)
+	var strike := passive.strike_mult()
+	var damage := int(round(Combo.damage_for(step) * strike))
 	var finisher := Combo.is_finisher(step)
 	var knock: float = Tuning.FEEL.enemy_knockback_finisher_px if finisher else Tuning.FEEL.enemy_knockback_px
 	var landed := false
@@ -470,7 +520,14 @@ func _on_hit_window(step: int) -> void:
 			hud.show_banner("打不動　・　舉燈照門心的夜殼", now, 1200.0)
 	if landed:
 		player.energy = minf(Tuning.ACTION.max_energy, player.energy + 6.0)
-		hitstop.request(Tuning.FEEL.finisher_hit_stop_ms if finisher else Tuning.FEEL.hit_stop_ms)
+		var heavy := finisher or strike > 1.0
+		hitstop.request(Tuning.FEEL.finisher_hit_stop_ms if heavy else Tuning.FEEL.hit_stop_ms)
+		if strike > 1.0:
+			passive.consume_strike()
+			hud.show_banner(_passive_label("看穿了弱點"), now, 900.0)
+		_passive_fired(passive.feed("hit", now))
+		if finisher:
+			_passive_fired(passive.feed("finisher", now))
 
 
 func _hit_doll(doll: StrawDoll, damage: int, knock: float) -> bool:
@@ -481,6 +538,7 @@ func _hit_doll(doll: StrawDoll, damage: int, knock: float) -> bool:
 	doll.hit_flash_until = now + 90.0
 	doll.knock(signf(doll.position.x - player.global_position.x), knock)
 	if result.killed:
+		_passive_fired(passive.feed("kill", now))
 		player.energy = minf(Tuning.ACTION.max_energy, player.energy + Tuning.FEEL.lamp_shard_energy * doll.brain.arch.lamp_shards)
 		doll.visible = false
 	return true
@@ -490,7 +548,8 @@ func _try_starfire() -> void:
 	if now < next_starfire_at or player.energy < Tuning.FEEL.starfire_cost:
 		return
 	player.energy -= Tuning.FEEL.starfire_cost
-	next_starfire_at = now + Tuning.FEEL.starfire_cooldown_ms
+	next_starfire_at = now + Tuning.FEEL.starfire_cooldown_ms * passive.cooldown_mult(now)
+	_passive_fired(passive.action("starfire", now))
 	var shot := Starfire.new()
 	shot.position = player.lantern_point()
 	add_child(shot)
@@ -523,8 +582,19 @@ func _update_starfires(delta_ms: float) -> void:
 
 
 func _hurt_player(amount: int, from_x: float, ignore_invulnerable: bool = false) -> bool:
-	if not player.hurt(amount, from_x, now, ignore_invulnerable):
+	if not ignore_invulnerable and player.is_invulnerable(now):
+		# 閃避途中躲掉的攻擊：星辰被動算一次「精準閃避」
+		if player.is_dashing(now):
+			_passive_fired(passive.dodge(player.dash_until, now))
 		return false
+	var taken := passive.incoming(amount, now)
+	if taken.absorbed:
+		player.invulnerable_until = now + 700.0
+		hud.show_banner(_passive_label("擋下了這一擊"), now, 1200.0)
+		return false
+	if not player.hurt(int(taken.amount), from_x, now, ignore_invulnerable, taken.knockback):
+		return false
+	_passive_fired(passive.feed("hurt", now))
 	hitstop.request(Tuning.FEEL.hurt_hit_stop_ms)
 	if player.health <= 0:
 		_on_player_down()
@@ -727,3 +797,27 @@ func _first_feature_x() -> float:
 	for zone in Night.QUICKSAND:
 		xs.append(float(zone.from))
 	return xs.min() if not xs.is_empty() else -1.0
+
+
+## 群組只在對話選完後變（安全的時候）；星辰解鎖後才說出名字
+func _sync_passive_group() -> void:
+	var g := Personality.group()
+	if g == passive.group:
+		return
+	var had := passive.group != ""
+	passive.set_group(g)
+	if had and g != "" and Personality.unlocked():
+		hud.show_banner("星辰轉向　・　%s" % Personality.GROUPS[g].passive, now, 2600.0)
+
+
+func _passive_fired(triggered: bool) -> void:
+	if not triggered:
+		return
+	var extra := passive.energy_on_trigger()
+	if extra > 0.0:
+		player.energy = minf(Tuning.ACTION.max_energy, player.energy + extra)
+	hud.show_banner(passive.trigger_text(), now, 1400.0)
+
+
+func _passive_label(what: String) -> String:
+	return ("%s　・　%s" % [passive.trigger_text(), what]) if Personality.unlocked() else "星光%s" % what

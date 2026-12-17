@@ -53,7 +53,7 @@
      "speaker": "白貓",
      "text": "（他說「倒楣的」時，笑得有點太快了。）",
      "next": "a4",
-     "portrait": "cat"
+     "portrait": "cat_surprised"
     },
     "a4": {
      "speaker": "老斑",
@@ -119,7 +119,7 @@
      "speaker": "阿絨",
      "text": "……好暖。燈亮著的時候，那些夢好像離遠了一點。",
      "next": "b6",
-     "portrait": "rabbit"
+     "portrait": "rabbit_happy"
     },
     "b3": {
      "speaker": "阿絨",
@@ -137,7 +137,7 @@
      "speaker": "阿絨",
      "text": "真的嗎？那我……再撐一晚。",
      "next": "b6",
-     "portrait": "rabbit"
+     "portrait": "rabbit_happy"
     },
     "b6": {
      "speaker": "阿絨",
@@ -168,7 +168,7 @@
      "speaker": "白貓",
      "text": "（他腰間的玻璃瓶裡，黑色的霧在慢慢打轉。）",
      "next": "",
-     "portrait": "cat",
+     "portrait": "cat_surprised",
      "choices": [
       {
        "text": "「阿絨夢到的，是老斑和烏婆的噩夢。」",
@@ -215,7 +215,7 @@
      "speaker": "莫倫",
      "text": "（他看著你，沒有說話。）",
      "next": "c6",
-     "portrait": "moren"
+     "portrait": "moren_pained"
     },
     "c5": {
      "speaker": "莫倫",
@@ -252,7 +252,7 @@
      "speaker": "莫倫",
      "text": "我一個人扛了十年，扛不動了。這樣至少大部分人能睡。白貓，你要怎麼做？",
      "next": "",
-     "portrait": "moren",
+     "portrait": "moren_pained",
      "choices": [
       {
        "text": "打碎瓶子，讓噩夢回到各自的主人",
@@ -320,7 +320,7 @@
      "speaker": "莫倫",
      "text": "……他們會恨我吧。",
      "next": "",
-     "portrait": "moren"
+     "portrait": "moren_pained"
     },
     "f3": {
      "speaker": "白貓",
@@ -350,7 +350,7 @@
      "speaker": "莫倫",
      "text": "（他低下頭。）謝謝你。",
      "next": "f7",
-     "portrait": "moren"
+     "portrait": "moren_pained"
     },
     "f7": {
      "speaker": "白貓",

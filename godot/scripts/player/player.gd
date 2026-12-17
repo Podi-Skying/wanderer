@@ -34,6 +34,8 @@ var pending_attack := false
 ## 探索能力相關：空中閃避用過沒、流沙的減速和下陷（由 main 每格設定）
 var air_dash_used := false
 var speed_mult := 1.0
+## 星辰被動（瞬息本能）給的跑速
+var passive_speed := 1.0
 var jump_mult := 1.0
 var sink := 0.0
 ## 墨線甩出去的這段時間不讓方向鍵蓋掉水平速度
@@ -129,7 +131,7 @@ func physics_step(now: float, delta: float) -> void:
 	else:
 		velocity.y = minf(velocity.y + Tuning.GRAVITY * delta, 900.0)
 		if now >= hurt_until and now >= fling_until:
-			var speed: float = Tuning.ACTION.walk_speed * speed_mult
+			var speed: float = Tuning.ACTION.walk_speed * speed_mult * passive_speed
 			if combo.is_striking() and grounded:
 				speed *= 0.25
 			velocity.x = axis * speed
@@ -180,11 +182,14 @@ func _try_dash(now: float, grounded: bool, axis: float) -> void:
 
 
 ## 受傷：擊退、無敵、打斷連擊。回傳是否真的受傷。
-func hurt(amount: int, from_x: float, now: float, ignore_invulnerable: bool = false) -> bool:
+## knockback = false 時（堅定守序）不被打退、不打斷連擊
+func hurt(amount: int, from_x: float, now: float, ignore_invulnerable: bool = false, knockback: bool = true) -> bool:
 	if not ignore_invulnerable and is_invulnerable(now):
 		return false
 	health = maxi(0, health - amount)
 	invulnerable_until = now + Tuning.FEEL.hurt_invulnerable_ms
+	if not knockback:
+		return true
 	hurt_until = now + 180.0
 	var away := 1.0 if global_position.x >= from_x else -1.0
 	velocity = Vector2(away * Tuning.FEEL.hurt_knockback_px / 0.18, -180.0)

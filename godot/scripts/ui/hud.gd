@@ -4,6 +4,9 @@ extends CanvasLayer
 
 var health_ratio := 1.0
 var energy_ratio := 1.0
+## 星辰被動的集氣（-1 = 還沒有群組，不畫）
+var star_ratio := -1.0
+var star_active := false
 var boss_ratio := -1.0
 var boss_name := ""
 var boss_shell := false
@@ -181,6 +184,23 @@ func _draw_vitals(c: Control) -> void:
 	for i in range(1, 5):
 		var tx := e.position.x + e.size.x * i / 5.0
 		c.draw_line(Vector2(tx, e.position.y), Vector2(tx, e.end.y), Color(0, 0, 0, 0.45), 1.0)
+	# 星辰被動：燈火條右邊的小星，外圈是集氣，發動時整顆亮起來
+	if star_ratio >= 0.0:
+		var sc := Vector2(e.end.x + 20.0, e.get_center().y)
+		c.draw_circle(sc, 10.0, Color(0.05, 0.06, 0.08, 0.8))
+		c.draw_arc(sc, 10.0, 0.0, TAU, 28, Color(frame, 0.6), 1.0, true)
+		if star_ratio > 0.0:
+			c.draw_arc(sc, 10.0, -PI / 2.0, -PI / 2.0 + TAU * star_ratio, 28, Color(0.7, 0.8, 1.0), 2.5, true)
+		var pulse := 0.75 + 0.25 * sin(_now / 140.0)
+		var star_col := Color(0.85, 0.92, 1.0, pulse) if star_active else Color(0.6, 0.66, 0.78, 0.45 + 0.45 * star_ratio)
+		if star_active:
+			c.draw_circle(sc, 14.0, Color(0.7, 0.8, 1.0, 0.18 * pulse))
+		var pts := PackedVector2Array()
+		for i in 8:
+			var r := 6.5 if i % 2 == 0 else 2.2
+			var a := -PI / 2.0 + i * PI / 4.0
+			pts.append(sc + Vector2(cos(a), sin(a)) * r)
+		c.draw_colored_polygon(pts, star_col)
 	# 拿到的旅程能力：小圓章
 	for i in abilities.size():
 		var at := Vector2(x + 10.0 + i * 30.0, 98 if ui.has("bar_short") else 88)

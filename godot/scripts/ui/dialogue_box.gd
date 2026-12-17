@@ -104,7 +104,10 @@ func _key(code: int) -> bool:
 
 func _portrait(key: String) -> Texture2D:
 	if not _portraits.has(key):
+		# 表情版（cat_surprised）沒有圖就用同一個角色的平常頭像
 		var path := PORTRAIT_DIR + key + ".png"
+		if not ResourceLoader.exists(path):
+			path = PORTRAIT_DIR + key.get_slice("_", 0) + ".png"
 		_portraits[key] = load(path) if ResourceLoader.exists(path) else null
 	return _portraits[key]
 
