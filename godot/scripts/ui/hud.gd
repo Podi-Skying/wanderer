@@ -1,6 +1,9 @@
 class_name Hud
 extends CanvasLayer
-## 畫面上的資訊：生命、燈火、頭目血條、操作提示、對話。
+## 畫面上的資訊：生命、燈火、頭目血條、操作提示、對話；右上的設定齒輪（按下去開暫停，menus.md 第 4 節）。
+
+## 點了右上的齒輪（main.gd 開暫停選單）
+signal gear_pressed
 
 var health_ratio := 1.0
 var energy_ratio := 1.0
@@ -32,7 +35,7 @@ var subtitle_backing := false
 var line_until := 0.0
 var hint_until := 0.0
 var banner_until := 0.0
-## 角落的淡顯小字（讀檔接結尾時的「按 Backspace 重來」）：對話框開著也看得到
+## 角落的淡顯小字（目前沒有使用者：Backspace 重來改到標題的「新的旅程」）：對話框開著也看得到
 var corner_from := 0.0
 var corner_until := 0.0
 
@@ -134,6 +137,16 @@ var _banner: Label
 var _center: Label
 var _corner: Label
 var _banner_size := BANNER_SIZE
+## 右上齒輪：gear_shown 由 main.gd 每格設（暫停、轉場時不顯示）；_gear_hit 是點擊區（1180, 0, 100, 96）
+var gear_shown := true
+var _gear_hit: Control
+var _gear_ring: TextureRect
+var _gear_layer: Control
+var _gear_hover := false
+var _gear_down := false
+## 齒輪的暫代（M7 settings_icon 還沒到）：能力圓章 ability_4 的外環＋石板底（同一個暫代 shader，圓心不放美術），中間程式字型「‖」
+const GEAR_GLYPH := "‖"
+const GEAR_ALPHA := 0.8
 
 
 func _ready() -> void:
@@ -172,6 +185,133 @@ func _ready() -> void:
 	_corner.autowrap_mode = TextServer.AUTOWRAP_OFF
 	_corner.visible = false
 	_make_stand_ins()
+	_make_gear()
+
+
+## 右上齒輪：點擊區（吃滑鼠、觸控，不吃鍵盤焦點）＋暫代圓章
+func _make_gear() -> void:
+	_gear_hit = Control.new()
+	_gear_hit.position = MenuFlow.GEAR_HIT.position
+	_gear_hit.size = MenuFlow.GEAR_HIT.size
+	_gear_hit.mouse_filter = Control.MOUSE_FILTER_STOP
+	_gear_hit.focus_mode = Control.FOCUS_NONE
+	_gear_hit.gui_input.connect(_on_gear_input)
+	_gear_hit.mouse_entered.connect(func(): _gear_hover = true)
+	_gear_hit.mouse_exited.connect(func():
+		_gear_hover = false
+		_gear_down = false)
+	add_child(_gear_hit)
+	if not MenuArt.has("settings_icon"):
+		_make_gear_ring()
+	# 齒輪圖／暫代的「‖」畫在外環上面
+	_gear_layer = Control.new()
+	_gear_layer.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_gear_layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_gear_layer.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	_gear_layer.draw.connect(func(): _draw_gear(_gear_layer, _gear_layer.get_theme_default_font()))
+	add_child(_gear_layer)
+
+
+func _make_gear_ring() -> void:
+	var ring_path := UI_DIR + "ability_%d.png" % ABILITY_RING_BASE
+	if not ResourceLoader.exists(ring_path) or not ui.has("panel"):
+		return
+	var ring: Texture2D = load(ring_path)
+	var shader := Shader.new()
+	shader.code = STAND_IN_SHADER
+	var mat := ShaderMaterial.new()
+	mat.shader = shader
+	# 圓心不放美術：取外環圖左上角全透明的一小塊，圓心就只剩石板底
+	mat.set_shader_parameter("art_tex", ring)
+	mat.set_shader_parameter("art_region", stand_in_uv(Rect2(0, 0, 4, 4), ring.get_size()))
+	mat.set_shader_parameter("art_tint", Vector4(1, 1, 1, 1))
+	mat.set_shader_parameter("slate_tex", ui.panel)
+	mat.set_shader_parameter("slate_region", stand_in_uv(SLOT_BACK_SRC, (ui.panel as Texture2D).get_size()))
+	mat.set_shader_parameter("slate_tint", Vector4(STAND_IN_SLATE_TINT.r, STAND_IN_SLATE_TINT.g, STAND_IN_SLATE_TINT.b, 1.0))
+	mat.set_shader_parameter("inner_r", STAND_IN_INNER_R)
+	mat.set_shader_parameter("art_half", STAND_IN_ART_HALF)
+	_gear_ring = TextureRect.new()
+	_gear_ring.texture = ring
+	_gear_ring.material = mat
+	_gear_ring.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_gear_ring.stretch_mode = TextureRect.STRETCH_SCALE
+	_gear_ring.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_gear_ring.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	_gear_ring.position = MenuFlow.GEAR_RECT.position
+	_gear_ring.size = MenuFlow.GEAR_RECT.size
+	add_child(_gear_ring)
+
+
+func _on_gear_input(event: InputEvent) -> void:
+	if not gear_shown:
+		return
+	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
+		if event.pressed:
+			_gear_down = true
+		elif _gear_down:
+			_gear_down = false
+			gear_pressed.emit()
+		_gear_hit.accept_event()
+
+
+## 齒輪這一格的透明度、亮度、縮放（平常 0.8；滑鼠移上去 1.0 亮 1.15；按下 0.85、縮 0.94）
+func gear_look() -> Dictionary:
+	if _gear_down:
+		return {"alpha": 1.0, "bright": 0.85, "scale": 0.94}
+	if _gear_hover:
+		return {"alpha": 1.0, "bright": 1.15, "scale": 1.0}
+	return {"alpha": GEAR_ALPHA, "bright": 1.0, "scale": 1.0}
+
+
+func set_gear_shown(on: bool) -> void:
+	gear_shown = on
+	_place_gear()
+
+
+func _place_gear() -> void:
+	if _gear_hit == null:
+		return
+	_gear_hit.visible = gear_shown
+	if _gear_layer != null:
+		_gear_layer.queue_redraw()
+	var look := gear_look()
+	var r := MenuFlow.GEAR_RECT
+	var s: float = look.scale
+	if _gear_ring != null:
+		_gear_ring.visible = gear_shown
+		_gear_ring.size = r.size * s
+		_gear_ring.position = r.get_center() - r.size * s / 2.0
+		_gear_ring.self_modulate = Color(look.bright, look.bright, look.bright, look.alpha)
+
+
+func _draw_gear(c: Control, font: Font) -> void:
+	if font == null:
+		font = ThemeDB.fallback_font
+	if not gear_shown:
+		return
+	var look := gear_look()
+	var r := MenuFlow.GEAR_RECT
+	var s: float = look.scale
+	var dest := Rect2(r.get_center() - r.size * s / 2.0, r.size * s)
+	var tint := Color(look.bright, look.bright, look.bright, look.alpha)
+	var icon := MenuArt.tex("settings_icon")
+	if icon != null:
+		c.draw_texture_rect(icon, dest, false, tint)
+		return
+	if _gear_ring == null:
+		return
+	# 暫代：圓章中間寫「‖」（暫停的記號）
+	var size := 22
+	var w := font.get_string_size(GEAR_GLYPH, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
+	c.draw_string(font, Vector2(r.get_center().x - w / 2.0, r.get_center().y + size * 0.36), GEAR_GLYPH, HORIZONTAL_ALIGNMENT_LEFT, -1, size,
+		Color(1.0, 0.86, 0.6, look.alpha) * Color(look.bright, look.bright, look.bright, 1.0))
+
+
+## 暫停時 HUD 整體壓暗（k = 1 還原）
+func set_dim(k: float) -> void:
+	for child in get_children():
+		if child is CanvasItem:
+			(child as CanvasItem).modulate = Color(k, k, k, (child as CanvasItem).modulate.a)
 
 
 ## 影偶、星潛的暫代圓章：同一套圓章的外環＋石板底＋已有的美術（見 ABILITY_STAND_INS）
@@ -292,7 +432,7 @@ static func corner_alpha(now: float, from: float, until: float) -> float:
 ## 角落小字的位置：對話框在上方（或沒有對話）時放右下的地面帶，對話框在下方時放右上
 static func corner_rect(open: bool, top: bool) -> Rect2:
 	if open and not top:
-		return Rect2(956, 20, 300, 24)
+		return MenuFlow.CORNER_TOP_RECT
 	return Rect2(956, 686, 300, 24)
 
 
@@ -321,7 +461,8 @@ func _next_line(now: float) -> void:
 		line_until = 0.0
 		return
 	_dialogue.text = lines.pop_front()
-	line_until = now + 3400.0
+	# 字幕速度（設定）：慢 4400／標準 3400／快 2600 ms
+	line_until = now + GameSettings.subtitle_ms()
 
 
 func show_center(text: String) -> void:
@@ -380,6 +521,7 @@ func tick(now: float) -> void:
 		_corner.size = cr.size
 		_corner.modulate.a = ca
 	_place_stand_ins()
+	_place_gear()
 	_bars.queue_redraw()
 
 

@@ -28,7 +28,10 @@ const POSES := [
 	["hurt", 0.55, "hurt 0.55 stagger"],
 	["hurt_back", 0.0, "hurt_back 0"],
 	["down", 0.22, "down 0.22 recoil"],
+	["down", 0.5, "down 0.5 sinking"],
 	["down", 1.0, "down 1 kneel"],
+	["jump", 0.0, "jump 0 takeoff"],
+	["attack2", 0.18, "attack2 0.18 windup"],
 ]
 const PER_SHOT := 3
 const CELL := Vector2i(420, 400)

@@ -151,6 +151,16 @@ func bone_local(bone_name: String) -> Vector2:
 	return Vector2(p.x * scale.x, p.y)
 
 
+## 燈芯在燈籠部件上的位置（骨頭空間，原圖像素）：燈芯 (80,140) 減掉掛點 pivot (80,34)（美術 sprint3-art-lantern-menu 1.4）
+const LANTERN_WICK := Vector2(0.0, 106.0)
+
+
+## 燈芯現在相對這個節點的位置（已含左右翻面）：提燈的光放在這裡，光從燈籠裡發出
+func lantern_flame_local() -> Vector2:
+	var p := bone_transform("lantern") * LANTERN_WICK
+	return Vector2(p.x * scale.x, p.y)
+
+
 ## 提燈熄掉／亮回來（主角死亡 A3、重生 A5）：有 B8 的熄燈籠部件就換貼圖（out 決定），沒有就把燈籠染暗（tint）
 func set_lantern(tint: Color, out: bool) -> void:
 	var sprite: Sprite2D = sprites.get("lantern")

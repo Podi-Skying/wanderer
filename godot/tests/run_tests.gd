@@ -84,6 +84,14 @@ func _init() -> void:
 	_run("主角受傷：第一格就後仰、擊退減速 60 px、淡玫瑰閃色、無敵不閃到半透明（美術 A7–A10）", _test_player_hurt)
 	_run("復活無敵光環：主角不閃、腰間星砂光環呼吸、最後 600 ms 變快變淡、結束散開、擋下閃光（美術 A11）", _test_respawn_ward)
 	_run("白貓骨架：頭和兜帽畫在披肩前、頭不朝天、燈籠不倒立、站姿兩腳分開、後手臂垂下、靴底貼地、後側顏色（美術 sprint3-art-cat A1–A10）", _test_cat_rig_art)
+	_run("白貓提燈放大：燈高約頭高 0.7 倍、所有動作不蓋臉不拖地、光心在燈芯（美術 sprint3-art-lantern-menu 1.3、1.4）", _test_lantern_size)
+	_run("設定：存在 user://、讀回來一樣、壞檔和超出範圍用預設、震動閃爍字幕係數（menus.md 3）", _test_settings_store)
+	_run("主選單：選項、預設選中、存檔摘要、確認框文字、游標與按住連續移動（menus.md 1）", _test_menu_flow)
+	_run("暫停：一般遊玩、對話中、頭目戰中、倒下中都能叫出；自動試玩、轉場、已暫停時不行（menus.md 2.1）", _test_pause_rules)
+	_run("回到主選單再繼續：沒存到的旗標不帶回去，從存檔的燈臺接著走；新的旅程清掉存檔（menus.md 2.4、1.4）", _test_menu_resume_point)
+	_run("HUD 設定按鈕：七夜、六個能力都拿到時不和生命燈火框、星護符、能力徽章、技能欄、頭目條、角落小字、對話框重疊（menus.md 4）", _test_gear_layout)
+	_run("選單入口與按鍵：主場景是標題、pause 動作、操作說明表寫的鍵都真的綁上（menus.md 2.1、3.4）", _test_menu_entry_keys)
+	_run("選單字型：選單、設定、確認框、製作名單用到的字都在字型裡", _test_menu_font)
 	print("")
 	print("通過 %d 項，失敗 %d 項" % [passes, failures])
 	quit(1 if failures > 0 else 0)
@@ -3020,3 +3028,302 @@ func _test_cat_rig_art() -> void:
 			check(absf(bottom) <= 8.0, "%s %s %s 靴底貼地（%.1f 原圖像素，+ 陷地、- 浮空）" % [item[0], item[1], boot, bottom])
 	# 問題 9b：後側手腳只暗一點（乘 0.76），不是近黑
 	check(CatRigView.BACK_TINT.r >= 0.74 and CatRigView.BACK_TINT.b >= CatRigView.BACK_TINT.r, "後側顏色乘 ≥ 0.74、偏冷（%s）" % CatRigView.BACK_TINT)
+
+
+## 提燈放大（總監：燈太小）：燈高 ÷ 頭高 0.65–0.78（防止以後又被改小）；
+## 每個動作每 1/30 秒取樣：燈籠不透明像素不碰頭（臉）、燈底離地（跪地 ≥ 0，其他 ≥ 70 原圖像素 ≈ 10 遊戲 px）
+func _test_lantern_size() -> void:
+	var rig := CatRig.load_rig()
+	var image := (load("res://assets/characters/cat/cat-parts.png") as Texture2D).get_image()
+	var frames: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://assets/characters/cat/cat-parts.json")).frames
+	var lantern_frame: Dictionary = frames.lantern.frame
+	var head_frame: Dictionary = frames.head.frame
+	var rest := CatRig.solve(rig, {"x": 0.0, "y": 0.0, "r": {}})
+	var lantern_h := CatRig.part_opaque_height(rig, image, lantern_frame) * float(rest.lantern.scale)
+	var head_h := CatRig.part_opaque_height(rig, image, head_frame) * float(rest.head.scale)
+	var ratio := lantern_h / maxf(head_h, 1.0)
+	check(ratio >= 0.65 and ratio <= 0.78, "燈高 ÷ 頭高 %.2f 在 0.65–0.78（燈 %.0f、頭 %.0f 原圖像素）" % [ratio, lantern_h, head_h])
+	# 遊戲大小：燈至少 20 px 高（改前 14）
+	check(lantern_h * float(rig.scale) >= 20.0, "遊戲裡燈高 %.1f px（≥ 20）" % (lantern_h * float(rig.scale)))
+	const CELL := 8.0
+	for clip_name in rig.clips:
+		var clip: Dictionary = rig.clips[clip_name]
+		var lowest := -INF
+		var touched := 0
+		for i in 31:
+			var t01 := float(i) / 30.0
+			var w := CatRig.solve(rig, CatRig.sample_clip(rig, clip_name, minf(t01, 0.999999) if clip["loop"] else t01))
+			var cells := {}
+			for p in CatRig.part_points(rig, w, "head", image, head_frame, 2):
+				cells[Vector2i(floori(p.x / CELL), floori(p.y / CELL))] = true
+			for p in CatRig.part_points(rig, w, "lantern", image, lantern_frame, 2):
+				if cells.has(Vector2i(floori(p.x / CELL), floori(p.y / CELL))):
+					touched += 1
+					break
+			lowest = maxf(lowest, CatRig.part_bottom(rig, w, "lantern", image, lantern_frame, 2))
+		check(touched == 0, "%s：燈籠有 %d 格碰到頭" % [clip_name, touched])
+		var limit := 0.0 if clip_name == "down" else -70.0
+		check(lowest <= limit, "%s：燈底最低 %.0f 原圖像素（應 ≤ %.0f，負的是離地）" % [clip_name, lowest, limit])
+	# 光心在燈芯：燈芯點 = 燈籠骨頭 × (0, 106)，站著時在腳底前方、腰的高度（不在頭上）
+	var idle := CatRig.solve(rig, CatRig.sample_clip(rig, "idle", 0.0))
+	var lw: Dictionary = idle.lantern
+	var rad := deg_to_rad(float(lw.rotation))
+	var wick := Vector2(float(lw.x), float(lw.y)) + Vector2(-sin(rad), cos(rad)) * CatRigView.LANTERN_WICK.y * float(lw.scale)
+	var game := wick * float(rig.scale)
+	check(game.x > 10.0 and game.y > -55.0 and game.y < -20.0, "站著時燈芯在 (%.1f, %.1f) 遊戲 px：前方、腰高" % [game.x, game.y])
+
+
+func _test_settings_store() -> void:
+	var path := "user://test_settings.cfg"
+	GameSettings.reset()
+	check(GameSettings.value("shake") == 2 and GameSettings.value("flash") == 2 and GameSettings.value("subtitle_speed") == 1, "預設：震動、閃爍標準，字幕標準")
+	near(GameSettings.shake_k(), 1.0, "預設震動係數 1")
+	near(GameSettings.flash_k(), 1.0, "預設閃爍係數 1")
+	near(GameSettings.subtitle_ms(), 3400.0, "預設字幕停留 3.4 秒")
+	GameSettings.set_value("shake", 0)
+	GameSettings.set_value("flash", 1)
+	GameSettings.set_value("subtitle_speed", 0)
+	GameSettings.set_value("master", 43)
+	GameSettings.set_value("fullscreen", true)
+	check(GameSettings.save_to(path), "設定寫得進去")
+	GameSettings.reset()
+	check(GameSettings.load_from(path), "讀得回來")
+	check(GameSettings.value("shake") == 0 and GameSettings.value("flash") == 1 and GameSettings.value("subtitle_speed") == 0, "震動關、閃爍弱、字幕慢都記得")
+	check(GameSettings.value("master") == 40, "音量照每格 10 存（43 → 40）：%s" % GameSettings.value("master"))
+	check(GameSettings.value("fullscreen") == true, "全螢幕記得")
+	near(GameSettings.shake_k(), 0.0, "震動關：係數 0")
+	near(GameSettings.flash_k(), 0.5, "閃爍弱：係數 0.5")
+	near(GameSettings.subtitle_ms(), 4400.0, "字幕慢：4.4 秒")
+	# 受擊閃爍：只調被打中的閃光（HitFlash、主角閃色深淺），k = 1 時和原本一樣
+	near(HitFlash.amount(0.0, HitFlash.MS), HitFlash.PEAK * 0.5, "閃爍弱：受擊閃光減半")
+	near(Player.hurt_alpha(Player.HURT_STEADY_MS + Player.HURT_WAVE_MS / 2.0, 0.0), 1.0, "閃爍關：主角受傷無敵不變透明")
+	near(Player.hurt_alpha(Player.HURT_STEADY_MS + Player.HURT_WAVE_MS / 2.0, 1.0), 0.6, "閃爍標準：最淡 0.6（和原本一樣）")
+	# 超出範圍、型別不對
+	var cfg := ConfigFile.new()
+	cfg.set_value("meta", "version", GameSettings.VERSION)
+	cfg.set_value("video", "shake", 9)
+	cfg.set_value("video", "flash", "很亮")
+	cfg.set_value("audio", "master", -30)
+	cfg.save(path)
+	check(GameSettings.load_from(path), "欄位壞掉的檔仍然讀得到")
+	check(GameSettings.value("shake") == 2, "震動 9 夾回 2")
+	check(GameSettings.value("flash") == 2, "閃爍型別不對用預設")
+	check(GameSettings.value("master") == 0, "音量 -30 夾回 0")
+	# 版本不對、壞檔、沒有檔：全部預設
+	cfg = ConfigFile.new()
+	cfg.set_value("meta", "version", 99)
+	cfg.set_value("video", "shake", 0)
+	cfg.save(path)
+	check(not GameSettings.load_from(path) and GameSettings.value("shake") == 2, "版本不對：全部預設")
+	var f := FileAccess.open(path, FileAccess.WRITE)
+	f.store_string("[video\nshake=\"")
+	f.close()
+	check(not GameSettings.load_from(path) and GameSettings.values == GameSettings.defaults(), "壞檔：全部預設")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+	check(not GameSettings.load_from(path) and GameSettings.values == GameSettings.defaults(), "沒有檔：全部預設")
+	check(GameSettings.PATH.begins_with("user://") and GameSettings.PATH != SaveGame.PATH, "設定存在 user://，和存檔分開")
+	GameSettings.reset()
+
+
+func _test_menu_flow() -> void:
+	check(MenuFlow.title_options("none") == ["new", "settings", "credits"], "沒存檔：新的旅程／設定／製作名單")
+	check(MenuFlow.title_options("bad") == ["new", "settings", "credits"], "存檔讀不出來：不顯示繼續")
+	check(MenuFlow.title_options("ok") == ["continue", "new", "settings", "credits"], "有存檔：繼續旅程在最上面")
+	check(MenuFlow.title_default(MenuFlow.title_options("ok")) == 0, "有存檔預設選繼續旅程")
+	check(MenuFlow.title_default(MenuFlow.title_options("none")) == 0, "沒存檔預設選新的旅程")
+	check(not MenuFlow.new_needs_confirm("none") and MenuFlow.new_needs_confirm("ok") and MenuFlow.new_needs_confirm("bad"), "有存檔（或壞檔）時新的旅程要先確認")
+	var lamp: Dictionary = Night.all[1].lamps[0]
+	var at_lamp := MenuFlow.save_summary({"state": "ok", "night": 1, "checkpoint_x": float(lamp.x), "flags": {}})
+	check(at_lamp == "%s・%s　%s" % [Night.all[1].ordinal, Night.all[1].area, lamp.name], "存檔摘要：夜・地區　燈臺名（得到 %s）" % at_lamp)
+	var start := MenuFlow.save_summary({"state": "ok", "night": 2, "checkpoint_x": -1.0, "flags": {}})
+	check(start.ends_with("這一夜的開頭"), "沒點過燈臺：這一夜的開頭（%s）" % start)
+	var down := MenuFlow.save_summary({"state": "ok", "night": 0, "checkpoint_x": -1.0, "flags": {BossOutro.boss_down_flag(0): true}})
+	check(down.ends_with("已經倒下"), "頭目已倒、結尾沒走完：某某已經倒下（%s）" % down)
+	check(MenuFlow.save_summary({"state": "none"}) == "", "沒存檔沒有摘要")
+	var c_new := MenuFlow.confirm_text("new", 3)
+	check(c_new.title == "開始新的旅程？" and c_new.body.contains(Night.all[3].area) and c_new.ok == "開始新的旅程", "新的旅程確認框寫出會被覆蓋的那一夜")
+	var c_title := MenuFlow.confirm_text("title", 1, float(lamp.x))
+	check(c_title.body.contains(String(lamp.name)), "回主選單確認框寫出會從哪個燈臺繼續：%s" % c_title.body)
+	check(MenuFlow.confirm_text("title", 4, -1.0).body.contains(Night.all[4].ordinal), "沒點燈臺：從那一夜的開頭")
+	check(MenuFlow.move_cursor(0, 4, -1) == 0 and MenuFlow.move_cursor(3, 4, 1) == 3, "游標到頭停住、不繞回")
+	check(MenuFlow.move_cursor(1, 4, 1) == 2, "游標往下一格")
+	check(not MenuFlow.repeat_fires(0.0, 390.0), "按住 0.4 秒內不連續移動")
+	check(MenuFlow.repeat_fires(390.0, 410.0), "按住滿 0.4 秒動一格")
+	check(not MenuFlow.repeat_fires(410.0, 500.0), "之後 0.12 秒內不再動")
+	check(MenuFlow.repeat_fires(500.0, 530.0), "每 0.12 秒動一格")
+	var m := MenuScreen.new()
+	m.instant = true
+	m.setup_pause("第一夜・霧林", 0, -1.0)
+	check(m.kind() == "root" and m.items == MenuFlow.PAUSE_ITEMS, "暫停選單：繼續旅程／設定／操作說明／回到主選單")
+	m.handle("down")
+	m.handle("accept")
+	check(m.kind() == "settings", "選設定進設定頁")
+	m.handle("cancel")
+	check(m.kind() == "root", "Esc 退回暫停選單")
+	var closed := [false]
+	m.closed.connect(func(): closed[0] = true)
+	m.handle("pause")
+	check(closed[0], "暫停選單按 P／Start 關掉")
+	m.setup_pause("第一夜・霧林", 0, -1.0)
+	m.sel = MenuFlow.PAUSE_ITEMS.find("title")
+	m.handle("accept")
+	check(m.kind() == "confirm", "回到主選單先確認")
+	var picked := [""]
+	m.chosen.connect(func(id): picked[0] = id)
+	m.handle("accept")
+	check(m.kind() == "root" and picked[0] == "", "確認框預設選「取消」：直接按確認不會回主選單")
+	m.handle("accept")
+	m.handle("right")
+	m.handle("accept")
+	check(picked[0] == "title", "選「回到主選單」才回去")
+	m.free()
+
+
+func _test_pause_rules() -> void:
+	check(MenuFlow.can_pause({}), "一般遊玩可以暫停")
+	check(MenuFlow.can_pause({"dialogue": true}), "對話中可以暫停")
+	check(MenuFlow.can_pause({"boss": true}), "頭目戰中可以暫停")
+	check(MenuFlow.can_pause({"dying": true}), "倒下中可以暫停")
+	check(not MenuFlow.can_pause({"paused": true}), "已經在暫停中不再開一次")
+	check(not MenuFlow.can_pause({"transition": true}), "淡入轉場中不行")
+	check(not MenuFlow.can_pause({"title": true}), "標題畫面不行")
+	check(not MenuFlow.can_pause({"smoke": true}), "自動試玩不會自己暫停（失去焦點也不會）")
+	check(MenuFlow.can_pause({"smoke": true, "pause_check": true}), "暫停檢查（--pause-check）可以")
+	check(MenuFlow.gear_shown({}) and not MenuFlow.gear_shown({"paused": true}) and not MenuFlow.gear_shown({"transition": true}), "齒輪：暫停、轉場時收起來")
+	check(MenuFlow.PAUSE_GUARD_MS < MenuFlow.RESUME_GUARD_MS and "jump" in MenuFlow.RESUME_GUARD_ACTIONS and "attack" in MenuFlow.RESUME_GUARD_ACTIONS, "關暫停時跳躍、攻擊不會跟著觸發")
+	# 選單在暫停中也要動、世界要停：選單節點 PROCESS_MODE_ALWAYS 由 main.gd 的 CanvasLayer 設；這裡確認 main 沒把自己設成 ALWAYS
+	var main_scene: PackedScene = load("res://main.tscn")
+	var state := main_scene.get_state()
+	var always := false
+	for i in state.get_node_property_count(0):
+		if state.get_node_property_name(0, i) == "process_mode" and int(state.get_node_property_value(0, i)) == Node.PROCESS_MODE_ALWAYS:
+			always = true
+	check(not always, "main.tscn 照預設（會被暫停）")
+
+
+func _test_menu_resume_point() -> void:
+	var path := "user://test_menu_resume.json"
+	Story.reset()
+	Personality.reset()
+	Journey.start_at(1)
+	var lamp: Dictionary = Night.all[1].lamps[0]
+	Story.set_flag("night_02_saved_flag")
+	check(SaveGame.save(1, path, float(lamp.x)), "在第二夜第一座燈臺存檔")
+	# 之後又走了一段：多了沒存的旗標、跑到第三夜的記憶體狀態
+	Story.set_flag("night_02_unsaved_flag")
+	Night.load_night(2)
+	SaveGame.last_checkpoint = -1.0
+	var peek := SaveGame.peek(path)
+	check(peek.state == "ok" and int(peek.night) == 1 and is_equal_approx(float(peek.checkpoint_x), float(lamp.x)), "peek 看得到夜和燈臺，不套用")
+	check(Story.has("night_02_unsaved_flag"), "peek 不動記憶體")
+	check(MenuFlow.reload_saved(path) == 1, "回到主選單：換回存檔的第二夜")
+	check(Night.index == 1, "夜晚換回第二夜")
+	check(Story.has("night_02_saved_flag") and not Story.has("night_02_unsaved_flag"), "沒存到的旗標不帶回去")
+	near(SaveGame.last_checkpoint, float(lamp.x), "從存檔的燈臺接著走")
+	MenuFlow.resume_requested = false
+	check(MenuFlow.start_continue(path), "標題按繼續旅程")
+	check(MenuFlow.from_title and MenuFlow.take_resume(), "main 讀到要照存檔接著走")
+	check(not MenuFlow.take_resume(), "只讀一次（下一夜重開場景不會再讀檔）")
+	near(SaveGame.last_checkpoint, float(lamp.x), "繼續旅程的位置是存檔的燈臺")
+	MenuFlow.start_new(path)
+	check(not SaveGame.exists(path) and Night.index == 0 and Journey.abilities.is_empty() and not Story.has("night_02_saved_flag"), "新的旅程：存檔清掉、第一夜、能力旗標歸零")
+	check(not MenuFlow.take_resume(), "新的旅程不讀檔")
+	check(MenuFlow.reload_saved(path) == -1 and Night.index == 0, "沒存檔時回主選單：全部清空")
+	MenuFlow.from_title = false
+	SaveGame.last_checkpoint = -1.0
+	SaveGame.erase(path)
+	Story.reset()
+	Personality.reset()
+	Journey.start_at(0)
+	Night.load_night(0)
+
+
+func _test_gear_layout() -> void:
+	var r := MenuFlow.GEAR_RECT
+	check(MenuFlow.GEAR_HIT.encloses(r), "點擊區包住圖示")
+	check(r.end.x <= 1280.0 - 16.0 and r.position.y >= 16.0, "圖示離畫面邊至少 16 px")
+	check(MenuFlow.GEAR_HIT.size.x >= 48.0 and MenuFlow.GEAR_HIT.size.y >= 48.0, "觸控點擊區至少 48 px")
+	var all_abilities: Array = Journey.ABILITIES.keys()
+	for n in Night.count():
+		var rects := {
+			"生命燈火框": Rect2(0, 0, 450, 80),
+			"星護符": Rect2(Hud.STAR_CHARM_AT - Hud.STAR_CHARM_SIZE * Hud.STAR_CHARM_K / 2.0, Hud.STAR_CHARM_SIZE * Hud.STAR_CHARM_K),
+			"技能欄": Hud.skill_bar_rect(),
+			"頭目條": Hud.boss_bar_rect(),
+			"角落小字（平常）": Hud.corner_rect(false, false),
+			"角落小字（對話在下）": Hud.corner_rect(true, false),
+			"角落小字（對話在上）": Hud.corner_rect(true, true),
+			"對話框（在上）": DialogueBox.layout(4, 3, DialogueBox.LINE_H, true).frame,
+			"對話框（在下）": DialogueBox.layout(4, 3, DialogueBox.LINE_H, false).frame,
+		}
+		# 第 n 夜時已經拿到的能力（最多六個都拿到）
+		var ids: Array = all_abilities.slice(0, mini(n + 1, all_abilities.size())) if n < Night.count() - 1 else all_abilities
+		for b in Hud.ability_badges_for(ids):
+			rects["能力徽章 " + String(b.id)] = b.dest
+		var hit := MenuFlow.gear_overlaps(rects)
+		check(hit.is_empty(), "第 %d 夜齒輪和這些重疊：%s" % [n + 1, hit])
+		for key in rects:
+			# 角落小字是靠右的一行字的範圍（設計部 4.3 指定 (876, 20)，離圖示 28 px），不算物件間距
+			if String(key).begins_with("角落小字"):
+				continue
+			var gap: float = (rects[key] as Rect2).end.x
+			if (rects[key] as Rect2).position.y < MenuFlow.GEAR_RECT.end.y and (rects[key] as Rect2).end.y > MenuFlow.GEAR_RECT.position.y:
+				check(MenuFlow.GEAR_RECT.position.x - gap >= 40.0 or (rects[key] as Rect2).position.x > MenuFlow.GEAR_RECT.end.x, "第 %d 夜 %s 和齒輪同一列時至少隔 40 px" % [n + 1, key])
+	# 暫代齒輪：外環圖不放大（原圖至少 48 px）
+	var ring: Texture2D = load(Hud.UI_DIR + "ability_%d.png" % Hud.ABILITY_RING_BASE)
+	check(ring != null and ring.get_width() >= int(r.size.x) and ring.get_height() >= int(r.size.y), "齒輪外環原圖不小於 48 px")
+
+
+func _test_menu_entry_keys() -> void:
+	check(String(ProjectSettings.get_setting("application/run/main_scene")) == "res://title.tscn", "主場景是標題（網頁版也從標題開始）")
+	check(ResourceLoader.exists("res://title.tscn") and ResourceLoader.exists("res://main.tscn"), "標題和夜晚場景都在")
+	check(InputMap.has_action("pause"), "有 pause 動作")
+	var has_start := false
+	for e in InputMap.action_get_events("pause"):
+		if e is InputEventJoypadButton and e.button_index == JOY_BUTTON_START:
+			has_start = true
+	check(has_start, "手把 Start 叫出暫停")
+	for action in MenuFlow.CONTROL_KEYS:
+		check(InputMap.has_action(action), "動作 %s 存在" % action)
+		var bound: Array = []
+		for e in InputMap.action_get_events(action):
+			if e is InputEventKey:
+				bound.append(e.physical_keycode if e.physical_keycode != 0 else e.keycode)
+		for key in MenuFlow.CONTROL_KEYS[action]:
+			check(key in bound, "操作說明寫 %s 是 %s，但沒綁上" % [OS.get_keycode_string(key), action])
+	for row in MenuFlow.CONTROLS:
+		if String(row[3]) != "":
+			check(MenuFlow.CONTROL_KEYS.has(row[3]), "操作說明 %s 有對照鍵" % row[0])
+	for arg in TitleScreen.TEST_ARGS:
+		check(String(arg).begins_with("--"), "測試參數 %s" % arg)
+	check("--smoke-frames=" in TitleScreen.TEST_ARGS and "--pause-check" in TitleScreen.TEST_ARGS, "自動試玩、暫停檢查跳過標題直接進夜晚")
+
+
+func _test_menu_font() -> void:
+	var font := DialogueBox.ui_font()
+	check(font != null, "有字型")
+	if font == null:
+		return
+	var strings: Array = []
+	strings += MenuFlow.TITLE_LABELS.values() + MenuFlow.PAUSE_LABELS.values()
+	strings += MenuScreen.ROW_NAMES.values() + MenuScreen.ROW_HELP.values() + MenuScreen.LEVELS + MenuScreen.SPEEDS
+	for t in MenuScreen.TABS:
+		strings.append(t.name)
+	for row in MenuFlow.CONTROLS:
+		strings += [row[0], row[1], row[2]]
+	for k in ["new", "new_bad", "title", "reset"]:
+		var c := MenuFlow.confirm_text(k, 0, -1.0)
+		strings += [c.title, c.body, c.ok]
+	for n in Night.count():
+		strings.append(MenuFlow.save_summary({"state": "ok", "night": n, "checkpoint_x": -1.0, "flags": {}}))
+		for lamp in Night.all[n].get("lamps", []):
+			strings.append(MenuFlow.confirm_text("title", n, float(lamp.x)).body)
+	for line in MenuScreen.credits_lines():
+		strings.append(String(line[1]))
+	strings += MenuScreen.UI_STRINGS
+	var missing := {}
+	for text in strings:
+		for ch in String(text):
+			if ch.unicode_at(0) >= 0x20 and not font.has_char(ch.unicode_at(0)):
+				missing[ch] = true
+	check(missing.is_empty(), "字型缺字：%s" % "".join(missing.keys()))

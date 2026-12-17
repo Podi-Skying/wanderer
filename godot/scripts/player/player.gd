@@ -103,6 +103,14 @@ func lantern_point() -> Vector2:
 	return global_position + Vector2(facing * 26.0, -112.0 if raised else -58.0)
 
 
+## 畫面上提燈的光要放在哪（燈芯的世界座標，跟著骨架走）。只給視覺的光用；
+## 玩法判定（照亮夜殼、平台、星火出手點）照舊用 lantern_point()，那是設計部的數值（美術 sprint3-art-lantern-menu 1.4、1.5）
+func lantern_glow_point() -> Vector2:
+	if rig == null or not rig.bones.has("lantern"):
+		return lantern_point()
+	return global_position + Vector2(0.0, rig.position.y) + rig.lantern_flame_local()
+
+
 ## 第一夜選了平分噩夢的話，旅人的燈從此照得近一點（企劃的「力量伴隨代價」）
 const NIGHTMARE_LIGHT_COST := 0.85
 
@@ -243,7 +251,7 @@ func hurt(amount: int, from_x: float, now: float, ignore_invulnerable: bool = fa
 	hurt_at = now
 	hurt_flash_peak = HURT_FLASH_PEAK if knockback else STEADFAST_FLASH_PEAK
 	if rig:
-		rig.set_flash(hurt_flash_peak)
+		rig.set_flash(hurt_flash_peak * GameSettings.flash_k())
 	if not knockback:
 		return true
 	hurt_until = now + KNOCK_MS
@@ -270,10 +278,11 @@ static func knock_vx(v0: float, ms: float) -> float:
 
 
 ## 一般受傷無敵的透明度（A10）
-static func hurt_alpha(t: float) -> float:
+## k：設定「受擊閃爍」（關 0、弱 0.5、標準 1），只調深淺，k = 1 時和原本一樣（0.6–1.0）
+static func hurt_alpha(t: float, k: float = 1.0) -> float:
 	if t < HURT_STEADY_MS or t >= HURT_WAVE_TO:
 		return 1.0
-	return 0.8 + 0.2 * cos(TAU * (t - HURT_STEADY_MS) / HURT_WAVE_MS)
+	return 1.0 - 0.2 * k * (1.0 - cos(TAU * (t - HURT_STEADY_MS) / HURT_WAVE_MS))
 
 
 ## 受傷閃色的強度
@@ -329,7 +338,7 @@ func death_step(now: float, delta: float) -> void:
 	rig.scale.x = -1.0 if facing < 0 else 1.0
 	rig.position.y = sink
 	rig.update_pose(now, 0.0 if hold else 1.0)
-	rig.set_flash(hurt_flash(now - hurt_at, hurt_flash_peak))
+	rig.set_flash(hurt_flash(now - hurt_at, hurt_flash_peak) * GameSettings.flash_k())
 	var sheet := death_sheet != null
 	rig.modulate.a = PlayerDeath.rig_alpha(t, sheet)
 	rig.set_lantern(PlayerDeath.lantern_tint(t), PlayerDeath.lamp_out(t))
@@ -420,7 +429,7 @@ func _update_rig(now: float, dashing: bool) -> void:
 	else:
 		rig.play("idle", now, -1.0, blend_out if blend_out > 0.0 else 160.0)
 	rig.update_pose(now)
-	rig.set_flash(hurt_flash(now - hurt_at, hurt_flash_peak))
+	rig.set_flash(hurt_flash(now - hurt_at, hurt_flash_peak) * GameSettings.flash_k())
 	if respawn_guarded(now):
 		# 重生無敵：150–350 ms 淡入，成形之後主角不閃（光環由 main 畫）；燈 350 ms 起亮回來
 		rig.modulate.a = PlayerDeath.respawn_alpha(rt, -1.0, bool(Tuning.FEEL.respawn_blink))
@@ -428,4 +437,4 @@ func _update_rig(now: float, dashing: bool) -> void:
 			rig.set_lantern(PlayerDeath.lantern_back_tint(rt), rt < PlayerDeath.LIGHT_BACK_AT)
 		return
 	# 一般受傷的無敵：不閃到半透明，0.6–1.0 柔和起伏；閃避無敵不改透明度（A10）
-	rig.modulate.a = 1.0 if dashing or now >= invulnerable_until else hurt_alpha(now - hurt_at)
+	rig.modulate.a = 1.0 if dashing or now >= invulnerable_until else hurt_alpha(now - hurt_at, GameSettings.flash_k())

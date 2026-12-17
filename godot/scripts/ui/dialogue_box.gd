@@ -344,6 +344,18 @@ func _pressed(actions: Array) -> bool:
 var _keys_down := {}
 
 
+## 暫停關掉的那一刻（menus.md 2.5）：還按著的確認鍵、數字鍵、W／S 當成「早就按著」，放開再按才算，
+## 用 Space／E 選「繼續旅程」不會順便跳過一句對話。回傳記成按著的有幾顆（測試用）
+func swallow_held() -> int:
+	var n := 0
+	for code in CONFIRM_KEYS + [KEY_W, KEY_S, KEY_1, KEY_2, KEY_3, KEY_4]:
+		var down := Input.is_physical_key_pressed(code)
+		_keys_down[code] = down
+		if down:
+			n += 1
+	return n
+
+
 func _key(code: int) -> bool:
 	var down := Input.is_physical_key_pressed(code)
 	var was: bool = _keys_down.get(code, false)

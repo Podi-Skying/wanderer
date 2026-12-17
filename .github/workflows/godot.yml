@@ -34,6 +34,24 @@ jobs:
           timeout 180 godot --headless --path godot -s res://tests/run_tests.gd 2>&1 | tee tests.log
           if grep -E "SCRIPT ERROR|Parse Error|Failed to load script" tests.log; then exit 1; fi
 
+      - name: 標題畫面、經過標題的自動試玩、暫停檢查
+        run: |
+          set -o pipefail
+          # 一般開啟（不帶測試參數）：主場景是標題，要先出現主選單（網頁版同一個主場景）
+          timeout 60 godot --headless --path godot --fixed-fps 60 --quit-after 240 2>&1 | tee title.log
+          if grep -E "SCRIPT ERROR|Parse Error|Failed to load script" title.log; then exit 1; fi
+          grep -q "TITLE_READY" title.log
+          # 從標題自動選「新的旅程」再進第一夜
+          timeout 180 godot --headless --path godot --fixed-fps 60 -- --smoke-frames=900 --via-title 2>&1 | tee smoke_t.log | grep -E "TITLE|SMOKE|SCRIPT ERROR|Parse Error" || true
+          if grep -E "SCRIPT ERROR|Parse Error|Failed to load script" smoke_t.log; then exit 1; fi
+          grep -q "TITLE_CHOSEN new" smoke_t.log
+          grep -q "SMOKE_OK" smoke_t.log
+          # 暫停：一般遊玩、對話中、頭目戰中各叫出一次，世界停住、關掉後接著走
+          timeout 240 godot --headless --path godot --fixed-fps 60 -- --smoke-frames=3000 --pause-check 2>&1 | tee smoke_p.log | grep -E "PAUSE_TRACE|SMOKE|SCRIPT ERROR|Parse Error" || true
+          if grep -E "SCRIPT ERROR|Parse Error|Failed to load script" smoke_p.log; then exit 1; fi
+          grep -q "PAUSE_TRACE ok" smoke_p.log
+          grep -q "SMOKE_OK" smoke_p.log
+
       - name: 自動走一遍第一夜（90 秒）
         run: |
           set -o pipefail
@@ -70,7 +88,7 @@ jobs:
           ls shots
           python3 -m pip install --quiet pillow
           python3 .github/scripts/shots_montage.py shots "" hud
-          # 讀檔接結尾：拍角落的 Backspace 小字和對話框位置
+          # 讀檔接結尾：拍對話框位置（Backspace 重來改到標題的「新的旅程」，角落小字不再出現）
           mkdir -p "$PWD/shots_r"
           timeout 300 xvfb-run -a -s "-screen 0 1280x720x24" godot --path godot --rendering-driver opengl3 --fixed-fps 60 -- --smoke-frames=300 --resume-outro "--shot-dir=$PWD/shots_r" 2>&1 | tail -3
           python3 .github/scripts/shots_montage.py shots_r r1-
@@ -96,6 +114,12 @@ jobs:
           timeout 300 xvfb-run -a -s "-screen 0 1280x720x24" godot --path godot --rendering-driver opengl3 --fixed-fps 60 -- --smoke-frames=1500 --force-death "--shot-dir=$PWD/shots_d" 2>&1 | grep -E "SMOKE|DEATH_TRACE|SCRIPT ERROR|Parse Error" || true
           ls shots_d
           python3 .github/scripts/shots_montage.py shots_d d- hud
+
+          # 選單（sprint3）：標題、確認框、設定三個分頁、製作名單；暫停、暫停中的設定和操作說明、回主選單確認、對話中和頭目戰中的暫停
+          mkdir -p "$PWD/menus"
+          timeout 120 xvfb-run -a -s "-screen 0 1280x720x24" godot --path godot --rendering-driver opengl3 -- --menu-shot=title "--shot-dir=$PWD/menus" 2>&1 | grep -E "MENU_SHOT|TITLE|SCRIPT ERROR|Parse Error" || true
+          timeout 300 xvfb-run -a -s "-screen 0 1280x720x24" godot --path godot --rendering-driver opengl3 --fixed-fps 60 -- --smoke-frames=3000 --pause-check "--shot-dir=$PWD/menus" 2>&1 | grep -E "MENU_SHOT|PAUSE_TRACE|SMOKE|SCRIPT ERROR|Parse Error" || true
+          python3 .github/scripts/menu_shots.py menus menu-
 
           # 白貓骨架動作（sprint3 程式部：頭部與四肢）：部件原始像素 1:1 擺 19 個動作格＋遊戲大小一排
           mkdir -p "$PWD/catposes"

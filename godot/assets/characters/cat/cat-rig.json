@@ -244,13 +244,13 @@
    "parent": "pawF",
    "pivot": [
     80,
-    12
+    34
    ],
    "at": [
-    70,
-    42
+    78,
+    52
    ],
-   "scale": 0.5,
+   "scale": 0.8,
    "hang": true
   }
  ],
@@ -588,7 +588,7 @@
       "foreB": 30,
       "cloak": -26,
       "tail": -26,
-      "lantern": 60
+      "lantern": 48
      }
     }
    ]
@@ -902,7 +902,7 @@
       "foreF": -30,
       "upperB": 8,
       "foreB": 70,
-      "lantern": -45,
+      "lantern": -34,
       "cloak": 12,
       "thighF": -18,
       "shinF": 26,
@@ -923,7 +923,7 @@
       "foreF": -34,
       "upperB": 8,
       "foreB": 70,
-      "lantern": -58,
+      "lantern": -44,
       "cloak": 16,
       "thighF": -18,
       "shinF": 26,
@@ -944,7 +944,7 @@
       "foreF": -6,
       "upperB": 8,
       "foreB": 70,
-      "lantern": 20,
+      "lantern": 15,
       "cloak": -6,
       "thighF": -24,
       "shinF": 20,
@@ -1012,7 +1012,7 @@
       "foreF": -30,
       "upperB": -50,
       "foreB": 0,
-      "lantern": -40,
+      "lantern": -30,
       "cloak": 10,
       "thighF": -24,
       "shinF": 20,
@@ -1033,7 +1033,7 @@
       "foreF": -35,
       "upperB": -65,
       "foreB": -10,
-      "lantern": -55,
+      "lantern": -41,
       "cloak": 16,
       "thighF": -30,
       "shinF": 18,
@@ -1054,7 +1054,7 @@
       "foreF": -33,
       "upperB": -60,
       "foreB": -8,
-      "lantern": -45,
+      "lantern": -34,
       "cloak": 14,
       "thighF": -28,
       "shinF": 20,
@@ -1165,7 +1165,7 @@
       "foreF": -30,
       "upperB": 8,
       "foreB": 70,
-      "lantern": -45,
+      "lantern": -34,
       "cloak": 12,
       "thighF": -18,
       "shinF": 26,
@@ -1186,7 +1186,7 @@
       "foreF": -34,
       "upperB": 8,
       "foreB": 70,
-      "lantern": -58,
+      "lantern": -44,
       "cloak": 16,
       "thighF": -18,
       "shinF": 26,
@@ -1207,7 +1207,7 @@
       "foreF": -6,
       "upperB": 8,
       "foreB": 70,
-      "lantern": 20,
+      "lantern": 15,
       "cloak": -6,
       "thighF": -24,
       "shinF": 20,

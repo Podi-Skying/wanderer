@@ -19,6 +19,11 @@ const TOUR_STEP_FRAMES := 40
 const TOUR_SHOT_AT := 30
 ## 指定夜晚只在第一次載入時套用，之後換夜靠 Night.load_night
 static var night_arg_used := false
+## 暫停檢查（--pause-check，配 --smoke-frames）：一般遊玩、對話中、頭目戰中各叫出暫停一次，確認世界停住、關掉後接著走
+const PAUSE_CHECK_ARG := "--pause-check"
+const TITLE_SCENE := "res://title.tscn"
+## 從標題進來：整個畫面從底色淡入（沒有書頁轉場圖 page_turn 時的替代，menus.md 1.6）
+const FADE_IN_MS := 300.0
 const SHOT_FRAMES := [30, 120, 200, 280, 330, 450, 600, 850]
 
 var now := 0.0
@@ -108,13 +113,29 @@ var npcs := {}
 var finale_done := false
 ## 第一夜：霧林外的村莊遠景，往森林深處走就淡掉
 var village_far: Parallax2D
-## 一開遊戲先讀存檔（只讀一次）；讀到存檔時開場幾秒內按 Backspace 可以從頭開始
+## 一開遊戲先讀存檔（只讀一次；直接開 main.tscn 時用）。從標題進來時標題已經處理好存檔
 static var save_checked := false
 var resumed := false
 var fake_resume := false
 var terrain_tour := false
 var tour_stops: Array = []
 var tour_cam_x := -1.0
+
+## 暫停選單（menus.md 第 2 節）：CanvasLayer 在暫停時照樣處理（PROCESS_MODE_ALWAYS）
+var pause_layer: CanvasLayer
+var pause_menu: MenuScreen
+var dark_before_pause := Color.WHITE
+var from_title := false
+var fade_from_ms := -1.0
+var was_fullscreen := false
+var pause_check := false
+var pause_trace := {"plain": "", "dialogue": "", "boss": "", "resumed": 0, "opened": 0}
+var pc_stage := ""
+var pc_snap := {}
+var pc_ticks := 0
+var pc_closed_frame := -1
+var pc_closed_now := 0.0
+var pc_frame := 0
 
 
 func _ready() -> void:
@@ -134,6 +155,16 @@ func _ready() -> void:
 			terrain_tour = true
 		elif arg == FORCE_DEATH_ARG:
 			force_death = true
+		elif arg == PAUSE_CHECK_ARG:
+			pause_check = true
+	GameSettings.ensure_loaded()
+	# 從標題選「繼續旅程」或「新的旅程」進來：標題已經讀好存檔（或清掉），這裡不再自動讀檔
+	from_title = MenuFlow.from_title
+	MenuFlow.from_title = false
+	if MenuFlow.take_resume():
+		resumed = true
+	if from_title:
+		save_checked = true
 	if fake_resume and smoke_frames >= 0 and not save_checked:
 		Story.set_flag(BossOutro.boss_down_flag(Night.index))
 		resumed = true
@@ -223,11 +254,14 @@ func _ready() -> void:
 	# 讀檔接結尾時不放這一夜的標題（對話時橫幅暫停，會等到結局畫面才冒出來）
 	if not plan.outro:
 		hud.show_banner("%s　%s" % [Night.def.ordinal, Night.def.area], 0.0, 3200.0)
-	if resumed and not plan.outro:
-		hud.show_hint("繼續上次的旅程　・　按 Backspace 從第一夜重新開始", 0.0, 6000.0)
-	elif resumed:
-		# 讀檔接結尾時對話框馬上打開、提示會被收起來：改在對話框另一邊的角落淡顯 4 秒（QA 複驗 P3）
-		hud.show_corner("按 Backspace 從第一夜重新開始", 0.0, 4000.0)
+	# 「從第一夜重新開始」改在標題的「新的旅程」（覆蓋存檔前會確認），夜晚裡不再有 Backspace 重來
+	hud.gear_pressed.connect(_on_gear_pressed)
+	Input.joy_connection_changed.connect(_on_joy_changed)
+	get_tree().process_frame.connect(_pause_check_tick)
+	was_fullscreen = GameSettings.is_fullscreen()
+	if from_title:
+		fade_from_ms = float(Time.get_ticks_msec())
+		_set_fade(0.0)
 	dialogue_box = DialogueBox.new()
 	add_child(dialogue_box)
 	dialogue_box.closed.connect(_on_dialogue_closed)
@@ -404,12 +438,18 @@ func _physics_process(delta: float) -> void:
 		_trace_shell(smoke_total - smoke_frames - 1, "遊戲")
 		_autopilot(smoke_total - smoke_frames)
 		_trace_shell(smoke_total - smoke_frames, "自動試玩")
+		pc_frame = smoke_total - smoke_frames
+		_pause_check_trigger(pc_frame)
+		if get_tree().paused:
+			return
 		if smoke_frames <= 0:
 			if not shell_trace.is_empty():
 				print("SHELL_TRACE ", " | ".join(shell_trace))
 			var killed := enemies.filter(func(d): return not d.alive()).size()
 			if force_death:
 				print("DEATH_TRACE ", "ok" if death_trace_ok(death_trace) else "bad", " ", death_trace)
+			if pause_check:
+				print("PAUSE_TRACE ", "ok" if pause_trace_ok(pause_trace) else "bad", " ", pause_trace)
 			print("SMOKE_OK player at ", player.global_position, " health ", player.health,
 				" max_x ", smoke_stats.max_x, " downs ", smoke_stats.downs, " dolls_down ", killed,
 				" boss ", boss.brain.mode, " boss_hp ", boss.brain.health, " finished ", finished)
@@ -426,9 +466,14 @@ func _physics_process(delta: float) -> void:
 		# 結局字幕跑完才接受重新開始，免得連按攻擊的人一打倒頭目就被重開
 		var can_restart := now - finished_at > 9000.0 and smoke_total == 0
 		if can_restart and (Input.is_action_just_pressed("interact") or Input.is_action_just_pressed("jump")):
-			Night.load_night((Night.index + 1) % Night.count())
-			if Night.index == 0:
+			if Night.index >= Night.count() - 1:
+				# 第七夜走完：回到標題（存檔已在 save_finished 清掉，標題只剩「新的旅程」）
+				Night.load_night(0)
 				_new_journey()
+				TitleScreen.skip_intro_once = true
+				get_tree().change_scene_to_file(TITLE_SCENE)
+				return
+			Night.load_night(Night.index + 1)
 			get_tree().reload_current_scene()
 		return
 	if player.dying:
@@ -480,10 +525,12 @@ func _update_presentation() -> void:
 	_respawn_presentation()
 	if village_far:
 		village_far.modulate.a = clampf(1.0 - (cam_x - 1400.0) / 900.0, 0.0, 1.0)
-	lantern_light.position = player.lantern_point()
+	# 光心在燈芯（跟著骨架走）；半徑、亮度不變（美術 sprint3-art-lantern-menu 1.4）
+	var glow_at := player.lantern_glow_point()
+	lantern_light.position = glow_at
 	lantern_light.texture_scale = player.light_radius() / 128.0 * 1.25
 	# 曝光補償：靠近點亮的燈臺時，提燈的光自動收小，兩盞光疊在一起不會爆白
-	lantern_light.energy = LANTERN_ENERGY * Lighting.lantern_exposure(player.lantern_point(), level.lit_lamp_points()) \
+	lantern_light.energy = LANTERN_ENERGY * Lighting.lantern_exposure(glow_at, level.lit_lamp_points()) \
 		* (PlayerDeath.light_back_k(now - respawned_at) if now - respawned_at < PlayerDeath.LIGHT_BACK_AT + PlayerDeath.LIGHT_BACK_MS else 1.0)
 	var solid := Night.veiled_platform_solid(player.raised, player.last_raised_at, now)
 	var alpha := 1.0 if player.raised else (clampf(1.0 - (now - player.last_raised_at) / Tuning.FEEL.veiled_platform_linger_ms, 0.0, 1.0) * 0.65 + 0.35 if solid else 0.0)
@@ -521,7 +568,8 @@ func _aim_camera() -> float:
 	if boss_view:
 		cam_x = lerpf(p.x, boss.position.x, 0.5)
 	camera.position = Vector2(cam_x, BossOutro.camera_y(boss_view, p.y))
-	camera.offset = EnemyFx.camera_shake(now - shake_at, shake_px, shake_ms)
+	# 設定「畫面震動」：關 0、弱 0.5、標準 1（menus.md 3.3）
+	camera.offset = EnemyFx.camera_shake(now - shake_at, shake_px, shake_ms) * GameSettings.shake_k()
 	# 頭目戰和崩落中鏡頭左邊界鎖在競技場（崩落時不會突然跟著主角往左甩）
 	camera.limit_left = BossOutro.camera_left(arena_locked, boss.defeated_at, now, Night.ARENA_LEFT)
 	return cam_x
@@ -565,11 +613,219 @@ func _new_journey() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if resumed and now < 6000.0 and event is InputEventKey and event.pressed and event.physical_keycode == KEY_BACKSPACE:
-		resumed = false
-		Night.load_night(0)
-		_new_journey()
-		get_tree().reload_current_scene()
+	# Esc、P、手把 Start：叫出暫停（menus.md 2.1）
+	if event.is_action_pressed("pause") and not event.is_echo():
+		if _open_pause():
+			get_viewport().set_input_as_handled()
+
+
+## ---- 暫停選單 ----
+
+## 現在的狀況（MenuFlow.can_pause、gear_shown 用）
+func _pause_ctx() -> Dictionary:
+	return {"transition": fade_from_ms >= 0.0, "paused": get_tree().paused, "smoke": smoke_total > 0,
+		"pause_check": pause_check}
+
+
+## 叫出暫停：世界、敵人、頭目、對話、字幕計時全部停住（get_tree().paused），畫面壓暗一半，選單蓋在上面
+func _open_pause() -> bool:
+	if not MenuFlow.can_pause(_pause_ctx()):
+		return false
+	if pause_layer == null:
+		pause_layer = CanvasLayer.new()
+		pause_layer.layer = 20
+		pause_layer.process_mode = Node.PROCESS_MODE_ALWAYS
+		add_child(pause_layer)
+		pause_menu = MenuScreen.new()
+		pause_menu.instant = pause_check
+		pause_layer.add_child(pause_menu)
+		pause_menu.closed.connect(_on_pause_closed)
+		pause_menu.chosen.connect(_on_pause_chosen)
+	pause_menu.setup_pause("%s・%s" % [Night.def.ordinal, Night.def.area], Night.index, checkpoint_x)
+	get_tree().paused = true
+	dark_before_pause = dark.color
+	dark.color = Color(dark.color.r * 0.5, dark.color.g * 0.5, dark.color.b * 0.5, 1.0)
+	hud.set_dim(0.45)
+	_dim_layer(dialogue_box, 0.55)
+	hud.set_gear_shown(false)
+	return true
+
+
+## 繼續旅程：世界接著走；關選單那一下還按著的跳躍、攻擊、確認不算數（不會一回來就跳、一回來就跳過一句對話）
+func _on_pause_closed() -> void:
+	get_tree().paused = false
+	dark.color = dark_before_pause
+	hud.set_dim(1.0)
+	_dim_layer(dialogue_box, 1.0)
+	for action in MenuFlow.RESUME_GUARD_ACTIONS:
+		Input.action_release(action)
+	dialogue_box.swallow_held()
+	hud.set_gear_shown(MenuFlow.gear_shown(_pause_ctx()))
+
+
+## 回到主選單（確認後）：記憶體換回存檔（沒存到的旗標不帶回去），回標題；「繼續旅程」從最近點亮的燈臺接著走
+func _on_pause_chosen(id: String) -> void:
+	if id != "title":
+		return
+	MenuFlow.reload_saved()
+	get_tree().paused = false
+	TitleScreen.skip_intro_once = true
+	get_tree().change_scene_to_file(TITLE_SCENE)
+
+
+func _on_gear_pressed() -> void:
+	_open_pause()
+
+
+func _on_joy_changed(_device: int, connected: bool) -> void:
+	if not connected:
+		_auto_pause()
+
+
+## 自動暫停：視窗失去焦點、手把拔掉、網頁版退出全螢幕（自動試玩不會）
+func _auto_pause() -> void:
+	if smoke_total > 0:
+		return
+	_open_pause()
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and is_inside_tree() and hud != null:
+		_auto_pause()
+
+
+func _dim_layer(layer: CanvasLayer, k: float) -> void:
+	for child in layer.get_children():
+		if child is CanvasItem:
+			(child as CanvasItem).modulate = Color(k, k, k, (child as CanvasItem).modulate.a)
+
+
+## 從標題進來的淡入：世界、HUD、對話框一起從底色亮起來
+func _set_fade(k: float) -> void:
+	modulate = Color(k, k, k, 1.0)
+	hud.set_dim(k)
+	if dialogue_box != null:
+		_dim_layer(dialogue_box, k)
+
+
+func _step_fade_and_display() -> void:
+	if fade_from_ms >= 0.0:
+		var k := clampf((float(Time.get_ticks_msec()) - fade_from_ms) / FADE_IN_MS, 0.0, 1.0)
+		_set_fade(k)
+		if k >= 1.0:
+			fade_from_ms = -1.0
+	# 網頁版按 Esc 退出全螢幕：瀏覽器把 Esc 吃掉，遊戲收不到，改成偵測全螢幕被關掉時自動暫停（menus.md 2.1）
+	var fs := GameSettings.is_fullscreen()
+	if OS.has_feature("web") and was_fullscreen and not fs:
+		_auto_pause()
+	was_fullscreen = fs
+	if not get_tree().paused:
+		hud.set_gear_shown(MenuFlow.gear_shown(_pause_ctx()))
+
+
+## ---- 暫停檢查（--pause-check） ----
+
+## 每一格遊戲（自動試玩）看要不要叫出暫停：一般遊玩、對話中、頭目戰中各一次
+func _pause_check_trigger(frame: int) -> void:
+	# 上一次關掉後還在等「時間接著走」的檢查：先不開下一次
+	if not pause_check or pc_stage != "" or pc_closed_frame >= 0 or get_tree().paused:
+		return
+	pc_frame = frame
+	var stage := ""
+	if dialogue_box.is_open() and pause_trace.dialogue == "" and now - dialogue_box.node_at > 200.0:
+		stage = "dialogue"
+	elif boss.active() and boss_rebuild_at < 0.0 and pause_trace.boss == "" and boss.brain.mode != "awakening":
+		stage = "boss"
+	elif frame >= 60 and pause_trace.plain == "" and not dialogue_box.is_open() and not boss.active() and not player.dying:
+		stage = "plain"
+	if stage == "":
+		return
+	pc_snap = _pause_snapshot()
+	if _open_pause():
+		pc_stage = stage
+		pc_ticks = 0
+		pause_trace.opened += 1
+
+
+func _pause_snapshot() -> Dictionary:
+	var dolls: Array = []
+	for d in enemies:
+		dolls.append([d.position, d.brain.health])
+	return {"now": now, "p": player.global_position, "v": player.velocity, "hp": player.health,
+		"boss_mode": boss.brain.mode, "boss_hp": boss.brain.health, "boss_tel": boss.telegraph_until,
+		"boss_p": boss.position, "dlg": dialogue_box.dialogue.node_id if dialogue_box.is_open() else "",
+		"dlg_sel": dialogue_box.selected, "line_until": hud.line_until, "dolls": dolls, "clock": hitstop.clock_ms}
+
+
+## 暫停中每一格（SceneTree.process_frame 照樣發）：拍選單、翻設定和操作說明，最後確認世界沒動再關掉
+func _pause_check_tick() -> void:
+	if pc_stage == "":
+		if pc_closed_frame >= 0 and pc_frame - pc_closed_frame >= 30:
+			# 關掉 30 格後：遊戲時間要接著走
+			if now > pc_closed_now + 300.0:
+				pause_trace.resumed += 1
+			pc_closed_frame = -1
+		return
+	if not get_tree().paused:
+		return
+	pc_ticks += 1
+	var tag := "" if pc_stage == "plain" else "_" + pc_stage
+	if pc_stage == "plain":
+		match pc_ticks:
+			20:
+				_pause_shot("menu_pause")
+				pause_menu.handle("down")
+				pause_menu.handle("accept")
+			36:
+				_pause_shot("menu_settings_pause")
+				pause_menu.handle("cancel")
+			44:
+				pause_menu.sel = MenuFlow.PAUSE_ITEMS.find("controls")
+				pause_menu.handle("accept")
+			60:
+				_pause_shot("menu_controls")
+				pause_menu.handle("cancel")
+			68:
+				pause_menu.sel = MenuFlow.PAUSE_ITEMS.find("title")
+				pause_menu.handle("accept")
+			84:
+				_pause_shot("menu_pause_confirm")
+				pause_menu.handle("cancel")
+			100:
+				_pause_check_close()
+	else:
+		if pc_ticks == 20:
+			_pause_shot("menu_pause" + tag)
+		elif pc_ticks == 40:
+			_pause_check_close()
+
+
+func _pause_check_close() -> void:
+	var after := _pause_snapshot()
+	var diff: Array = []
+	for key in pc_snap:
+		if str(pc_snap[key]) != str(after[key]):
+			diff.append(key)
+	pause_trace[pc_stage] = "ok" if diff.is_empty() else "moved:" + ",".join(diff)
+	if pause_menu.kind() != "root":
+		pause_trace[pc_stage] += ";page=" + pause_menu.kind()
+	pc_stage = ""
+	pc_closed_frame = pc_frame
+	pc_closed_now = now
+	pause_menu.handle("cancel")
+
+
+func _pause_shot(shot: String) -> void:
+	if shot_dir == "":
+		return
+	var image := get_viewport().get_texture().get_image()
+	if image != null:
+		image.save_png("%s/%s.png" % [shot_dir, shot])
+		print("MENU_SHOT ", shot)
+
+
+static func pause_trace_ok(tr: Dictionary) -> bool:
+	return tr.plain == "ok" and tr.dialogue == "ok" and tr.boss == "ok" and int(tr.resumed) >= 3
 
 
 ## 回到站得住的地面（不會回到坑上、石塊裡、深流沙或荊棘上）；same_segment 時只在 x 那段地面裡找
@@ -963,7 +1219,7 @@ func _finish_night() -> void:
 		var next: Dictionary = Night.all[Night.index + 1]
 		hud.show_center("%s　完\n\n按 Space 前往%s「%s」" % [Night.def.ordinal, next.ordinal, next.area])
 	else:
-		hud.show_center("%s　完\n\n千夜旅人走完了七夜　・　按 Space 從第一夜再走一次" % Night.def.ordinal)
+		hud.show_center("%s　完\n\n千夜旅人走完了七夜　・　按 Space 回到標題" % Night.def.ordinal)
 
 
 func _on_player_down() -> void:
@@ -994,8 +1250,8 @@ func _step_death(delta: float) -> void:
 		for bone in PlayerDeath.MOTE_BONES:
 			death_bones[bone] = player.global_position + Vector2(0.0, player.rig.position.y) + player.rig.bone_local(bone)
 	_aim_camera()
-	lantern_light.position = player.lantern_point()
-	lantern_light.energy = LANTERN_ENERGY * Lighting.lantern_exposure(player.lantern_point(), level.lit_lamp_points()) * PlayerDeath.lantern_light_k(t)
+	lantern_light.position = player.lantern_glow_point()
+	lantern_light.energy = LANTERN_ENERGY * Lighting.lantern_exposure(lantern_light.position, level.lit_lamp_points()) * PlayerDeath.lantern_light_k(t)
 	dark.color = Color(dark_base * PlayerDeath.world_dim(t), 1.0)
 	death_trace.min_alpha = minf(float(death_trace.min_alpha), player.rig.modulate.a)
 	# 化成星砂之前骨架一直不透明（舊的受傷閃爍 0.45 不能出現在死亡裡）
@@ -1288,6 +1544,7 @@ static func death_trace_ok(tr: Dictionary) -> bool:
 
 
 func _process(_delta: float) -> void:
+	_step_fade_and_display()
 	if shot_dir == "" or smoke_total <= 0:
 		return
 	var frame := smoke_total - smoke_frames

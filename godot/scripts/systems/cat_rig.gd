@@ -127,3 +127,45 @@ static func part_bottom(rig: Dictionary, world: Dictionary, bone_name: String, i
 			var oy := float(v) / atlas_scale - py
 			lowest = maxf(lowest, float(w.y) + (ox * s + oy * c) * k)
 	return lowest
+
+
+## 某個部件在這個姿勢下所有不透明像素的位置（原圖像素，腳底為 0、往下為正；臉朝右）。
+## 測試用：量提燈和頭（臉）在每一格有沒有疊在一起（sprint3-art-lantern-menu 1.3）
+static func part_points(rig: Dictionary, world: Dictionary, bone_name: String, image: Image, frame: Dictionary, step: int = 3) -> PackedVector2Array:
+	var bone_def: Dictionary = {}
+	for b in rig.bones:
+		if b.name == bone_name:
+			bone_def = b
+	var w: Dictionary = world[bone_name]
+	var atlas_scale := float(rig.atlasScale)
+	var rad := deg_to_rad(float(w.rotation))
+	var c := cos(rad)
+	var s := sin(rad)
+	var k := float(w.scale)
+	var px := float(bone_def.pivot[0])
+	var py := float(bone_def.pivot[1])
+	var out := PackedVector2Array()
+	var fx := int(frame.x)
+	var fy := int(frame.y)
+	for v in range(0, int(frame.h), step):
+		for u in range(0, int(frame.w), step):
+			if image.get_pixel(fx + u, fy + v).a < 0.16:
+				continue
+			var ox := float(u) / atlas_scale - px
+			var oy := float(v) / atlas_scale - py
+			out.append(Vector2(float(w.x) + (ox * c - oy * s) * k, float(w.y) + (ox * s + oy * c) * k))
+	return out
+
+
+## 部件不透明像素的高度（原圖像素，未乘骨頭縮放）
+static func part_opaque_height(rig: Dictionary, image: Image, frame: Dictionary) -> float:
+	var top := -1
+	var bottom := -1
+	for v in int(frame.h):
+		for u in int(frame.w):
+			if image.get_pixel(int(frame.x) + u, int(frame.y) + v).a >= 0.16:
+				if top < 0:
+					top = v
+				bottom = v
+				break
+	return float(bottom - top + 1) / float(rig.atlasScale) if top >= 0 else 0.0
