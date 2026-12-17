@@ -76,7 +76,6 @@ var _dialogue: Label
 var _banner: Label
 var _center: Label
 var _corner: Label
-var _backing_logged := false
 var _banner_size := BANNER_SIZE
 
 
@@ -349,9 +348,6 @@ func _draw_backings(c: Control) -> void:
 		var dest := subtitle_backing_rect(w, label.position.y, font_size)
 		for cell in backing_cells(dest, subtitle_backing_src(dest)):
 			c.draw_texture_rect_region(tex, cell.dest, cell.src, Color(BACKING_TINT, BACKING_ALPHA * float(cell.a)))
-		if not _backing_logged:
-			_backing_logged = true
-			print("DEBUG_BACKING ", label.text.left(6), " ", dest)
 
 
 ## 頭目名字字的上下範圍（_draw_boss_bar 畫在血條上方，基線 BOSS_BAR_Y − 34）
