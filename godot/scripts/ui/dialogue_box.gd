@@ -139,7 +139,7 @@ func _draw_box() -> void:
 	c.draw_string(font, Vector2(tx, box.position.y + 44), String(n.get("speaker", "")), HORIZONTAL_ALIGNMENT_LEFT, -1, 26, Color(1.0, 0.85, 0.55))
 	c.draw_multiline_string(font, Vector2(tx, box.position.y + 84), String(n.get("text", "")), HORIZONTAL_ALIGNMENT_LEFT, box.size.x - 200.0, 23, 3, Color(1, 0.96, 0.88))
 	if list.is_empty():
-		c.draw_string(font, Vector2(box.end.x - 120, box.end.y - 16), "E 繼續 ▸", HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color(0.85, 0.8, 0.7, 0.8))
+		c.draw_string(font, Vector2(box.end.x - 120, box.end.y - 16), "E 繼續 ▶", HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color(0.85, 0.8, 0.7, 0.8))
 		return
 	var y := box.position.y + 150.0
 	for i in list.size():
@@ -147,7 +147,7 @@ func _draw_box() -> void:
 		var line := "%d　%s" % [i + 1, String(list[i].text)]
 		if on:
 			c.draw_rect(Rect2(tx - 10, y - 24, box.size.x - 190.0, 32), Color(0.78, 0.66, 0.42, 0.22))
-			c.draw_string(font, Vector2(tx - 6, y), "▸", HORIZONTAL_ALIGNMENT_LEFT, -1, 20, Color(1.0, 0.85, 0.55))
+			c.draw_string(font, Vector2(tx - 6, y), "▶", HORIZONTAL_ALIGNMENT_LEFT, -1, 20, Color(1.0, 0.85, 0.55))
 		c.draw_string(font, Vector2(tx + 14, y), line, HORIZONTAL_ALIGNMENT_LEFT, box.size.x - 220.0, 21,
 			Color(1.0, 0.92, 0.7) if on else Color(0.85, 0.82, 0.76))
 		y += 34.0

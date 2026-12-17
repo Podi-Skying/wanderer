@@ -320,13 +320,13 @@ func _test_font_covers_text() -> void:
 	check(font is FontFile, "讀得到字型")
 	if not font is FontFile:
 		return
-	var text := FileAccess.get_file_as_string("res://data/nights.json")
+	var text := FileAccess.get_file_as_string("res://data/nights.json") + FileAccess.get_file_as_string("res://data/story/night1.json")
 	var missing := {}
 	for i in text.length():
 		var code := text.unicode_at(i)
 		if code > 0x7F and not font.has_char(code):
 			missing[text[i]] = true
-	check(missing.is_empty(), "nights.json 的字字型都有：缺 %s" % "".join(missing.keys()))
+	check(missing.is_empty(), "nights.json 和劇情的字字型都有：缺 %s" % "".join(missing.keys()))
 
 
 func _test_hit_stop() -> void:
