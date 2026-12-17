@@ -8,6 +8,8 @@ const G := 600.0
 
 var veiled_alpha := 0.0
 var thorns_now := 0.0
+## 截圖用（地形巡禮的 thorns 站）：荊棘一律畫伸出的那張，不管週期
+var force_thorns_out := false
 ## 打倒頭目的時間；之後石門縫裡透光，門上的沙文一行一行亮起來
 var gate_lit_at := -1.0
 var lit_lamps := {}
@@ -165,7 +167,7 @@ func _draw() -> void:
 		_draw_piece("plank_mid", Vector2(platform.x, platform.y), LEDGE_ART_SCALE, platform.width, tint)
 	_draw_terrain_features()
 	# 荊棘：美術部的收起／伸出兩張圖，同畫布同地面線，換圖時位置不用變
-	var out := Night.thorns_out(thorns_now)
+	var out := force_thorns_out or Night.thorns_out(thorns_now)
 	for row in Night.THORN_ROWS:
 		var k := thorn_scale(float(row.width))
 		FxArt.draw_at(self, "thorns_up" if out else "thorns_down", "base_center", Vector2(float(row.x) + float(row.width) / 2.0, G + 2.0), k)

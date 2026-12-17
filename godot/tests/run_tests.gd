@@ -93,6 +93,7 @@ func _init() -> void:
 	_run("選單入口與按鍵：主場景是標題、pause 動作、操作說明表寫的鍵都真的綁上（menus.md 2.1、3.4）", _test_menu_entry_keys)
 	_run("選單字型：選單、設定、確認框、製作名單用到的字都在字型裡", _test_menu_font)
 	_run("選單暫代底（QA3-07、QA3-08）：M3／M4 沒到時暫停各頁鋪不透明的暗夜景、確認框不透出後面的字", _test_menu_backing)
+	_run("選單合併前修正（美術總監 A–D）：暫代牌都不透明、分頁置中、確認框按鈕離框、高亮條不拉長", _test_menu_premerge)
 	print("")
 	print("通過 %d 項，失敗 %d 項" % [passes, failures])
 	quit(1 if failures > 0 else 0)
@@ -3422,3 +3423,49 @@ func _test_menu_backing() -> void:
 	var art_src := FileAccess.get_file_as_string("res://scripts/ui/menu_art.gd")
 	for fn in ["draw_rect(", "draw_line(", "draw_circle(", "draw_polygon(", "draw_colored_polygon(", "draw_arc(", "draw_polyline("]:
 		check(not screen_src.contains(fn) and not art_src.contains(fn), "選單沒有 %s" % fn)
+
+
+## 美術總監 sprint3-art-review-qafix：A 暫代標題牌都不透明、B 設定分頁置中、C 確認框按鈕離框、D 設定頁高亮條不橫向拉長
+func _test_menu_premerge() -> void:
+	# A：menu_screen 每一處 draw_plaque 都傳 opaque=true（暫停根頁、確認框、設定、操作說明）
+	var screen_src := FileAccess.get_file_as_string("res://scripts/ui/menu_screen.gd")
+	var calls := screen_src.split("MenuArt.draw_plaque(").size() - 1
+	var opaque := 0
+	for line in screen_src.split("\n"):
+		if line.contains("MenuArt.draw_plaque(") and line.strip_edges().ends_with(", a, true)"):
+			opaque += 1
+	check(calls >= 4 and opaque == calls, "暫代標題牌 %d 處都不透明（%d）" % [calls, opaque])
+	# B：分頁組的中心在 x 640（三頁、四頁都一樣），四頁時位置和原本一樣
+	for n in [3, 4]:
+		var mid := (MenuScreen.tab_center(0, n, 0).x + MenuScreen.tab_center(n - 1, n, 0).x) / 2.0
+		check(absf(mid - 640.0) < 0.01, "%d 個分頁置中（中心 %.1f）" % [n, mid])
+	check(MenuScreen.tab_center(0, 4, 0).x == 400.0 and MenuScreen.tab_center(3, 4, 0).x == 880.0, "四頁排法不變")
+	var shown := MenuScreen.visible_tabs().size()
+	var vmid := (MenuScreen.tab_center(0, shown, 0).x + MenuScreen.tab_center(shown - 1, shown, 0).x) / 2.0
+	check(absf(vmid - 640.0) < 0.01, "現在看得到的 %d 頁置中" % shown)
+	# C：確認框按鈕列往上 12 px；高亮條上緣不碰內文（單行，字高 20）
+	var lay := MenuScreen.confirm_layout(false)
+	check(float(lay.btn_y) <= 392.0, "確認框按鈕列在 y ≤ 392（原本 404 貼框）")
+	var hl_top := float(lay.btn_y) - 122.0 * 0.6 / 2.0 + 4.0 * 0.6 + 44.0 * 0.6
+	var bodies: Array = []
+	for k in ["new", "new_bad", "title", "reset"]:
+		bodies.append(String(MenuFlow.confirm_text(k, 6, -1.0).body))
+	for n in Night.count():
+		for lamp in Night.all[n].get("lamps", []):
+			bodies.append(String(MenuFlow.confirm_text("title", n, float(lamp.x)).body))
+	var lowest := 0.0
+	for body in bodies:
+		var lines := DialogueBox.wrap_text(body, MenuArt.font(), 20, float(lay.body_w))
+		lowest = maxf(lowest, float(lay.body_y) + 28.0 * mini(lines.size() - 1, 2) + 12.0)
+	check(lowest < hl_top, "確認框內文最低到 %.0f，在按鈕高亮條（%.0f）上面" % [lowest, hl_top])
+	# D：中間段每段都不比原圖中段（512 px）寬；設定頁 960 寬 → 兩段各 390
+	var src_mid := 752.0 - MenuArt.HIGHLIGHT_EDGE * 2.0
+	var pieces := MenuArt.highlight_mid_pieces(960.0 - MenuArt.HIGHLIGHT_EDGE * 0.75 * 2.0, src_mid)
+	check(pieces.size() == 2 and absf(float(pieces[0]) - 390.0) < 0.01, "設定頁高亮條中段分兩段（%s）" % [pieces])
+	for w in [200.0, 380.0, 960.0, 1200.0]:
+		var total := 0.0
+		for pw in MenuArt.highlight_mid_pieces(w, src_mid):
+			check(float(pw) <= src_mid, "寬 %.0f：每段 %.0f ≤ 原圖 %.0f" % [w, pw, src_mid])
+			total += float(pw)
+		check(absf(total - w) < 0.01, "寬 %.0f：各段加起來剛好" % w)
+	check(MenuArt.highlight_mid_pieces(168.0, src_mid).size() == 1, "其他畫面（中段比原圖窄）照舊一段")

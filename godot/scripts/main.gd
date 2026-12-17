@@ -13,7 +13,8 @@ const NIGHT_ARG := "--night="
 ## 截圖用：假裝讀到「本夜頭目已打倒、結尾還沒走完」的存檔，拍讀檔接結尾的畫面（只在 --smoke-frames 時有效）
 const RESUME_OUTRO_ARG := "--resume-outro"
 ## 截圖用：地形巡禮（--terrain-tour，配合 --smoke-frames、--shot-dir），依序看這一夜的流沙、裂牆、蓮花石台、墨池、墨鉤、
-## 競技場石柱＋落石陰影、頭目場的門（未亮／發亮），每一站存一張原尺寸 fx_t_<站名>.png（Sprint 3 程式部第三輪 B）
+## 最靠近頭目場的荊棘（伸出）、競技場石柱＋落石陰影、頭目場前的燈臺點亮、頭目場的門（未亮／發亮），
+## 每一站存一張原尺寸 fx_t_<站名>.png（Sprint 3 程式部第三輪 B；荊棘、燈臺點亮是合併前美術總監要補看的）
 const TERRAIN_TOUR_ARG := "--terrain-tour"
 const TOUR_STEP_FRAMES := 40
 const TOUR_SHOT_AT := 30
@@ -123,6 +124,7 @@ var fake_resume := false
 var terrain_tour := false
 var tour_stops: Array = []
 var tour_cam_x := -1.0
+var tour_lit_lamp := ""
 
 ## 暫停選單（menus.md 第 2 節）：CanvasLayer 在暫停時照樣處理（PROCESS_MODE_ALWAYS）
 var pause_layer: CanvasLayer
@@ -1863,12 +1865,32 @@ func _tour_stops() -> Array:
 	if not Night.HOOKS.is_empty():
 		var hx := (float(Night.HOOKS[0].x) + float(Night.HOOKS[Night.HOOKS.size() - 1].x)) / 2.0
 		stops.append(["hook", float(Night.HOOKS[0].x) - 200.0, hx])
+	# 離頭目場最近的那排荊棘（第七夜是棧板下 x 5085 那排），荊棘畫成伸出的樣子（美術總監 sprint3-art-review-qafix 待補 2）
+	if not Night.THORN_ROWS.is_empty():
+		var row: Dictionary = Night.THORN_ROWS[0]
+		for r in Night.THORN_ROWS:
+			if float(r.x) > float(row.x):
+				row = r
+		stops.append(["thorns", float(row.x) - 200.0, float(row.x) + float(row.width) / 2.0])
 	stops.append(["arena_rock_early", away, Night.ARENA_LEFT + 160.0])
 	stops.append(["arena_rock_late", away, Night.ARENA_LEFT + 160.0])
+	# 鎖場時頭目場前那座燈臺點亮後（美術總監待補 1：看燈臺的光和石柱、貓提燈疊起來會不會太亮）；燈臺不在畫面裡就把鏡頭往左挪到看得到
+	var lamp := _arena_lamp()
+	if not lamp.is_empty():
+		stops.append(["arena_lamp_lit", away, minf(Night.ARENA_LEFT + 160.0, float(lamp.x) + 560.0), String(lamp.id)])
 	var gate_x := NightLevel.gate_center_x(Night.STONE_GATE_X, Night.WIDTH)
 	stops.append(["gate", away, gate_x - 120.0])
 	stops.append(["gate_lit", away, gate_x - 120.0])
 	return stops
+
+
+## 頭目場左邊最近的燈臺（沒有就回傳空的）
+func _arena_lamp() -> Dictionary:
+	var best := {}
+	for stand in Night.LAMP_STANDS:
+		if float(stand.x) < Night.ARENA_LEFT and (best.is_empty() or float(stand.x) > float(best.x)):
+			best = stand
+	return best
 
 
 ## 巡禮：每 TOUR_STEP_FRAMES 格換一站。主角不進競技場（不叫醒頭目）；石柱是把競技場的牆畫出來看，落石陰影是直接放三顆
@@ -1893,6 +1915,16 @@ func _terrain_tour(frame: int) -> void:
 			level.gate_lit_at = now - NightLevel.GATE_LIT_FADE_MS - 100.0
 		elif stop_name == "gate":
 			level.gate_lit_at = -1.0
+		level.force_thorns_out = stop_name == "thorns"
+		# 燈臺只在 arena_lamp_lit 這一站點亮（拍的時候點亮約 0.5 秒），下一站熄掉，後面石門的截圖和以前一樣
+		if tour_lit_lamp != "":
+			level.lit_lamps.erase(tour_lit_lamp)
+			(level.lamp_lights[tour_lit_lamp] as PointLight2D).enabled = false
+			level.queue_redraw()
+			tour_lit_lamp = ""
+		if stop_name == "arena_lamp_lit":
+			tour_lit_lamp = String(stop[3])
+			level.light_lamp(tour_lit_lamp)
 	if stop_name.begins_with("arena_rock"):
 		# 三顆落石的陰影：預備 15%（最小那格）或 85%（最大那格）
 		var p := 0.15 if stop_name == "arena_rock_early" else 0.85

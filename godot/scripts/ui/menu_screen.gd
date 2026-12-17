@@ -19,6 +19,8 @@ const INFO := Color(0.95, 0.9, 0.78)
 const ON := Color(0.16, 0.1, 0.05)
 const ROW_H := 76.0
 const ROW_W := 380.0
+## 設定分頁之間的距離
+const TAB_GAP := 160.0
 ## 設定的分頁（聲音分頁等 Godot 版有音效再打開：AUDIO_TAB_SHOWN）
 const AUDIO_TAB_SHOWN := false
 const TABS := [
@@ -643,7 +645,7 @@ static func confirm_layout(has_panel: bool) -> Dictionary:
 	if has_panel:
 		return {"panel": Rect2(340, 190, 600, 340), "title_y": 230.0, "body_y": 286.0, "body_w": 500.0, "btn_y": 460.0}
 	return {"plaque": MenuArt.plaque_rect(640.0, 196.0, 900.0, 0.6), "plaque_k": 0.6, "title_y": 292.0, "body_y": 330.0,
-		"body_w": 680.0, "btn_y": 404.0}
+		"body_w": 680.0, "btn_y": 392.0}
 
 
 static func settings_layout(has_panel: bool) -> Dictionary:
@@ -658,8 +660,9 @@ static func settings_layout(has_panel: bool) -> Dictionary:
 	return lay
 
 
-static func tab_center(i: int, y: float) -> Vector2:
-	return Vector2(400.0 + 160.0 * i, y)
+## 分頁依「看得到的分頁數」對 x 640 置中（聲音頁隱藏時三頁也置中；美術總監 B）；四頁時和原本一樣是 400、560、720、880
+static func tab_center(i: int, count: int, y: float) -> Vector2:
+	return Vector2(640.0 + TAB_GAP * (i - (count - 1) / 2.0), y)
 
 
 static func setting_row_y(i: int) -> float:
@@ -689,7 +692,7 @@ func hit_areas() -> Array:
 			var lay := settings_layout(MenuArt.has("settings_panel"))
 			var tabs := visible_tabs()
 			for i in tabs.size():
-				var c := tab_center(i, float(lay.tab_y))
+				var c := tab_center(i, tabs.size(), float(lay.tab_y))
 				out.append({"id": "tab:%d" % i, "rect": Rect2(c.x - 75.0, c.y - 32.0, 150.0, 64.0)})
 			var rows := _rows_of(tabs[int(page().tab)])
 			for i in rows.size():
@@ -806,7 +809,7 @@ func _draw_pause_root(a: float, dy: float) -> void:
 		MenuArt.draw_menu_panel(self, Rect2(380, 110 + dy, 520, 500), a)
 	else:
 		# 暫代：對話框面板縮小當標題牌（不拉高），選項排在下面暗掉的世界上
-		MenuArt.draw_plaque(self, MenuArt.plaque_rect(640.0, 84.0 + dy, 681.0, 0.4), 0.4, a)
+		MenuArt.draw_plaque(self, MenuArt.plaque_rect(640.0, 84.0 + dy, 681.0, 0.4), 0.4, a, true)
 		title_y = 146.0
 		night_y = 186.0
 		hint_y = 590.0
@@ -847,20 +850,20 @@ func _draw_settings(a: float) -> void:
 	if has_panel:
 		MenuArt.draw_settings_panel(self, lay.panel, a)
 	else:
-		MenuArt.draw_plaque(self, lay.plaque, float(lay.plaque_k), a)
+		MenuArt.draw_plaque(self, lay.plaque, float(lay.plaque_k), a, true)
 	MenuArt.text(self, Vector2(640, float(lay.title_y)), "設定", 30, Color(GOLD, a), 0, 6)
 	var tabs := visible_tabs()
 	var row := int(p.row)
 	for i in tabs.size():
-		var c := tab_center(i, float(lay.tab_y))
+		var c := tab_center(i, tabs.size(), float(lay.tab_y))
 		var on := i == int(p.tab)
 		if on:
 			MenuArt.draw_highlight(self, c, 200.0, 0.5, a * (1.0 if row < 0 else 0.7))
 		MenuArt.text(self, c, String(tabs[i].name), 24, Color(ON if on else PALE, a), 0, 0 if on else 5)
 	if device != "touch":
 		var keys := ["LB", "RB"] if device == "pad" else ["Q", "E"]
-		MenuArt.text(self, Vector2(400.0 - 110.0, float(lay.tab_y)), keys[0], 16, Color(PALE, 0.6 * a), 0, 4)
-		MenuArt.text(self, Vector2(tab_center(tabs.size() - 1, 0).x + 110.0, float(lay.tab_y)), keys[1], 16, Color(PALE, 0.6 * a), 0, 4)
+		MenuArt.text(self, Vector2(tab_center(0, tabs.size(), 0).x - 110.0, float(lay.tab_y)), keys[0], 16, Color(PALE, 0.6 * a), 0, 4)
+		MenuArt.text(self, Vector2(tab_center(tabs.size() - 1, tabs.size(), 0).x + 110.0, float(lay.tab_y)), keys[1], 16, Color(PALE, 0.6 * a), 0, 4)
 	var tab: Dictionary = tabs[int(p.tab)]
 	if tab.id == "controls":
 		_draw_control_table(236.0, a)
@@ -937,7 +940,7 @@ func _draw_controls(a: float) -> void:
 	if has_panel:
 		MenuArt.draw_settings_panel(self, lay.panel, a)
 	else:
-		MenuArt.draw_plaque(self, lay.plaque, float(lay.plaque_k), a)
+		MenuArt.draw_plaque(self, lay.plaque, float(lay.plaque_k), a, true)
 	var sub := int(page().sub)
 	MenuArt.text(self, Vector2(640, float(lay.title_y)), "操作說明" if sub == 0 else "已得到的能力", 30, Color(GOLD, a), 0, 6)
 	var y0 := 196.0 if has_panel else 236.0

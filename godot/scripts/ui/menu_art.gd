@@ -115,20 +115,38 @@ static func pause_backdrop_tint() -> Color:
 	return STAND_IN_BG_TINT * PAUSE_BACKDROP_K
 
 
-## 選中列的高亮條（和對話選項同一張 choice_highlight：兩端菱形固定、只拉中間段）
+## 選中列的高亮條（和對話選項同一張 choice_highlight：兩端菱形固定、中間段接長）
+## 中間段比原圖中段（512 px）寬時，不一次拉長，改成同一段重複貼幾次、每段都不比原圖寬（美術總監 D：設定頁 960 寬原本被拉 1.52 倍）
+const HIGHLIGHT_EDGE := 120.0
+
+
 static func draw_highlight(c: CanvasItem, center: Vector2, width: float, k: float = 0.75, alpha: float = 1.0) -> void:
 	var t := load_path(CHOICE_HIGHLIGHT)
 	if t == null:
 		return
 	var h := 122.0 * k
 	var dest := Rect2(center.x - width / 2.0, center.y - h / 2.0 + 4.0 * k, width, h)
-	var w := t.get_width()
-	var edge := 120.0
+	var w := float(t.get_width())
+	var edge := HIGHLIGHT_EDGE
 	var el := edge * k
 	var col := Color(1, 1, 1, alpha)
 	c.draw_texture_rect_region(t, Rect2(dest.position, Vector2(el, h)), Rect2(0, 0, edge, 122), col)
-	c.draw_texture_rect_region(t, Rect2(dest.position.x + el, dest.position.y, maxf(0.0, width - el * 2.0), h), Rect2(edge, 0, w - edge * 2.0, 122), col)
+	var x := dest.position.x + el
+	for piece_w in highlight_mid_pieces(width - el * 2.0, w - edge * 2.0):
+		c.draw_texture_rect_region(t, Rect2(x, dest.position.y, piece_w, h), Rect2(edge, 0, w - edge * 2.0, 122), col)
+		x += piece_w
 	c.draw_texture_rect_region(t, Rect2(dest.end.x - el, dest.position.y, el, h), Rect2(w - edge, 0, edge, 122), col)
+
+
+## 高亮條中間段要貼幾段、每段多寬（純計算，測試用）：段數 = ceil(中段寬 ÷ 原圖中段寬)，每段一樣寬
+static func highlight_mid_pieces(mid_w: float, src_mid_w: float) -> Array:
+	if mid_w <= 0.0:
+		return []
+	var n := maxi(1, int(ceil(mid_w / src_mid_w)))
+	var out: Array = []
+	for i in n:
+		out.append(mid_w / n)
+	return out
 
 
 ## 標題牌（暫代面板）：對話框面板五段式縮小，不拉高（dest 的高度就是 446 × k）
