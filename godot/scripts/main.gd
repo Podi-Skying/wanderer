@@ -995,7 +995,8 @@ func _step_death(delta: float) -> void:
 	lantern_light.energy = LANTERN_ENERGY * Lighting.lantern_exposure(player.lantern_point(), level.lit_lamp_points()) * PlayerDeath.lantern_light_k(t)
 	dark.color = Color(dark_base * PlayerDeath.world_dim(t), 1.0)
 	death_trace.min_alpha = minf(float(death_trace.min_alpha), player.rig.modulate.a)
-	if player.rig.modulate.a > 0.4 and player.rig.modulate.a < 0.5:
+	# 化成星砂之前骨架一直不透明（舊的受傷閃爍 0.45 不能出現在死亡裡）
+	if t < PlayerDeath.dissolve_from(player.death_sheet != null) and player.rig.modulate.a < 0.99:
 		death_trace.half_alpha += 1
 	if death_trace.air and player.is_on_floor() and death_trace.air_drop < 0.0:
 		death_trace.air_drop = player.global_position.y - player.death_from.y
@@ -1229,9 +1230,13 @@ func _death_autopilot(frame: int) -> void:
 					death_stage = 2
 		2:
 			if death_trace.respawns >= 1:
+				# 一隻小怪搬到主角旁邊，巡邏範圍也跟著搬（不然牠會走回原本的地方，不出手）
 				for doll in enemies:
 					if doll.alive():
-						doll.position.x = player.global_position.x + 40.0
+						var px := player.global_position.x
+						doll.home_left = px - 300.0
+						doll.home_right = px + 300.0
+						doll.position.x = px + 60.0
 						break
 				death_stage = 3
 		3:
