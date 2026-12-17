@@ -128,8 +128,39 @@ static func on_ground(pos: Vector2, ground: Array, ground_top: float) -> bool:
 	return absf(pos.y - ground_top) <= 8.0 and segment_at(pos.x, ground) >= 0
 
 
-## 被深流沙吞下去後要回到的 x：從哪一側走進來就回到那一側外面（之後還要再過一次 safe_ground_x）。
-## 走進流沙的第一格還會記到流沙裡的 x，所以用流沙中線判斷是哪一側
+## 被深流沙吞下去後要回到的 x：從哪一側走（或跳）進來就回到那一側外面（之後還要再過一次 safe_ground_x）。
+## entered_x 是走進流沙前最後站穩的 x（track_footing 的 safe，流沙裡不更新），所以在流沙外面：
+## 在流沙左邊就回左邊、右邊就回右邊。之前用流沙中線判斷，空中閃避跳過中線會被送到對岸（QA P3）。
+## entered_x 落在流沙裡（例如一開場就站在流沙上，不該發生）才退回用中線。
 static func sink_exit_x(zone: Dictionary, entered_x: float) -> float:
-	var mid := (float(zone.from) + float(zone.to)) / 2.0
-	return float(zone.from) - 60.0 if entered_x <= mid else float(zone.to) + 60.0
+	var from := float(zone.from)
+	var to := float(zone.to)
+	var left := from - 60.0
+	var right := to + 60.0
+	if entered_x < from:
+		return left
+	if entered_x > to:
+		return right
+	return left if entered_x <= (from + to) / 2.0 else right
+
+
+## 每格更新主角「最後站穩的位置」（player.gd 呼叫）：
+## - safe：站在任何地方（含棧板、霧中平台），但不在流沙裡、也沒在下陷。深流沙吞下去時用它判斷從哪一側進來。
+## - ground：只算站在地面本身（不是棧板、霧中平台、石塊頂、水池底）。掉坑時用它回到起跳那一側（任務 #1）。
+## 回傳 {"safe", "ground"}
+static func track_footing(safe_x: float, ground_x: float, pos: Vector2, grounded: bool, sink: float,
+		ground: Array, ground_top: float, sands: Array) -> Dictionary:
+	var out := {"safe": safe_x, "ground": ground_x}
+	if not grounded or sink > 0.0:
+		return out
+	if quicksand_at(sands, pos.x) == null:
+		out.safe = pos.x
+	if on_ground(pos, ground, ground_top):
+		out.ground = pos.x
+	return out
+
+
+## 掉坑後回來的 x：用最後站在地面本身的 x（ground_x），只在那一段地面裡找安全點，所以回到起跳那一側。
+## 不能用 safe_x：站在霧中平台右段時 safe_x 在坑上靠右，會被放到坑的另一邊（任務 #1、QA P3）。
+static func pit_return_x(_safe_x: float, ground_x: float, ground: Array, blocks: Array, sands: Array, thorns: Array) -> float:
+	return safe_ground_x(ground_x, ground, blocks, sands, 70.0, thorns, true)

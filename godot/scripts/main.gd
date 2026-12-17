@@ -104,6 +104,10 @@ func _ready() -> void:
 		checkpoint_x = SaveGame.last_checkpoint
 		player.position.x = checkpoint_x
 	SaveGame.last_checkpoint = -1.0
+	# 讀檔時本夜頭目已打倒、結局還沒走完：放回頭目區，頭目不再出現（QA P0、P1）
+	var plan := BossOutro.resume_plan(Night.index) if resumed else {"outro": false}
+	if plan.outro:
+		player.position.x = float(plan.x)
 	add_child(player)
 	player.hit_window.connect(_on_hit_window)
 	player.swing.connect(func(_step): _passive_fired(passive.action("attack", now)))
@@ -147,6 +151,15 @@ func _ready() -> void:
 			npc.setup(String(talks[id].get("portrait", "")), float(talks[id].x) + Village.NPC_OFFSET, G)
 			add_child(npc)
 			npcs[id] = npc
+	if plan.outro:
+		_resume_outro()
+
+
+## 讀檔接結尾：頭目已經倒了（不生成、不鎖競技場），石門亮著，接著播本夜結尾對話
+func _resume_outro() -> void:
+	boss.mark_gone()
+	level.gate_lit_at = 0.0
+	_after_boss_fall()
 
 
 const PROPS_DIR := "res://assets/environment/forest/props"
@@ -279,6 +292,8 @@ func _physics_process(delta: float) -> void:
 	var delta_ms := delta * 1000.0
 	var frozen := hitstop.advance(delta_ms)
 	now = hitstop.clock_ms
+	# 對話框打開時 HUD 收起技能欄、提示、字幕（對話時本來就不能用技能）
+	hud.dialogue_open = dialogue_box.is_open()
 	if smoke_frames >= 0:
 		smoke_frames -= 1
 		_autopilot(smoke_total - smoke_frames)
@@ -322,7 +337,7 @@ func _update_world(delta_ms: float) -> void:
 	var p := player.global_position
 	# 掉進坑：扣血，回到起跳那一側（最後站在地面上的那一段）站得住的地方
 	if p.y > 720.0 + 120.0:
-		player.global_position = Vector2(_safe_x(player.last_ground_x, true), G - 4.0)
+		player.global_position = Vector2(Traversal.pit_return_x(player.last_safe_x, player.last_ground_x, Night.GROUND_SEGMENTS, Night.BLOCKS, Night.QUICKSAND, Night.THORN_ROWS), G - 4.0)
 		player.velocity = Vector2.ZERO
 		_hurt_player(Tuning.ACTION.fall_damage, player.global_position.x, true)
 	_check_hints(p.x)
@@ -672,10 +687,10 @@ func _on_boss_defeated() -> void:
 
 
 func _after_boss_fall() -> void:
-	var talks: Dictionary = story.get("talks", {})
-	if talks.has("finale") and not finale_done:
-		# 打倒守門的守像後，先面對這一夜的核心選擇，再結算
-		dialogue_box.open(Dialogue.new("finale", talks.finale), now)
+	var talk := BossOutro.outro_talk(story)
+	if talk != "" and not finale_done:
+		# 打倒守門的守像後，先面對這一夜的核心選擇，再結算（選擇旗標和人格分數在選的時候才寫入，結算時存檔）
+		dialogue_box.open(Dialogue.new(talk, story.talks[talk]), now)
 		return
 	_finish_night()
 
@@ -686,13 +701,13 @@ func _finish_night() -> void:
 	var ending: Array = Night.BOSS_LINES.ending.duplicate()
 	if not story.is_empty():
 		ending = Dialogue.summary_lines(story) + ending
-	var reward = Night.def.reward
-	if reward is String and not Journey.has(reward):
-		Journey.grant(reward)
+	# 能力在頭目倒下時已經給了（存勝利那一刻），這裡只顯示
+	var reward := BossOutro.reward_of(Night.index)
+	if reward != "":
 		ending.append("獲得能力　" + Journey.ABILITIES[reward].hint)
 	hud.say(ending, now)
-	Story.set_flag("night_%02d_done" % (Night.index + 1))
-	SaveGame.save(mini(Night.index + 1, Night.count() - 1) if Night.index < Night.count() - 1 else 0)
+	# 結尾走完：記下本夜完成、存成下一夜（含剛剛的選擇旗標、人格分數）
+	BossOutro.save_finished(Night.index, Night.count())
 	if Night.index < Night.count() - 1:
 		var next: Dictionary = Night.all[Night.index + 1]
 		hud.show_center("%s　完\n\n按 Space 前往%s「%s」" % [Night.def.ordinal, next.ordinal, next.area])

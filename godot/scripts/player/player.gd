@@ -91,10 +91,10 @@ func physics_step(now: float, delta: float) -> void:
 		last_grounded_at = now
 		jump_count = 0
 		air_dash_used = false
-		if sink <= 0.0:
-			last_safe_x = global_position.x
-			if Traversal.on_ground(global_position, Night.GROUND_SEGMENTS, Night.GROUND_TOP):
-				last_ground_x = global_position.x
+	var footing := Traversal.track_footing(last_safe_x, last_ground_x, global_position, grounded, sink,
+		Night.GROUND_SEGMENTS, Night.GROUND_TOP, Night.QUICKSAND)
+	last_safe_x = footing.safe
+	last_ground_x = footing.ground
 
 	var axis := 0.0
 	var wants_raise := false

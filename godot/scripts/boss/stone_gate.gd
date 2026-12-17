@@ -32,6 +32,9 @@ const NIGHT_SHELL_RADIUS := 182.0
 ## 落石、光球落地揚起的灰塵播多久
 const IMPACT_MS := 450.0
 const DUST_TINT := Color(0.78, 0.78, 0.74)
+## 霧波：偏冷的灰藍、半透明，和白貓分得開（美術總監 P3：之前純白 0.8，和白貓同色）
+const MIST_TINT := Color(0.6, 0.74, 0.88)
+const MIST_ALPHA := 0.55
 var impacts: Array = []      # {"x", "at", "chips"}
 ## 相加混色的特效層（在守像前面）
 var glow_layer: FxLayer
@@ -81,8 +84,7 @@ func _ready() -> void:
 	base_scale = look_height / float(texture.get_height())
 	sprite.scale = Vector2(base_scale, base_scale)
 	sprite.offset = Vector2(-texture.get_width() / 2.0, -texture.get_height())
-	if has_own:
-		box_w = clampf(texture.get_width() * base_scale * 0.85, 120.0, 240.0)
+	box_w = box_width_for(Night.index)
 	if Night.index == 0 and FileAccess.file_exists(CAST_DIR + "poses.json"):
 		pose_meta = JSON.parse_string(FileAccess.get_file_as_string(CAST_DIR + "poses.json"))
 		for key in pose_meta:
@@ -91,6 +93,7 @@ func _ready() -> void:
 		base_scale = look_height / float(pose_meta.pose_1.base_y)
 		_set_pose("pose_1")
 	add_child(sprite)
+	sprite.material = HitFlash.material()
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	glow_layer = FxArt.add_layer(self, _draw_glow, true)
 
@@ -124,6 +127,23 @@ static func cast_frame(mode: String, attack: String, since_strike: float, struck
 	return "pose_1"
 
 
+## 受擊框寬度：石門守像 240；有自己的圖時照畫面寬度的 85%（120 到 240）。night_index 要是目前載入的夜晚（讀 Night.def）
+static func box_width_for(night_index: int) -> float:
+	var own := own_art_path(night_index)
+	if own == "":
+		return 240.0
+	var texture: Texture2D = load(own)
+	var look: Dictionary = Night.all[night_index].boss.look
+	var k := float(look.get("height", LOOK_HEIGHT)) / float(texture.get_height())
+	return clampf(texture.get_width() * k * 0.85, 120.0, 240.0)
+
+
+## 待機時受擊框在世界上的左右範圍（站在 Night.BOSS_X）
+static func idle_hurt_span(night_index: int, boss_x: float) -> Vector2:
+	var w := box_width_for(night_index)
+	return Vector2(boss_x - w / 2.0, boss_x + w / 2.0)
+
+
 static func own_art_path(night_index: int) -> String:
 	var path := "res://assets/bosses/night%d-boss.png" % (night_index + 1)
 	return path if night_index > 0 and ResourceLoader.exists(path) else ""
@@ -139,6 +159,12 @@ func hurt_box() -> Rect2:
 
 func active() -> bool:
 	return brain.mode != "dormant" and brain.mode != "defeated"
+
+
+## 讀檔接結尾時用：這一夜的頭目已經打倒過，不再出現（不畫、不打、不觸發競技場）
+func mark_gone() -> void:
+	brain.mode = "defeated"
+	visible = false
 
 
 func awaken(now: float) -> void:
@@ -158,11 +184,11 @@ func tick(now: float, delta_ms: float, player: Player) -> void:
 	var tint := base_tint  # 新圖本身已經上好色
 	if brain.mode == "stagger" or brain.mode == "kneel":
 		tint = Color8(0xff, 0xd8, 0xb0)
-	if now < flash_until:
-		tint = Color(1.0, 0.7, 0.6)
 	if brain.mode == "defeated":
 		tint = Color8(0x90, 0x94, 0x92)
 	sprite.modulate = tint
+	# 受擊：暖白閃（HitFlash），不再整隻染紅（美術總監 P3）
+	HitFlash.set_amount(sprite, HitFlash.amount(now, flash_until))
 	var face := 1.0 if sprite.flip_h else -1.0
 	var progress := 0.0
 	if telegraph_attack != "":
@@ -183,7 +209,8 @@ func tick(now: float, delta_ms: float, player: Player) -> void:
 		# 崩落：先劇烈震動，再往下沉、變暗，碎石和灰塵在 _draw 裡畫
 		var fall := EnemyFx.boss_fall(now - defeated_at if defeated_at >= 0.0 else EnemyFx.BOSS_FALL_MS)
 		sprite.rotation = float(fall.rot) * face
-		sprite.position = Vector2(float(fall.shake), float(fall.sink))
+		# 底部對齊地面：往下沉改成壓扁（sy），傾斜時把翹起那一側的腳底抬回地面線（美術總監 P3，之前沉進地面約 45 px）
+		sprite.position = Vector2(float(fall.shake), -EnemyFx.tilt_lift(float(fall.rot), box_w / 2.0))
 		sprite.scale = Vector2(base_scale, base_scale * float(fall.sy))
 		var dim := float(fall.dim)
 		sprite.modulate = Color(tint.r * dim, tint.g * dim, tint.b * dim)
@@ -388,7 +415,7 @@ func _draw() -> void:
 	if telegraph_attack == "mist_wave":
 		# 霧波預備：從 0.3 長到 0.6 倍、越來越濃，左右各一張
 		var k := lerpf(0.3, 0.6, progress)
-		var c := Color(1, 1, 1, lerpf(0.35, 0.8, progress))
+		var c := Color(MIST_TINT, lerpf(0.25, MIST_ALPHA, progress))
 		FxArt.draw_at(self, "mist_wave", "base_center", Vector2(30.0, GROUND_LOCAL), k, c)
 		FxArt.draw_at(self, "mist_wave", "base_center", Vector2(-30.0, GROUND_LOCAL), k, c, true)
 	for rock in rocks:
@@ -396,8 +423,8 @@ func _draw() -> void:
 			var at := Vector2(float(rock.x) + origin.x, float(rock.y) + origin.y)
 			FxArt.draw_at(self, "fall_rock", "rock_center", at, 0.33)
 	if wave != null:
-		FxArt.draw_at(self, "mist_wave", "base_center", Vector2(float(wave.left) + origin.x, GROUND_LOCAL), 0.6, Color(1, 1, 1, 0.8), true)
-		FxArt.draw_at(self, "mist_wave", "base_center", Vector2(float(wave.right) + origin.x, GROUND_LOCAL), 0.6, Color(1, 1, 1, 0.8))
+		FxArt.draw_at(self, "mist_wave", "base_center", Vector2(float(wave.left) + origin.x, GROUND_LOCAL), 0.6, Color(MIST_TINT, MIST_ALPHA), true)
+		FxArt.draw_at(self, "mist_wave", "base_center", Vector2(float(wave.right) + origin.x, GROUND_LOCAL), 0.6, Color(MIST_TINT, MIST_ALPHA))
 	for hit in impacts:
 		var t := clampf((_now - float(hit.at)) / IMPACT_MS, 0.0, 1.0)
 		var at := Vector2(float(hit.x) + origin.x, GROUND_LOCAL)

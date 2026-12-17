@@ -21,6 +21,8 @@ var _trail_hold_until := 0.0
 var _last_health := 1.0
 var _now := 0.0
 var lines: Array = []
+## 對話框打開時（main.gd 每格設定）：技能欄、提示、字幕都先收起來，對話框不會蓋到 HUD
+var dialogue_open := false
 var line_until := 0.0
 var hint_until := 0.0
 var banner_until := 0.0
@@ -33,6 +35,17 @@ const ABILITY_ICONS := {"mistStep": 1, "paperKite": 2, "sandWalk": 3, "inkLine":
 var ui := {}
 var ui_meta := {}
 var _hint: Label
+const STAR_CHARM := "res://assets/ui/panels/star_charm.png"
+const STAR_CHARM_K := 0.14
+const STAR_CHARM_CENTER := Vector2(128, 129)
+const STAR_CHARM_SIZE := Vector2(256, 260)
+## 畫面上主角腳底最低到 y 576：鏡頭 y 夾在 300–420、拉近 1.2 倍，地面 600 → 360 + (600 − 420) × 1.2
+const HERO_FEET_SCREEN_MAX := 576.0
+## 字型行高（約 1.3 倍字級）
+const LINE_HEIGHT_K := 1.3
+const DIALOGUE_SIZE := 24
+const HINT_SIZE := 22
+const BOSS_NAME_SIZE := 20
 var _dialogue: Label
 var _banner: Label
 var _center: Label
@@ -56,9 +69,14 @@ func _ready() -> void:
 		var path := UI_DIR + "ability_%d.png" % ABILITY_ICONS[id]
 		if ResourceLoader.exists(path):
 			ui["ability_" + id] = load(path)
+	# 星辰被動的小圓章（美術部 assets/ui/panels，0.14 倍要開 mipmap）
+	if ResourceLoader.exists(STAR_CHARM):
+		ui["star_charm"] = load(STAR_CHARM)
+	_bars.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	add_child(_bars)
-	_hint = _make_label(Vector2(0, 640), 22, Color(0.95, 0.9, 0.78))
-	_dialogue = _make_label(Vector2(0, 560), 24, Color(1, 0.96, 0.86))
+	var rows := text_rows(false)
+	_hint = _make_label(Vector2(0, rows.hint), HINT_SIZE, Color(0.95, 0.9, 0.78))
+	_dialogue = _make_label(Vector2(0, rows.dialogue), DIALOGUE_SIZE, Color(1, 0.96, 0.86))
 	_banner = _make_label(Vector2(0, 150), 30, Color(1.0, 0.85, 0.55))
 	_center = _make_label(Vector2(0, 300), 40, Color(1, 0.95, 0.85))
 
@@ -132,10 +150,11 @@ func tick(now: float) -> void:
 		_boss_trail = move_toward(_boss_trail, boss_ratio, 0.006)
 	if now >= line_until and line_until > 0.0:
 		_next_line(now)
-	_hint.visible = now < hint_until
-	# 頭目血條在畫面底部，提示字往上讓開，免得和頭目名字疊在一起；對白再往上
-	_hint.position.y = 606.0 if boss_ratio >= 0.0 else 640.0
-	_dialogue.position.y = 548.0 if boss_ratio >= 0.0 else 560.0
+	_hint.visible = now < hint_until and not dialogue_open
+	_dialogue.visible = not dialogue_open
+	var rows := text_rows(boss_ratio >= 0.0)
+	_hint.position.y = rows.hint
+	_dialogue.position.y = rows.dialogue
 	_banner.visible = now < banner_until
 	_bars.queue_redraw()
 
@@ -146,9 +165,37 @@ func _draw_bars() -> void:
 	if font == null:
 		font = ThemeDB.fallback_font
 	_draw_vitals(c)
-	_draw_skills(c, font)
+	if not dialogue_open:
+		_draw_skills(c, font)
 	if boss_ratio >= 0.0:
 		_draw_boss_bar(c, font)
+
+
+## 字幕和提示的位置（label 的上緣 y）（美術總監 Sprint 1 P2：字幕壓到主角、頭目名字壓到提示）
+## - 字幕一律在主角腳底（HERO_FEET_SCREEN_MAX）下面的地面帶，不再壓到主角
+## - 沒有頭目：字幕 582、提示 626（技能欄在左下 x 24–262，提示置中不會碰到）
+## - 頭目戰：底部是頭目名字和血條，提示移到上方橫幅下面（y 196），不和頭目名字疊在一起
+static func text_rows(boss_on: bool) -> Dictionary:
+	if boss_on:
+		return {"dialogue": 582.0, "hint": 196.0}
+	return {"dialogue": 582.0, "hint": 626.0}
+
+
+## 頭目名字字的上下範圍（_draw_boss_bar 畫在血條上方，基線 BOSS_BAR_Y − 34）
+const BOSS_BAR_Y := 672.0
+
+
+static func boss_name_band() -> Vector2:
+	var baseline := BOSS_BAR_Y - 34.0
+	return Vector2(baseline - BOSS_NAME_SIZE, baseline + BOSS_NAME_SIZE * 0.3)
+
+
+## 技能欄的範圍（左下四格）
+static func skill_bar_rect(count: int = 4) -> Rect2:
+	var size := 52.0
+	var gap := 10.0
+	# 格子外框圖往外 7、按鍵名稱字在格子上方 12–25
+	return Rect2(24.0 - 7.0, 720.0 - size - 22.0 - 25.0, count * size + (count - 1) * gap + 14.0, size + 25.0 + 7.0)
 
 
 ## 左上：燈籠徽章＋生命條＋燈火條，有外框、延遲白條，燈火滿時發光
@@ -184,23 +231,9 @@ func _draw_vitals(c: Control) -> void:
 	for i in range(1, 5):
 		var tx := e.position.x + e.size.x * i / 5.0
 		c.draw_line(Vector2(tx, e.position.y), Vector2(tx, e.end.y), Color(0, 0, 0, 0.45), 1.0)
-	# 星辰被動：燈火條右邊的小星，外圈是集氣，發動時整顆亮起來
-	if star_ratio >= 0.0:
-		var sc := Vector2(e.end.x + 20.0, e.get_center().y)
-		c.draw_circle(sc, 10.0, Color(0.05, 0.06, 0.08, 0.8))
-		c.draw_arc(sc, 10.0, 0.0, TAU, 28, Color(frame, 0.6), 1.0, true)
-		if star_ratio > 0.0:
-			c.draw_arc(sc, 10.0, -PI / 2.0, -PI / 2.0 + TAU * star_ratio, 28, Color(0.7, 0.8, 1.0), 2.5, true)
-		var pulse := 0.75 + 0.25 * sin(_now / 140.0)
-		var star_col := Color(0.85, 0.92, 1.0, pulse) if star_active else Color(0.6, 0.66, 0.78, 0.45 + 0.45 * star_ratio)
-		if star_active:
-			c.draw_circle(sc, 14.0, Color(0.7, 0.8, 1.0, 0.18 * pulse))
-		var pts := PackedVector2Array()
-		for i in 8:
-			var r := 6.5 if i % 2 == 0 else 2.2
-			var a := -PI / 2.0 + i * PI / 4.0
-			pts.append(sc + Vector2(cos(a), sin(a)) * r)
-		c.draw_colored_polygon(pts, star_col)
+	# 星辰被動：燈火條右邊的小圓章（美術部 star_charm.png）。底是暗的整顆，集氣時由下往上亮起來，發動時整顆亮、微微閃
+	if star_ratio >= 0.0 and ui.has("star_charm"):
+		_draw_star_charm(c, Vector2(e.end.x + 24.0, e.get_center().y))
 	# 拿到的旅程能力：小圓章
 	for i in abilities.size():
 		var at := Vector2(x + 10.0 + i * 30.0, 98 if ui.has("bar_short") else 88)
@@ -211,6 +244,23 @@ func _draw_vitals(c: Control) -> void:
 		c.draw_circle(at, 10.0, Color(0.06, 0.07, 0.08, 0.75))
 		c.draw_arc(at, 10.0, 0.0, TAU, 24, frame, 1.5, true)
 		c.draw_circle(at, 3.5, Color(0.95, 0.85, 0.6, 0.9))
+
+
+func _draw_star_charm(c: Control, sc: Vector2) -> void:
+	var tex: Texture2D = ui.star_charm
+	var k := STAR_CHARM_K
+	var dest := Rect2(sc - STAR_CHARM_CENTER * k, STAR_CHARM_SIZE * k)
+	if star_active:
+		var pulse := 0.5 + 0.5 * sin(_now / 140.0)
+		c.draw_texture_rect(tex, dest, false, Color(1, 1, 1).lerp(Color(1.25, 1.2, 1.1), pulse))
+		return
+	c.draw_texture_rect(tex, dest, false, Color(0.35, 0.35, 0.4))
+	var r := clampf(star_ratio, 0.0, 1.0)
+	if r <= 0.0:
+		return
+	var src_h := STAR_CHARM_SIZE.y * r
+	c.draw_texture_rect_region(tex, Rect2(dest.position.x, dest.end.y - dest.size.y * r, dest.size.x, dest.size.y * r),
+		Rect2(0, STAR_CHARM_SIZE.y - src_h, STAR_CHARM_SIZE.x, src_h))
 
 
 func _bar(c: Control, r: Rect2, value: float, trail: float, dark: Color, light: Color, frame: Color, art: String = "") -> void:
@@ -311,7 +361,7 @@ func _lantern_icon(c: Control, at: Vector2, k: float, col: Color) -> void:
 ## 底部中間：頭目名字和血條，有外框、延遲白條、夜殼的藍光
 func _draw_boss_bar(c: Control, font: Font) -> void:
 	var w := 640.0
-	var r := Rect2((1280.0 - w) / 2.0, 672, w, 12)
+	var r := Rect2((1280.0 - w) / 2.0, BOSS_BAR_Y, w, 12)
 	var frame := Color(0.62, 0.5, 0.32)
 	_bar(c, r, boss_ratio, _boss_trail, Color(0.66, 0.42, 0.3), Color(0.86, 0.62, 0.42), frame, "boss_frame")
 	if boss_shell:

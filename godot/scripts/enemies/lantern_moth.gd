@@ -58,6 +58,7 @@ func tick_dead(now: float) -> bool:
 		return false
 	position = _fall_from + Vector2(sin(float(d.spin)) * 10.0, float(d.drop))
 	modulate = Color(0.85, 0.8, 0.75, float(d.alpha))
+	HitFlash.set_amount(self, HitFlash.amount(now, hit_flash_until))
 	queue_redraw()
 	glow_layer.queue_redraw()
 	return true
@@ -71,7 +72,8 @@ func tick(now: float, delta_ms: float, player: Player) -> void:
 	position = EnemyBrain.step_moth(position, home, player.lantern_point(), player.raised, delta_ms, now)
 	if absf(position.x - before) > 0.05:
 		_face = signf(position.x - before)
-	modulate = Color(1.0, 0.55, 0.5) if now < hit_flash_until else Color.WHITE
+	modulate = Color.WHITE
+	HitFlash.set_amount(self, HitFlash.amount(now, hit_flash_until))
 	queue_redraw()
 	glow_layer.queue_redraw()
 
@@ -82,6 +84,7 @@ func hurt_box() -> Rect2:
 
 func _ready() -> void:
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	material = HitFlash.material()
 	# 肚子透出的燈光和死掉時的鱗粉：相加混色，畫在蛾身後面
 	glow_layer = FxArt.add_layer(self, _draw_glow, true)
 	glow_layer.show_behind_parent = true

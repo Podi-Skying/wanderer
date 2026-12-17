@@ -53,6 +53,9 @@ static func apply(d: Variant) -> int:
 	if abilities is Array:
 		for id in abilities:
 			Journey.grant(id)
+	# 舊存檔相容：之前勝利一倒下就存成下一夜、能力還沒給（QA P0），讀到第 N 夜時補上前面幾夜的能力
+	for id in Journey.abilities_before(night):
+		Journey.grant(id)
 	Story.from_dict(d.get("story", {}))
 	Personality.from_dict(d.get("personality", {}))
 	return night

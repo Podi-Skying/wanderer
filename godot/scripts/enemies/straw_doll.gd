@@ -92,6 +92,7 @@ func _ready() -> void:
 	# 精靈畫在節點自己的 _draw 底下，夜殼、稻草、血條才在身體前面
 	sprite.show_behind_parent = true
 	add_child(sprite)
+	sprite.material = HitFlash.material()
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	glow_layer = FxArt.add_layer(self, _draw_glow, true)
 
@@ -130,9 +131,10 @@ func tick(now: float, delta_ms: float, player: Player) -> Array:
 	var walked := absf(position.x - before) if absf(push_velocity) < 1.0 else 0.0
 	_animate(now, face, walked)
 	sprite.offset.x = -_frame_width() * pivot_x()
-	var red := now < hit_flash_until
 	var base := (Color8(0x9f, 0xb0, 0xb4) if brain.shell_intact else Color.WHITE) * tint
-	sprite.modulate = Color(1.0, 0.55, 0.5) if red else base
+	sprite.modulate = base
+	# 受擊暖白閃（之前整隻染正紅）
+	HitFlash.set_amount(sprite, HitFlash.amount(now, hit_flash_until))
 	queue_redraw()
 	glow_layer.queue_redraw()
 	return result.events
@@ -219,6 +221,7 @@ func tick_dead(now: float) -> bool:
 	sprite.position = Vector2(0, float(d.sink) * size_scale)
 	sprite.scale = Vector2(_base_scale * float(d.sx) * _death_face, _base_scale * float(d.sy))
 	sprite.modulate = Color(tint.r * 0.8, tint.g * 0.78, tint.b * 0.74, float(d.alpha))
+	HitFlash.set_amount(sprite, HitFlash.amount(now, hit_flash_until))
 	queue_redraw()
 	glow_layer.queue_redraw()
 	return true

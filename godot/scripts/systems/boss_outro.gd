@@ -1,10 +1,17 @@
 class_name BossOutro
 extends RefCounted
-## 打倒頭目後到結尾對話之間的 1.8 秒崩落（EnemyFx.BOSS_FALL_MS）（任務 #14）：
-## 倒下當下就存勝利、鏡頭左邊界鎖在競技場、主角這段時間不受傷。
+## 打倒頭目後到結尾對話之間的 1.8 秒崩落（EnemyFx.BOSS_FALL_MS）（任務 #14），和勝利的存檔。
+##
+## 存檔分兩步（QA Sprint 1 報告 P0、P1）：
+## 1. 倒下當下（save_victory）：存檔**留在本夜**，記下「本夜頭目已打倒」，本夜的能力一起存進去。
+##    之前倒下就存成下一夜、能力要到結局才給，倒下後馬上關遊戲，下一夜就沒有能力、卡關（P0）；
+##    第一夜莫倫那段選擇也會整段跳過（P1）。
+## 2. 結尾對話走完（save_finished）：記下本夜完成，存成下一夜。選擇旗標、人格分數在玩家選的時候才寫進 Story／Personality，
+##    這時一起存。
+## 讀檔時本夜頭目已打倒、結局還沒走完（pending_outro）：主角放回頭目區、不生成頭目，接著播本夜結尾對話。
 
 
-## 勝利要存的夜晚：下一夜；最後一夜打完存回第一夜（和 _finish_night 一樣）
+## 勝利後下一個要玩的夜晚：下一夜；最後一夜打完回第一夜
 static func victory_night(night_index: int, night_count: int) -> int:
 	if night_index < night_count - 1:
 		return mini(night_index + 1, night_count - 1)
@@ -28,7 +35,59 @@ static func camera_left(arena_locked: bool, defeated_at: float, now: float, aren
 	return 0
 
 
-## 存勝利（倒下當下）：寫下這一夜打完的旗標，存成下一夜
-static func save_victory(night_index: int, night_count: int, path: String = SaveGame.PATH) -> bool:
-	Story.set_flag("night_%02d_done" % (night_index + 1))
+static func boss_down_flag(night_index: int) -> String:
+	return "night_%02d_boss_down" % (night_index + 1)
+
+
+static func done_flag(night_index: int) -> String:
+	return "night_%02d_done" % (night_index + 1)
+
+
+## 這一夜的能力（第七夜沒有，回傳 ""）
+static func reward_of(night_index: int) -> String:
+	if night_index < 0 or night_index >= Night.count():
+		return ""
+	var reward = Night.all[night_index].reward
+	return reward if reward is String else ""
+
+
+## 存勝利（倒下當下）：存檔留在本夜、記下頭目已打倒、本夜能力一起給並存進去
+static func save_victory(night_index: int, _night_count: int, path: String = SaveGame.PATH) -> bool:
+	Story.set_flag(boss_down_flag(night_index))
+	var reward := reward_of(night_index)
+	if reward != "":
+		Journey.grant(reward)
+	return SaveGame.save(night_index, path)
+
+
+## 本夜結尾對話走完：記下本夜完成、存成下一夜（選擇旗標和人格分數這時已經在 Story／Personality 裡）
+static func save_finished(night_index: int, night_count: int, path: String = SaveGame.PATH) -> bool:
+	Story.set_flag(boss_down_flag(night_index))
+	Story.set_flag(done_flag(night_index))
+	var reward := reward_of(night_index)
+	if reward != "":
+		Journey.grant(reward)
 	return SaveGame.save(victory_night(night_index, night_count), path)
+
+
+## 讀檔後：本夜頭目已打倒、結局還沒走完
+static func pending_outro(night_index: int) -> bool:
+	return Story.has(boss_down_flag(night_index)) and not Story.has(done_flag(night_index))
+
+
+## 讀檔時要怎麼開這一夜：outro = 直接接結尾、spawn_boss = 要不要生成頭目、x = 主角站哪裡（-1 照原本）
+static func resume_plan(night_index: int) -> Dictionary:
+	if not pending_outro(night_index):
+		return {"outro": false, "spawn_boss": true, "x": -1.0}
+	return {"outro": true, "spawn_boss": false, "x": resume_x()}
+
+
+## 接結尾時主角站的位置：頭目原本站的地方往左 200（頭目區裡、競技場觸發線右邊，站得住的地面）
+static func resume_x() -> float:
+	var x := clampf(Night.BOSS_X - 200.0, Night.ARENA_GATE_X + 40.0, Night.ARENA_RIGHT - 80.0)
+	return Traversal.safe_ground_x(x, Night.GROUND_SEGMENTS, Night.BLOCKS, Night.QUICKSAND, 70.0, Night.THORN_ROWS)
+
+
+## 結尾對話的 talk id：劇情有 finale 就播它，沒有回傳 ""（直接結算）
+static func outro_talk(story: Dictionary) -> String:
+	return "finale" if story.get("talks", {}).has("finale") else ""

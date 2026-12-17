@@ -53,6 +53,15 @@ func _init() -> void:
 	_run("掉坑回到起跳那一側（#1）", _test_pit_same_side)
 	_run("重生點避開荊棘、流沙沉沒走安全點（#2）", _test_respawn_avoids_hazards)
 	_run("頭目崩落：先存勝利、鎖鏡頭、不受傷（#14）", _test_boss_outro)
+	_run("存勝利：七夜逐一存檔後讀回，本夜能力在存檔裡（QA 回歸 1）", _test_victory_saves_ability)
+	_run("打倒頭目後讀檔接結尾對話，選完才寫旗標和人格（QA 回歸 5）", _test_outro_resume)
+	_run("舊存檔相容：讀到第 N 夜補上前面幾夜的能力", _test_old_save_compat)
+	_run("霧中平台右段掉坑回左段、換回 last_safe_x 會失敗（QA 回歸 2、#1）", _test_pit_uses_ground_x)
+	_run("深流沙過了中線的落點回到走進來那一側（QA 回歸 3）", _test_quicksand_entry_side)
+	_run("七夜頭目待機受擊框離石門圖案至少 40 px（QA 回歸 4）", _test_boss_clear_of_gate)
+	_run("對話框美術：五段式不變形、不蓋 HUD、字幕不壓主角（#18）", _test_dialogue_layout)
+	_run("美術總監：石門偏冷壓暗、暖白受擊閃、崩落貼地、霧波偏冷", _test_art_director_fixes)
+	_run("地形機關：裂牆碎石、墨鉤光暈、石塊取不透明的段", _test_terrain_art)
 	print("")
 	print("通過 %d 項，失敗 %d 項" % [passes, failures])
 	quit(1 if failures > 0 else 0)
@@ -727,8 +736,8 @@ func _test_enemy_fx() -> void:
 	check(EnemyFx.moth_death(EnemyFx.MOTH_DEATH_MS).done, "提燈蛾墜落會播完")
 	var b0 := EnemyFx.boss_fall(100.0)
 	var b1 := EnemyFx.boss_fall(EnemyFx.BOSS_FALL_MS)
-	check(float(b0.sink) == 0.0 and not b0.done, "頭目先震動再沉")
-	check(float(b1.sink) > 30.0 and float(b1.dim) < 0.6 and b1.done, "頭目崩落沉下去、變暗")
+	check(float(b0.sy) == 1.0 and absf(float(b0.shake)) > 0.0 and not b0.done, "頭目先震動再倒")
+	check(float(b1.sy) < 0.9 and float(b1.dim) < 0.6 and b1.done, "頭目崩落壓扁、變暗")
 	var bits := EnemyFx.debris(3, 8, 900.0, 100.0, 150.0, 1000.0)
 	check(bits.size() == 8, "碎屑數量對")
 	for bit in bits:
@@ -1026,18 +1035,18 @@ func _test_respawn_avoids_hazards() -> void:
 		for zone in Night.QUICKSAND:
 			if not zone.deep:
 				continue
-			for entered in [float(zone.from) + 3.0, float(zone.to) - 3.0]:
+			# entered 是走進流沙前最後站穩的 x（track_footing 的 safe，在流沙外面）
+			for entered in [float(zone.from) - 20.0, float(zone.to) + 20.0]:
 				var sx := Traversal.safe_ground_x(Traversal.sink_exit_x(zone, entered), segs, Night.BLOCKS, Night.QUICKSAND, 70.0, Night.THORN_ROWS)
 				check(sx < float(zone.from) or sx > float(zone.to), "第 %d 夜深流沙吞下去後不在流沙裡（得到 %s）" % [i + 1, sx])
-				var same_side := sx < float(zone.from) if entered < (float(zone.from) + float(zone.to)) / 2.0 else sx > float(zone.to)
+				var same_side := sx < float(zone.from) if entered < float(zone.from) else sx > float(zone.to)
 				check(same_side, "第 %d 夜深流沙回到走進來那一側（從 %s 進去，得到 %s）" % [i + 1, entered, sx])
 				for row in Night.THORN_ROWS:
 					check(sx < float(row.x) - 10.0 or sx > float(row.x) + float(row.width) + 10.0, "第 %d 夜深流沙吞下去後不在荊棘上" % (i + 1))
 	Night.load_night(0)
-	# 舊寫法：走進流沙第一格記到的 x 在流沙裡，會被丟到另一邊
 	var zone := {"from": 1400.0, "to": 1900.0, "deep": true}
-	check(Traversal.sink_exit_x(zone, 1402.0) < 1400.0, "從左邊走進流沙，回左邊")
-	check(Traversal.sink_exit_x(zone, 1898.0) > 1900.0, "從右邊走進流沙，回右邊")
+	check(Traversal.sink_exit_x(zone, 1370.0) < 1400.0, "從左邊走進流沙，回左邊")
+	check(Traversal.sink_exit_x(zone, 1930.0) > 1900.0, "從右邊走進流沙，回右邊")
 
 
 func _test_boss_outro() -> void:
@@ -1049,14 +1058,295 @@ func _test_boss_outro() -> void:
 	check(BossOutro.camera_left(false, 1000.0, 1500.0, 5120.0) == 5120, "崩落中鏡頭左邊界鎖在競技場")
 	check(BossOutro.camera_left(true, -1.0, 1500.0, 5120.0) == 5120, "頭目戰中鎖住")
 	check(BossOutro.camera_left(false, 1000.0, 1000.0 + EnemyFx.BOSS_FALL_MS + 1.0, 5120.0) == 0, "崩落完放開")
-	# 倒下當下存檔：還沒播完崩落、還沒進結尾對話就關遊戲，讀檔是下一夜
+	# 倒下當下存檔：還沒播完崩落、還沒進結尾對話就關遊戲，讀檔留在本夜、頭目已打倒（QA P0、P1）
 	var path := "user://test_victory.json"
 	Story.reset()
 	check(BossOutro.save_victory(0, Night.count(), path), "倒下當下寫得進存檔")
 	Story.reset()
-	check(SaveGame.load_save(path) == 1, "讀回來是第二夜（勝利沒丟）")
-	check(Story.has("night_01_done"), "第一夜打完的旗標也存了")
+	check(SaveGame.load_save(path) == 0, "讀回來還是第一夜（要先走完結尾）")
+	check(Story.has(BossOutro.boss_down_flag(0)) and not Story.has("night_01_done"), "記下頭目已打倒，還沒記完成")
 	SaveGame.erase(path)
 	Story.reset()
 	Personality.reset()
 	Journey.abilities = []
+
+
+func _reset_journey() -> void:
+	Story.reset()
+	Personality.reset()
+	Journey.abilities = []
+
+
+## QA 回歸 1：七夜逐一在頭目倒下時存勝利，讀檔後本夜能力在存檔裡（之前要到結局才給，P0 卡關）
+func _test_victory_saves_ability() -> void:
+	var path := "user://test_victory_each.json"
+	for i in Night.count():
+		Night.load_night(i)
+		_reset_journey()
+		Journey.start_at(i)
+		var reward := BossOutro.reward_of(i)
+		check(BossOutro.save_victory(i, Night.count(), path), "第 %d 夜勝利寫得進去" % (i + 1))
+		var raw: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
+		check(raw is Dictionary and int(raw.night) == i, "第 %d 夜存檔留在本夜" % (i + 1))
+		if reward != "":
+			check(raw is Dictionary and (raw.abilities as Array).has(reward), "第 %d 夜存檔裡有本夜能力 %s" % [i + 1, reward])
+		_reset_journey()
+		check(SaveGame.load_save(path) == i, "第 %d 夜讀回本夜" % (i + 1))
+		if reward != "":
+			check(Journey.has(reward), "第 %d 夜讀檔後有 %s" % [i + 1, reward])
+		for before in Journey.abilities_before(i):
+			check(Journey.has(before), "第 %d 夜讀檔後前面幾夜的 %s 也在" % [i + 1, before])
+		check(BossOutro.pending_outro(i), "第 %d 夜讀檔後要接結尾" % (i + 1))
+		# 走完結尾才存成下一夜
+		check(BossOutro.save_finished(i, Night.count(), path), "第 %d 夜結尾存得進去" % (i + 1))
+		_reset_journey()
+		var next := SaveGame.load_save(path)
+		check(next == BossOutro.victory_night(i, Night.count()), "第 %d 夜走完存成下一夜（得到 %s）" % [i + 1, next])
+		check(not BossOutro.pending_outro(i), "第 %d 夜走完不再接結尾" % (i + 1))
+		if reward != "":
+			check(Journey.has(reward), "第 %d 夜走完後能力還在" % (i + 1))
+	SaveGame.erase(path)
+	Night.load_night(0)
+	_reset_journey()
+
+
+## QA 回歸 5：打倒頭目後讀檔，主角回頭目區、不生成頭目，接著播結尾對話；第一夜莫倫的選擇在選完時才寫入
+func _test_outro_resume() -> void:
+	var path := "user://test_outro.json"
+	Night.load_night(0)
+	_reset_journey()
+	Story.set_flag("night_01_comforted_arong")
+	check(BossOutro.resume_plan(0).outro == false, "還沒打倒頭目照常開始")
+	BossOutro.save_victory(0, Night.count(), path)
+	_reset_journey()
+	check(SaveGame.load_save(path) == 0, "讀回第一夜")
+	var plan := BossOutro.resume_plan(0)
+	check(plan.outro and not plan.spawn_boss, "接結尾、不生成頭目")
+	var x := float(plan.x)
+	check(x > Night.ARENA_GATE_X and x < Night.ARENA_RIGHT, "主角放回頭目區（得到 %s）" % x)
+	check(Traversal.safe_ground_x(x, Night.GROUND_SEGMENTS, Night.BLOCKS, Night.QUICKSAND, 70.0, Night.THORN_ROWS) == x, "站得住")
+	check(Story.has("night_01_comforted_arong"), "之前的旗標還在")
+	var story := Dialogue.story_for(0)
+	var talk := BossOutro.outro_talk(story)
+	check(talk == "finale", "第一夜接莫倫那段（得到 %s）" % talk)
+	check(BossOutro.outro_talk(Dialogue.story_for(1)) == "", "沒有劇情的夜晚直接結算")
+	# 選擇之前：旗標和人格都還沒寫
+	var d := Dialogue.new(talk, story.talks[talk])
+	d.start()
+	var guard := 0
+	while not d.is_done() and d.choices().is_empty() and guard < 20:
+		d.advance()
+		guard += 1
+	check(not d.choices().is_empty(), "走到莫倫的選擇")
+	check(not Story.has("night_01_keeper_spared"), "選之前沒有選擇旗標")
+	var raw: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
+	check(raw is Dictionary and not (raw.story as Dictionary).has("night_01_keeper_spared"), "存檔裡也沒有")
+	var before := Personality.to_dict()
+	d.choose(0)
+	check(Story.has("night_01_keeper_spared") and Story.has("night_01_nightmare_transfer_stopped"), "選完才寫旗標")
+	check(Personality.to_dict() != before, "選完才寫人格分數")
+	BossOutro.save_finished(0, Night.count(), path)
+	_reset_journey()
+	check(SaveGame.load_save(path) == 1, "走完結尾存成第二夜")
+	check(Story.has("night_01_keeper_spared") and Story.has("night_01_done"), "選擇和完成都存了")
+	check(not BossOutro.resume_plan(0).outro, "之後不再接結尾")
+	SaveGame.erase(path)
+	_reset_journey()
+
+
+## 舊存檔：之前勝利一倒下就存成下一夜、能力沒給（P0）。讀到第 N 夜時補上前面幾夜的能力
+func _test_old_save_compat() -> void:
+	_reset_journey()
+	var night := SaveGame.apply({"version": 1, "night": 3, "checkpoint_x": -1, "abilities": ["mistStep"], "story": {"night_03_done": true}, "personality": {}})
+	check(night == 3, "讀回第四夜")
+	for id in ["mistStep", "sandWalk", "puppetThrust"]:
+		check(Journey.has(id), "補上 %s" % id)
+	check(not Journey.has("paperKite"), "第四夜自己的能力不會先給")
+	check(not BossOutro.pending_outro(3), "舊存檔不會誤接結尾")
+	_reset_journey()
+
+
+## 霧中平台右段：last_safe_x 在右邊（坑上），last_ground_x 在左段。掉坑要回到左段。
+## pit_return_x 改用 safe_x（舊寫法）的話會回到右段，這條會失敗（QA：#1 舊測試抓不到）
+func _test_pit_uses_ground_x() -> void:
+	Night.load_night(0)
+	var segs := Night.GROUND_SEGMENTS
+	var right_plank: Dictionary = Night.VEILED_PLATFORMS[Night.VEILED_PLATFORMS.size() - 1]
+	var on_plank := Vector2(float(right_plank.x) + float(right_plank.width) - 20.0, float(right_plank.y))
+	# 從左段走上去：先站在左段 2500，再站上最右邊那片霧中平台
+	var f := Traversal.track_footing(0.0, 0.0, Vector2(2500, Night.GROUND_TOP), true, 0.0, segs, Night.GROUND_TOP, Night.QUICKSAND)
+	f = Traversal.track_footing(f.safe, f.ground, on_plank, true, 0.0, segs, Night.GROUND_TOP, Night.QUICKSAND)
+	check(f.safe == on_plank.x and f.ground == 2500.0, "平台上 safe 跟著走、ground 留在左段（safe %s、ground %s）" % [f.safe, f.ground])
+	var mid := (float(segs[1].to) + float(segs[2].from)) / 2.0
+	check(f.safe > mid, "last_safe_x 在坑的右半邊（%s）" % f.safe)
+	var back := Traversal.pit_return_x(f.safe, f.ground, segs, Night.BLOCKS, Night.QUICKSAND, Night.THORN_ROWS)
+	check(back >= float(segs[1].from) and back <= float(segs[1].to), "掉下去回左段（得到 %s）" % back)
+	# 對照：用 safe_x 會被放到右段，所以上面那條換回 last_safe_x 就會失敗
+	var wrong := Traversal.safe_ground_x(f.safe, segs, Night.BLOCKS, Night.QUICKSAND, 70.0, Night.THORN_ROWS, true)
+	check(wrong >= float(segs[2].from), "（對照）用 last_safe_x 會回到右段：%s" % wrong)
+	# 從右段走上去：回右段
+	var g := Traversal.track_footing(0.0, 0.0, Vector2(3400, Night.GROUND_TOP), true, 0.0, segs, Night.GROUND_TOP, Night.QUICKSAND)
+	var left_plank: Dictionary = Night.VEILED_PLATFORMS[0]
+	g = Traversal.track_footing(g.safe, g.ground, Vector2(float(left_plank.x) + 10.0, float(left_plank.y)), true, 0.0, segs, Night.GROUND_TOP, Night.QUICKSAND)
+	var back2 := Traversal.pit_return_x(g.safe, g.ground, segs, Night.BLOCKS, Night.QUICKSAND, Night.THORN_ROWS)
+	check(back2 >= float(segs[2].from), "從右段上去、在左邊平台掉下去回右段（得到 %s）" % back2)
+	# 空中不更新
+	var air := Traversal.track_footing(1.0, 2.0, Vector2(2700, 400), false, 0.0, segs, Night.GROUND_TOP, Night.QUICKSAND)
+	check(air.safe == 1.0 and air.ground == 2.0, "空中不更新")
+
+
+## 深流沙：從左邊空中閃避跳進去、落在中線右邊，被吞下去要回左邊（之前用中線判斷會送到對岸）
+func _test_quicksand_entry_side() -> void:
+	for i in Night.count():
+		Night.load_night(i)
+		for zone in Night.QUICKSAND:
+			if not zone.deep:
+				continue
+			var from := float(zone.from)
+			var to := float(zone.to)
+			var mid := (from + to) / 2.0
+			var segs := Night.GROUND_SEGMENTS
+			# 從左邊：最後站穩在流沙左邊外面，跳進去落在過了中線的地方
+			var f := Traversal.track_footing(0.0, 0.0, Vector2(from - 30.0, Night.GROUND_TOP), true, 0.0, segs, Night.GROUND_TOP, Night.QUICKSAND)
+			f = Traversal.track_footing(f.safe, f.ground, Vector2(mid + 60.0, Night.GROUND_TOP), true, 0.0, segs, Night.GROUND_TOP, Night.QUICKSAND)
+			check(f.safe == from - 30.0, "第 %d 夜落進流沙不更新 safe（得到 %s）" % [i + 1, f.safe])
+			var out := Traversal.safe_ground_x(Traversal.sink_exit_x(zone, f.safe), segs, Night.BLOCKS, Night.QUICKSAND, 70.0, Night.THORN_ROWS)
+			check(out < from, "第 %d 夜從左邊跳過中線，回左邊（得到 %s）" % [i + 1, out])
+			# 從右邊：落在中線左邊，回右邊
+			var g := Traversal.track_footing(0.0, 0.0, Vector2(to + 30.0, Night.GROUND_TOP), true, 0.0, segs, Night.GROUND_TOP, Night.QUICKSAND)
+			g = Traversal.track_footing(g.safe, g.ground, Vector2(mid - 60.0, Night.GROUND_TOP), true, 0.0, segs, Night.GROUND_TOP, Night.QUICKSAND)
+			var out2 := Traversal.safe_ground_x(Traversal.sink_exit_x(zone, g.safe), segs, Night.BLOCKS, Night.QUICKSAND, 70.0, Night.THORN_ROWS)
+			check(out2 > to, "第 %d 夜從右邊跳過中線，回右邊（得到 %s）" % [i + 1, out2])
+	Night.load_night(0)
+	# 下陷中也不更新
+	var sinking := Traversal.track_footing(5.0, 6.0, Vector2(100, 600), true, 3.0, [{"from": 0, "to": 900}], 600.0, [])
+	check(sinking.safe == 5.0 and sinking.ground == 6.0, "下陷中不更新")
+
+
+## QA 回歸 4：七夜頭目站在 boss_x 待機時，受擊框和石門圖案（扣掉透明邊）相距至少 40 px（設計部改了 boss_x）
+func _test_boss_clear_of_gate() -> void:
+	for i in Night.count():
+		Night.load_night(i)
+		var boss := StoneGate.idle_hurt_span(i, Night.BOSS_X)
+		var gate := NightLevel.gate_art_span(Night.STONE_GATE_X, Night.WIDTH)
+		check(gate.y - gate.x > 400.0, "第 %d 夜石門圖案寬度合理（%s）" % [i + 1, gate])
+		check(gate.x - boss.y >= 40.0, "第 %d 夜頭目受擊框右緣 %s 離石門圖案左緣 %s 至少 40" % [i + 1, boss.y, gate.x])
+		check(boss.x > Night.ARENA_LEFT, "第 %d 夜頭目在頭目區裡" % (i + 1))
+	Night.load_night(0)
+	near(NightLevel.gate_art_span(6250.0, 6400.0).x, 5944.0, "第一夜石門圖案左緣 5944（設計部量的）", 0.5)
+
+
+func _test_dialogue_layout() -> void:
+	var meta := DialogueBox.panel_meta()
+	for key in ["dialogue_panel", "portrait_ring", "star_charm", "choice_highlight"]:
+		var path := "res://assets/ui/panels/%s.png" % key
+		check(ResourceLoader.exists(path) and meta.has(key), "對話框素材 %s" % key)
+		if not ResourceLoader.exists(path):
+			continue
+		var tex: Texture2D = load(path)
+		check(tex.get_width() == int(meta[key].w) and tex.get_height() == int(meta[key].h), "%s 尺寸和 panels.json 一樣" % key)
+		var img := tex.get_image()
+		if img != null and not img.is_empty():
+			check(img.has_mipmaps(), "%s 有 mipmap" % key)
+	var pm: Dictionary = meta.get("dialogue_panel", {})
+	var vitals := Rect2(0, 0, 420, 130)
+	var skills := Hud.skill_bar_rect()
+	for n in 5:
+		var lay := DialogueBox.layout(n)
+		var frame: Rect2 = lay.frame
+		check(Rect2(0, 0, 1280, 720).encloses(frame), "%d 個選項：面板在畫面裡" % n)
+		check(not frame.intersects(vitals), "%d 個選項：面板不蓋左上的生命和燈火" % n)
+		var text: Rect2 = lay.text
+		check(frame.encloses(text), "%d 個選項：文字區在框裡" % n)
+		check(text.has_point(lay.name) and text.has_point(lay.line), "%d 個選項：名字和台詞在文字區" % n)
+		check(text.encloses(lay.ring.grow(-20.0)) or frame.encloses(lay.ring), "%d 個選項：頭像框在面板裡" % n)
+		for row in lay.rows:
+			check(row > text.position.y and row < text.end.y, "%d 個選項：選項列在文字區" % n)
+			var bar := DialogueBox.choice_bar(float(row))
+			check(bar.size.x <= 692.0, "高亮條不放大（寬 %s）" % bar.size.x)
+		if n <= 2:
+			check(lay.panel.position.y + lay.panel.size.y <= 720.0, "面板底邊在畫面裡")
+		if not pm.is_empty():
+			var cells := DialogueBox.five_slice_cells(pm, lay.panel, DialogueBox.PANEL_K)
+			check(cells.size() == 15, "五段式 15 格")
+			var right := 0.0
+			var bottom := 0.0
+			for ci in cells.size():
+				var cell: Dictionary = cells[ci]
+				right = maxf(right, cell.dest.end.x)
+				bottom = maxf(bottom, cell.dest.end.y)
+				var col := ci % 5
+				var row := int(ci / 5.0)
+				# 角、正中裝飾、上下兩排：照 k 等比例，不變形
+				if col % 2 == 0:
+					near(cell.dest.size.x, cell.src.size.x * DialogueBox.PANEL_K, "五段式固定欄不變形", 0.01)
+				if row != 1:
+					near(cell.dest.size.y, cell.src.size.y * DialogueBox.PANEL_K, "五段式固定列不變形", 0.01)
+				if col % 2 == 1:
+					check(cell.dest.size.x <= cell.src.size.x, "可拉欄不放大（%s → %s）" % [cell.src.size.x, cell.dest.size.x])
+			near(right, lay.panel.end.x, "五段式寬度剛好", 0.01)
+			near(bottom, lay.panel.end.y, "五段式高度剛好", 0.01)
+	# 技能欄在面板範圍裡，所以對話時隱藏（Hud.dialogue_open），面板不往上移（往上會蓋到主角）
+	check(skills.intersects(DialogueBox.layout(0).frame), "（對照）技能欄和面板同一區，對話時要隱藏")
+	# 字幕不壓主角、頭目名字不壓提示（美術總監 P2）
+	near(360.0 + (Night.GROUND_TOP - 420.0) * 1.2, Hud.HERO_FEET_SCREEN_MAX, "主角腳底在畫面上最低 576")
+	for boss_on in [false, true]:
+		var rows := Hud.text_rows(boss_on)
+		var sub := Vector2(float(rows.dialogue), float(rows.dialogue) + Hud.DIALOGUE_SIZE * Hud.LINE_HEIGHT_K)
+		var hint := Vector2(float(rows.hint), float(rows.hint) + Hud.HINT_SIZE * Hud.LINE_HEIGHT_K)
+		check(sub.x >= Hud.HERO_FEET_SCREEN_MAX + 4.0, "字幕在主角腳底下面（頭目戰 %s）" % boss_on)
+		check(sub.y <= hint.x or hint.y <= sub.x, "字幕和提示不重疊（頭目戰 %s）" % boss_on)
+		check(hint.x >= 150.0 + 30.0 * Hud.LINE_HEIGHT_K or hint.x >= Hud.HERO_FEET_SCREEN_MAX, "提示不蓋橫幅")
+		if boss_on:
+			var name_band := Hud.boss_name_band()
+			check(hint.y <= name_band.x or hint.x >= name_band.y, "頭目名字不壓提示")
+			check(sub.y <= name_band.x, "字幕不壓頭目名字")
+
+
+func _test_art_director_fixes() -> void:
+	var g := NightLevel.GATE_TINT
+	check(g.get_luminance() <= 0.5 and g.b > g.r, "石門壓暗到約 0.48 並偏冷（%s）" % g)
+	var f := HitFlash.FLASH_COLOR
+	check(f.r >= f.g and f.g >= f.b and f.b >= 0.75, "受擊閃是暖白，不是正紅（%s）" % f)
+	near(HitFlash.amount(1000.0, 1000.0 + HitFlash.MS), HitFlash.PEAK, "剛被打最亮")
+	check(HitFlash.amount(1090.0, 1090.0) == 0.0 and HitFlash.amount(2000.0, 1090.0) == 0.0, "閃完回原色")
+	check(HitFlash.PEAK < 1.0, "不整隻變成純色")
+	check(HitFlash.material() is ShaderMaterial, "閃光材質建得出來")
+	# 崩落：腳底一直貼著地面（之前沉進地面約 45 px）
+	for half_w in [60.0, 120.0]:
+		for t in [0.0, 400.0, 900.0, 1400.0, EnemyFx.BOSS_FALL_MS]:
+			var fall := EnemyFx.boss_fall(t)
+			check(not fall.has("sink"), "崩落不再往下沉")
+			var rot := float(fall.rot)
+			var lowest := -EnemyFx.tilt_lift(rot, half_w) + half_w * absf(sin(rot))
+			check(absf(lowest) < 0.01, "崩落 %s 毫秒時最低點貼地（%s）" % [t, lowest])
+	check(absf(float(EnemyFx.boss_fall(EnemyFx.BOSS_FALL_MS).rot)) > 0.05, "崩落還是會傾斜")
+	var m := StoneGate.MIST_TINT
+	check(m.b > m.r and StoneGate.MIST_ALPHA <= 0.6, "霧波偏冷、半透明，和白貓分開")
+
+
+func _test_terrain_art() -> void:
+	for key in ["star_spark", "rock_chips", "impact_dust"]:
+		check(FxArt.has(key), "載得到 %s" % key)
+	check(NightLevel.hook_glow_scale(true) > NightLevel.hook_glow_scale(false), "拉墨鉤時光暈變大")
+	check(NightLevel.hook_glow_alpha(false, 0.0) < NightLevel.hook_glow_alpha(true, 0.0), "拉墨鉤時光暈變亮")
+	check(NightLevel.hook_glow_scale(true) <= 1.0, "光暈不放大")
+	for pair in [["crack_wall", NightLevel.CRACK_SRC], ["lotus_block", NightLevel.LOTUS_SRC]]:
+		var path := "res://assets/environment/mechanisms/%s.png" % pair[0]
+		check(ResourceLoader.exists(path), "有 %s" % pair[0])
+		if not ResourceLoader.exists(path):
+			continue
+		var tex: Texture2D = load(path)
+		var src: Rect2 = pair[1]
+		check(Rect2(0, 0, tex.get_width(), tex.get_height()).encloses(src), "%s 取的段在圖裡" % pair[0])
+		var img := tex.get_image()
+		if img == null or img.is_empty():
+			continue
+		if img.is_compressed():
+			img.decompress()
+		var holes := 0
+		for y in range(int(src.position.y), int(src.end.y), 4):
+			for x in range(int(src.position.x), int(src.end.x), 4):
+				if img.get_pixel(x, y).a < 0.9:
+					holes += 1
+		check(holes == 0, "%s 取的段沒有透明洞（後面不墊方框也不會穿幫）：%d" % [pair[0], holes])

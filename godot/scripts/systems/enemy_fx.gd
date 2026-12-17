@@ -61,20 +61,25 @@ static func moth_death(since: float) -> Dictionary:
 	}
 
 
-## 頭目崩落：前 600 毫秒震動越來越小，之後往下沉、變暗
+## 頭目崩落：前 600 毫秒震動越來越小，之後往下壓扁、傾斜、變暗。
+## 腳底一直貼著地面：不再往下沉（之前 sink 34 px 加上傾斜，沉進地面約 45 px），傾斜時用 tilt_lift 抬回地面線
 static func boss_fall(since: float) -> Dictionary:
 	var t := clampf(since / BOSS_FALL_MS, 0.0, 1.0)
 	var shake_t := clampf(since / 600.0, 0.0, 1.0)
 	var sink_t := clampf((since - 450.0) / (BOSS_FALL_MS - 450.0), 0.0, 1.0)
 	return {
 		"shake": 10.0 * (1.0 - shake_t) * sin(since / 22.0),
-		"sink": 34.0 * _ease_out(sink_t),
-		"sy": 1.0 - 0.1 * _ease_out(sink_t),
+		"sy": 1.0 - 0.16 * _ease_out(sink_t),
 		"rot": -0.12 * _ease_out(sink_t),
 		"dim": 1.0 - 0.45 * t,
 		"dust": sink_t,
 		"done": since >= BOSS_FALL_MS,
 	}
+
+
+## 以腳底中心為軸轉 rot 弧度時，底邊較低那一角會沉到地面下 half_width * |sin(rot)|；回傳要往上抬多少
+static func tilt_lift(rot: float, half_width: float) -> float:
+	return absf(sin(rot)) * half_width
 
 
 ## 碎屑：固定的亂數種子算出 count 片碎屑在 since 毫秒時的位置、角度和透明度。

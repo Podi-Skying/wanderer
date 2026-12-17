@@ -25,8 +25,8 @@ const LAMP_ART_SCALE := 0.45
 const THORN_ART_WIDTH := 1004.0
 const GATE_SCALE := 0.5
 const PILLAR_SCALE := 0.58
-## 石門和石柱比守像暗，守像才跳得出來
-const GATE_TINT := Color(0.64, 0.66, 0.66)
+## 石門和石柱比守像暗、偏冷，白色頭目才跳得出來（美術總監 Sprint 1：0.64 灰和白色頭目太接近，改成約 0.48 偏冷）
+const GATE_TINT := Color(0.44, 0.48, 0.54)
 ## 石門圖四邊的透明邊
 const GATE_ART_MARGIN := 24.0
 const GATE_LIT_FADE_MS := 1500.0
@@ -197,6 +197,14 @@ static func gate_center_x(exit_x: float, world_width: float) -> float:
 	return minf(exit_x, world_width - right_extent)
 
 
+## 石門圖案（扣掉四邊透明邊）在世界上的左右範圍
+static func gate_art_span(exit_x: float, world_width: float) -> Vector2:
+	var cx := gate_center_x(exit_x, world_width)
+	var m := FxArt.meta("stone_gate")
+	var ax := FxArt.anchor("stone_gate", "base_center").x
+	return Vector2(cx - (ax - GATE_ART_MARGIN) * GATE_SCALE, cx + (float(m.get("w", 960)) - GATE_ART_MARGIN - ax) * GATE_SCALE)
+
+
 ## 頭目身後的石門：背景層（比守像先畫、壓暗），打倒頭目後發光版在同一個位置淡入
 func _draw_stone_gate() -> void:
 	var at := Vector2(gate_center_x(Night.STONE_GATE_X, Night.WIDTH), G + 4.0)
@@ -206,8 +214,9 @@ func _draw_stone_gate() -> void:
 		FxArt.draw_at(self, "stone_gate_lit", "base_center", at, GATE_SCALE, Color(GATE_TINT, lit))
 
 
-## 存檔燈臺還沒點亮時的呼吸光（相加層）：燈頭一顆星芒、地上一道光條，慢慢明暗
+## 相加層：燈臺的呼吸光、墨鉤的光暈
 func _draw_lamp_breath(layer: CanvasItem) -> void:
+	_draw_hook_glow(layer)
 	for stand in Night.LAMP_STANDS:
 		if lit_lamps.has(stand.id):
 			continue
@@ -295,51 +304,14 @@ func _draw_ground_art(from_x: float, to_x: float) -> void:
 		_draw_piece("stone_right", Vector2(to_x - right_w, G), k)
 
 
-## 流沙、水池、石牆／裂牆、墨鉤（第二夜起）。先用程式畫，之後換 ChatGPT 的圖。
-## 流沙：表面微微起伏，中間往下陷、顏色較深，沙粒慢慢往中心流
-func _draw_quicksand(from_x: float, w: float, deep: bool) -> void:
-	var rim := Color8(0xc9, 0xa8, 0x72, 235)
-	var core := Color8(0x6e, 0x52, 0x30, 240) if deep else Color8(0x94, 0x74, 0x48, 235)
-	var mid_x := from_x + w / 2.0
-	var top: PackedVector2Array = []
-	var steps := maxi(int(w / 16.0), 4)
-	for k in steps + 1:
-		var x := from_x + w * k / steps
-		var edge := absf(x - mid_x) / (w / 2.0)
-		# 兩邊和地面齊平，越往中間越陷
-		var sag := (1.0 - edge * edge) * (10.0 if deep else 6.0)
-		top.append(Vector2(x, G - 2.0 + sag + sin(thorns_now / 420.0 + k * 0.7) * 1.5))
-	var body := top.duplicate()
-	body.append(Vector2(from_x + w, G + 44.0))
-	body.append(Vector2(from_x, G + 44.0))
-	draw_colored_polygon(body, rim)
-	# 深色的中心，往兩側淡出
-	for ring in 4:
-		var t := float(ring) / 4.0
-		var half := w / 2.0 * (0.85 - t * 0.6)
-		var c := rim.lerp(core, 0.35 + t * 0.65)
-		draw_rect(Rect2(mid_x - half, G + 4.0 + t * 6.0, half * 2.0, 40.0 - t * 6.0), Color(c, 0.5))
-	draw_polyline(top, Color(1, 0.93, 0.72, 0.55), 2.0)
-	# 沙粒往中心流
-	for k in int(w / 22.0):
-		var phase := fposmod(thorns_now / 2600.0 + k * 0.37, 1.0)
-		var side := -1.0 if k % 2 == 0 else 1.0
-		var start := mid_x + side * w / 2.0 * (0.9 - float(k % 5) * 0.12)
-		var x := lerpf(start, mid_x, phase)
-		var y := G + 6.0 + float(k % 3) * 9.0 + phase * 8.0
-		draw_line(Vector2(x, y), Vector2(x - side * 7.0, y - 1.0), Color(1, 0.9, 0.65, 0.45 * (1.0 - phase)), 1.5)
-
-
+## 流沙、水池、石牆／裂牆、墨鉤（第二夜起），都用 assets/environment/mechanisms 的圖。
+## 水池底色和水波還是程式畫的（等美術部的寬版墨池圖 ink-pool-wide.png、地形粒子 terrain-particles.png）。
 func _draw_terrain_features() -> void:
 	for zone in Night.QUICKSAND:
-		var w := float(zone.to) - float(zone.from)
-		var deep: bool = zone.deep
-		if mech.has("quicksand"):
-			_draw_quicksand_art(float(zone.from), w, deep)
-		else:
-			_draw_quicksand(float(zone.from), w, deep)
+		_draw_quicksand_art(float(zone.from), float(zone.to) - float(zone.from), bool(zone.deep))
 	for pool in Night.POOLS:
 		var w := float(pool.to) - float(pool.from)
+		# 暫留：水池是坑，池子圖底下沒有東西接，先用深色底；等 ink-pool-wide.png
 		draw_rect(Rect2(pool.from, G + 18.0, w, 160.0), Color(0.1, 0.2, 0.26, 0.85))
 		if mech.has("pool"):
 			# 池子圖左右各多出一點岩岸，水面（圖高 41% 處）對齊 G+18
@@ -347,6 +319,7 @@ func _draw_terrain_features() -> void:
 			var draw_w := w * 1.15
 			var draw_h := draw_w * tex.get_height() / tex.get_width()
 			draw_texture_rect(tex, Rect2(float(pool.from) - w * 0.075, G + 18.0 - draw_h * 0.41, draw_w, draw_h), false)
+		# 暫留：水波線，等 terrain-particles.png 的墨漣漪
 		for k in int(w / 48.0):
 			var x := float(pool.from) + 24.0 + k * 48.0
 			draw_line(Vector2(x - 12.0, G + 20.0 + sin(thorns_now / 500.0 + k) * 2.0), Vector2(x + 12.0, G + 20.0 + sin(thorns_now / 500.0 + k + 1.0) * 2.0), Color(0.75, 0.9, 1.0, 0.4), 2.0)
@@ -355,69 +328,79 @@ func _draw_terrain_features() -> void:
 		var h := float(block.height)
 		var rect := Rect2(block.x, G - h, block.width, h)
 		if broken_blocks.has(i):
-			var t := clampf((thorns_now - float(broken_blocks[i])) / 500.0, 0.0, 1.0)
-			if t < 1.0:
-				draw_rect(rect, Color(0.55, 0.5, 0.42, 0.6 * (1.0 - t)))
+			_draw_block_rubble(rect, thorns_now - float(broken_blocks[i]))
 			continue
 		var key := "crack_wall" if block.breakable else "lotus_block"
 		if mech.has(key):
 			_draw_block_art(key, rect)
-			continue
-		draw_rect(rect, Color8(0x3a, 0x3c, 0x38))
-		draw_rect(rect, Color8(0x6e, 0x6a, 0x5c), false, 2.0)
-		var y := G - h + 30.0
-		while y < G:
-			draw_line(Vector2(block.x, y), Vector2(block.x + float(block.width), y), Color(0, 0, 0, 0.25), 1.0)
-			y += 34.0
-		if block.breakable:
-			# 裂牆：中間一道發亮的裂縫，表示撞得碎
-			var cx := float(block.x) + float(block.width) / 2.0
-			var pts := PackedVector2Array([Vector2(cx, G - h + 20.0), Vector2(cx - 10.0, G - h * 0.65), Vector2(cx + 8.0, G - h * 0.45), Vector2(cx - 6.0, G - h * 0.2), Vector2(cx + 4.0, G - 6.0)])
-			draw_polyline(pts, Color(1.0, 0.8, 0.5, 0.8), 2.0)
 	for i in Night.HOOKS.size():
 		var hook: Dictionary = Night.HOOKS[i]
-		var at := Vector2(hook.x, hook.y)
-		var lit := hook_flash.has(i) and thorns_now - float(hook_flash[i]) < 400.0
 		if mech.has("hook"):
-			# 墨鉤圖：上面的環（圖上 (36,42)，半徑 36）對齊鉤點，縮一半
+			# 墨鉤圖：上面的環（圖上 (36,42)，半徑 36）對齊鉤點，縮一半。
+			# 光暈在相加層（_draw_hook_glow）；垂下的繩子等美術部的 hook-chain.png
 			var tex: Texture2D = mech.hook
 			var k := 0.5
-			draw_circle(at, 30.0, Color(1.0, 0.85, 0.55, 0.35 if lit else 0.1))
-			draw_line(at + Vector2(0, -18), at + Vector2(0, -70), Color(0.2, 0.2, 0.24, 0.8), 2.0)
-			draw_texture_rect(tex, Rect2(at - Vector2(36.0, 42.0) * k, Vector2(tex.get_width(), tex.get_height()) * k), false)
-			continue
-		draw_circle(at, 22.0, Color(0.1, 0.1, 0.14, 0.5))
-		draw_arc(at, 14.0, 0.0, TAU, 24, Color(0.95, 0.9, 0.75, 1.0 if lit else 0.7), 3.0)
-		draw_line(at + Vector2(0, -14), at + Vector2(0, -60), Color(0.2, 0.2, 0.24, 0.8), 2.0)
+			draw_texture_rect(tex, Rect2(Vector2(hook.x, hook.y) - Vector2(36.0, 42.0) * k, Vector2(tex.get_width(), tex.get_height()) * k), false)
 
 
-## 流沙圖橫向拉到流沙區寬度，沙帶中線對齊地面；深流沙壓暗。沙粒照舊往中心流。
+## 墨鉤光暈：assets/fx 的 star_spark（相加），平常淡淡的，拉過去那一下亮起來（之前是 draw_circle）
+func _draw_hook_glow(layer: CanvasItem) -> void:
+	for i in Night.HOOKS.size():
+		var hook: Dictionary = Night.HOOKS[i]
+		var lit := hook_flash.has(i) and thorns_now - float(hook_flash[i]) < 400.0
+		FxArt.draw_at(layer, "star_spark", "hot_spot", Vector2(hook.x, hook.y), hook_glow_scale(lit), Color(1.0, 0.85, 0.55, hook_glow_alpha(lit, thorns_now)), false, -PI / 2.0)
+
+
+static func hook_glow_scale(lit: bool) -> float:
+	return 0.16 if lit else 0.11
+
+
+static func hook_glow_alpha(lit: bool, now: float) -> float:
+	return 0.9 if lit else 0.3 + 0.1 * sin(now / 600.0)
+
+
+## 裂牆碎掉後 600 毫秒：碎石（rock_chips）往兩側噴、掉到地上，牆腳揚起灰塵（impact_dust）。之前是半透明方塊
+const RUBBLE_MS := 600.0
+
+
+func _draw_block_rubble(rect: Rect2, since: float) -> void:
+	if since >= RUBBLE_MS:
+		return
+	var t := clampf(since / RUBBLE_MS, 0.0, 1.0)
+	var base := Vector2(rect.get_center().x, G)
+	var i := 0
+	for bit in EnemyFx.debris(int(rect.position.x) % 97, 6, since, rect.size.x * 1.6, rect.size.y, RUBBLE_MS):
+		FxArt.draw_at(self, "rock_chips", "center", base + bit.pos, 0.16, Color(0.8, 0.78, 0.72, float(bit.alpha)), i % 2 == 0, float(bit.rot) * 0.3)
+		i += 1
+	var a := 0.7 * sin((1.0 - t) * PI * 0.5)
+	for side: float in [-1.0, 1.0]:
+		FxArt.draw_at(self, "impact_dust", "base_center", base + Vector2(side * (20.0 + 50.0 * t), 2.0), lerpf(0.3, 0.42, t), Color(0.78, 0.74, 0.66, a), side < 0.0)
+
+
+## 流沙圖橫向拉到流沙區寬度，沙帶中線對齊地面；深流沙壓暗。
+## 底下就是地面石塊（流沙都在地面段上），不再墊一塊程式畫的沙色方塊；沙粒動態等 terrain-particles.png
 func _draw_quicksand_art(from_x: float, w: float, deep: bool) -> void:
+	if not mech.has("quicksand"):
+		return
 	var tex: Texture2D = mech.quicksand
 	var draw_w := w + 60.0
 	var draw_h := clampf(draw_w * tex.get_height() / tex.get_width(), 60.0, 110.0)
-	draw_rect(Rect2(from_x, G + 10.0, w, 40.0), Color8(0x5e, 0x46, 0x2a) if deep else Color8(0x8a, 0x6c, 0x44))
 	var tint := Color(0.72, 0.62, 0.52) if deep else Color(0.95, 0.9, 0.82)
 	draw_texture_rect(tex, Rect2(from_x - 30.0, G + 8.0 - draw_h * 0.55, draw_w, draw_h), false, tint)
-	var mid_x := from_x + w / 2.0
-	for k in int(w / 22.0):
-		var phase := fposmod(thorns_now / 2600.0 + k * 0.37, 1.0)
-		var side := -1.0 if k % 2 == 0 else 1.0
-		var start := mid_x + side * w / 2.0 * (0.9 - float(k % 5) * 0.12)
-		var x := lerpf(start, mid_x, phase)
-		var y := G - 2.0 + float(k % 3) * 6.0 + phase * 6.0
-		draw_line(Vector2(x, y), Vector2(x - side * 7.0, y - 1.0), Color(1, 0.9, 0.65, 0.45 * (1.0 - phase)), 1.5)
 
 
-## 石塊和裂牆：圖寬對齊石塊寬，往上一層一層疊到石塊高度（裂牆取中間一段發亮的裂縫）
+## 石塊和裂牆：圖寬對齊石塊寬，往上一層一層疊到石塊高度。
+## 只取圖裡完全不透明的一段（裂牆取發亮的裂縫、蓮花石取石身），疊起來中間不會透出背景，
+## 所以後面不再墊深色方框（美術總監 Sprint 1 P2）。接縫還看得出來，等直式整張圖 crack-wall-tall.png、lotus-block-tall.png
+const CRACK_SRC := Rect2(132, 32, 70, 130)
+const LOTUS_SRC := Rect2(33, 18, 157, 140)
+
+
 func _draw_block_art(key: String, rect: Rect2) -> void:
 	var tex: Texture2D = mech[key]
-	var src := Rect2(0, 0, tex.get_width(), tex.get_height())
-	if key == "crack_wall":
-		src = Rect2(tex.get_width() * 0.4, 20.0, 70.0, 130.0)
+	var src := CRACK_SRC if key == "crack_wall" else LOTUS_SRC
 	var tile_h := rect.size.x * src.size.y / src.size.x
 	var n := maxi(1, roundi(rect.size.y / tile_h))
 	var each := rect.size.y / n
-	draw_rect(rect, Color(0.12, 0.12, 0.12, 0.6))
 	for k in n:
 		draw_texture_rect_region(tex, Rect2(rect.position.x - 4.0, rect.end.y - each * (k + 1), rect.size.x + 8.0, each), src)
