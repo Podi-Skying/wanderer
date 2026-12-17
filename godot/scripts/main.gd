@@ -147,7 +147,9 @@ func _ready() -> void:
 	hud = Hud.new()
 	add_child(hud)
 	hud.subtitle_backing = Hud.SUBTITLE_BACKING_NIGHTS.has(Night.index + 1)
-	hud.show_banner("%s　%s" % [Night.def.ordinal, Night.def.area], 0.0, 3200.0)
+	# 讀檔接結尾時不放這一夜的標題（對話時橫幅暫停，會等到結局畫面才冒出來）
+	if not plan.outro:
+		hud.show_banner("%s　%s" % [Night.def.ordinal, Night.def.area], 0.0, 3200.0)
 	if resumed and not plan.outro:
 		hud.show_hint("繼續上次的旅程　・　按 Backspace 從第一夜重新開始", 0.0, 6000.0)
 	elif resumed:

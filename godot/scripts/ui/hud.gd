@@ -80,7 +80,8 @@ var _dialogue: Label
 var _banner: Label
 var _center: Label
 var _corner: Label
-var _backing: Control
+## 字幕、提示、橫幅各一個底（各自一份 shader 參數，所以分開三個 Control），只有落在地面帶時才畫
+var _backings: Array = []
 var _banner_size := BANNER_SIZE
 
 
@@ -110,17 +111,19 @@ func _ready() -> void:
 	# 字幕的淡深色底（第七夜）：畫在字的後面
 	if ResourceLoader.exists(DialogueBox.PANEL_DIR + "dialogue_panel.png"):
 		ui["panel"] = load(DialogueBox.PANEL_DIR + "dialogue_panel.png")
-	_backing = Control.new()
-	_backing.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_backing.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_backing.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	var shader := Shader.new()
 	shader.code = BACKING_SHADER
-	var mat := ShaderMaterial.new()
-	mat.shader = shader
-	_backing.material = mat
-	_backing.draw.connect(_draw_backing)
-	add_child(_backing)
+	for i in 3:
+		var back := Control.new()
+		back.set_anchors_preset(Control.PRESET_FULL_RECT)
+		back.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		back.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+		var mat := ShaderMaterial.new()
+		mat.shader = shader
+		back.material = mat
+		back.draw.connect(_draw_backing.bind(back, i))
+		add_child(back)
+		_backings.append(back)
 	var rows := text_rows(false)
 	_hint = _make_label(Vector2(0, rows.hint), HINT_SIZE, Color(0.95, 0.9, 0.78))
 	_dialogue = _make_label(Vector2(0, rows.dialogue), DIALOGUE_SIZE, Color(1, 0.96, 0.86))
@@ -256,7 +259,8 @@ func tick(now: float) -> void:
 		_corner.size = cr.size
 		_corner.modulate.a = ca
 	_bars.queue_redraw()
-	_backing.queue_redraw()
+	for back in _backings:
+		back.queue_redraw()
 
 
 func _draw_bars() -> void:
@@ -296,10 +300,14 @@ static func ground_row_pick(banner_on: bool, hint_on: bool, line_on: bool) -> St
 	return ""
 
 
-## 字幕淡深色底的範圍：以字幕那一行為中心、高 BACKING_H，寬度跟著字
-static func subtitle_backing_rect(text_w: float, row_y: float = 582.0) -> Rect2:
+## 字幕淡深色底的範圍：以那一行字為中心、高 BACKING_H，寬度跟著字
+static func subtitle_backing_rect(text_w: float, row_y: float = 582.0, font_size: int = DIALOGUE_SIZE) -> Rect2:
 	var w := clampf(text_w + BACKING_PAD * 2.0, 200.0, 1160.0)
-	var cy := row_y + DIALOGUE_SIZE * LINE_HEIGHT_K / 2.0
+	var cy := row_y + font_size * LINE_HEIGHT_K / 2.0
+	# 和左下技能欄同一高度時（沒有頭目時的提示行）寬度收窄，不蓋到技能欄
+	var skills := skill_bar_rect()
+	if cy + BACKING_H / 2.0 > skills.position.y:
+		w = minf(w, 2.0 * (640.0 - skills.end.x - 8.0))
 	return Rect2(640.0 - w / 2.0, cy - BACKING_H / 2.0, w, BACKING_H)
 
 
@@ -312,21 +320,26 @@ static func subtitle_backing_src(dest: Rect2) -> Rect2:
 	return Rect2(c.x - src_w / 2.0, c.y - src_h / 2.0, src_w, src_h)
 
 
-func _draw_backing() -> void:
-	if not subtitle_backing or not _dialogue.visible or _dialogue.text == "" or not ui.has("panel"):
+## 第 which 個底：0 字幕、1 提示、2 橫幅。只在這一夜要加底、那行字看得到、而且落在地面帶（主角腳底以下）時畫
+func _draw_backing(back: Control, which: int) -> void:
+	if not subtitle_backing or not ui.has("panel"):
 		return
-	var font: Font = _dialogue.get_theme_font("font")
+	var label: Label = [_dialogue, _hint, _banner][which]
+	var font_size: int = [DIALOGUE_SIZE, HINT_SIZE, _banner_size][which]
+	if not label.visible or label.text == "" or label.position.y < HERO_FEET_SCREEN_MAX:
+		return
+	var font: Font = label.get_theme_font("font")
 	if font == null:
 		font = ThemeDB.fallback_font
-	var w := minf(font.get_string_size(_dialogue.text, HORIZONTAL_ALIGNMENT_LEFT, -1, DIALOGUE_SIZE).x, 1120.0)
-	var dest := subtitle_backing_rect(w, _dialogue.position.y)
+	var w := minf(font.get_string_size(label.text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x, 1120.0)
+	var dest := subtitle_backing_rect(w, label.position.y, font_size)
 	var src := subtitle_backing_src(dest)
 	var tex: Texture2D = ui.panel
-	var size := tex.get_size()
-	var mat := _backing.material as ShaderMaterial
-	mat.set_shader_parameter("region", Vector4(src.position.x / size.x, src.position.y / size.y, src.size.x / size.x, src.size.y / size.y))
+	var tex_size := tex.get_size()
+	var mat := back.material as ShaderMaterial
+	mat.set_shader_parameter("region", Vector4(src.position.x / tex_size.x, src.position.y / tex_size.y, src.size.x / tex_size.x, src.size.y / tex_size.y))
 	mat.set_shader_parameter("alpha", BACKING_ALPHA)
-	_backing.draw_texture_rect_region(tex, dest, src)
+	back.draw_texture_rect_region(tex, dest, src)
 
 
 ## 頭目名字字的上下範圍（_draw_boss_bar 畫在血條上方，基線 BOSS_BAR_Y − 34）

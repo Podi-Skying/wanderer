@@ -1524,6 +1524,10 @@ func _test_flash_and_subtitle_backing() -> void:
 		var ky := dest.size.y / src.size.y
 		check(kx <= 1.001 and ky <= 1.001, "不放大（%s, %s）" % [kx, ky])
 		near(kx, ky, "等比例，不變形", 0.01)
+	# 沒有頭目時提示那一行（626）的底不蓋左下技能欄
+	var hint_y := float(Hud.text_rows(false).hint)
+	for w in [300.0, 900.0, 1120.0]:
+		check(not Hud.subtitle_backing_rect(w, hint_y, Hud.HINT_SIZE).intersects(Hud.skill_bar_rect()), "提示的底不蓋技能欄（%s）" % w)
 
 
 ## QA 複驗 P2：稻草人血條是 draw_rect。改成 bar_short 框＋框上橫桿染色當填色
