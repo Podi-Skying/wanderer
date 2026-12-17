@@ -86,6 +86,8 @@ var hero_rect := Rect2()
 var opened_at := 0.0
 ## 目前這組選項是什麼時候出現的（-1 = 現在沒有選項）；哪個節點的選項
 var choices_at := -1.0
+## 目前這句是什麼時候出現的（截圖用：等面板畫好再拍）
+var node_at := 0.0
 var _choice_node := ""
 ## 換行結果快取（同一句每格要量好幾次）
 var _wrap_cache := {}
@@ -211,6 +213,7 @@ func open(d: Dialogue, now: float, hero: Rect2 = Rect2()) -> void:
 	dialogue.start()
 	selected = 0
 	opened_at = now
+	node_at = now
 	choices_at = -1.0
 	_choice_node = ""
 	_mark_choices(now)
@@ -294,6 +297,7 @@ func _confirm(now: float) -> void:
 	else:
 		dialogue.choose(clampi(selected, 0, dialogue.choices().size() - 1))
 		selected = 0
+	node_at = now
 	# 下一個節點若有選項，從現在開始算防連按時間
 	_mark_choices(now)
 
@@ -480,6 +484,13 @@ func _draw_choice_bar(c: CanvasItem, dest: Rect2) -> void:
 	c.draw_texture_rect_region(tex, Rect2(dest.position, Vector2(el, dest.size.y)), Rect2(0, 0, edge, h))
 	c.draw_texture_rect_region(tex, Rect2(dest.position.x + el, dest.position.y, dest.size.x - el - er, dest.size.y), Rect2(edge, 0, w - edge - edge_r, h))
 	c.draw_texture_rect_region(tex, Rect2(dest.end.x - er, dest.position.y, er, dest.size.y), Rect2(w - edge_r, 0, edge_r, h))
+
+
+## 目前這句台詞換成幾行（沒開就 0）
+func text_lines() -> int:
+	if not is_open():
+		return 0
+	return _wrapped(String(dialogue.node().get("text", ""))).size()
 
 
 ## 這句台詞換好的行（快取）

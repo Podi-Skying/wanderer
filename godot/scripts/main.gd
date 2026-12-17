@@ -839,6 +839,12 @@ func _process(_delta: float) -> void:
 		var shell_image := get_viewport().get_texture().get_image()
 		if shell_image != null:
 			shell_image.save_png("%s/nightshell.png" % shot_dir)
+	# 對話框長句換行（#32）：第一次出現換成兩行以上的台詞，那句出現 100 毫秒後（面板畫好了）存一張原尺寸 dialogue.png
+	if not dialogue_shot_done and dialogue_box.is_open() and dialogue_box.text_lines() >= 2 and now - dialogue_box.node_at >= 100.0:
+		dialogue_shot_done = true
+		var dialogue_image := get_viewport().get_texture().get_image()
+		if dialogue_image != null:
+			dialogue_image.save_png("%s/dialogue.png" % shot_dir)
 	if frame in SHOT_FRAMES or _doll_in_view() or _fx_in_view():
 		if shots_taken.has(frame):
 			return
@@ -850,6 +856,7 @@ func _process(_delta: float) -> void:
 
 ## 截圖用：第一次有稻草傀儡走進鏡頭時多截一張，確認它的圖有載入
 var doll_shot_done := false
+var dialogue_shot_done := false
 ## 截圖用：夜殼這次長出來的時間（-1 = 現在沒有夜殼）、拍過了沒
 var shell_seen_at := -1.0
 var nightshell_shot_done := false

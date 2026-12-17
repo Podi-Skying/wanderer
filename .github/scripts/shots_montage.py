@@ -60,6 +60,10 @@ if shell_path.exists():
     print(f"NIGHTSHELL_STATS {prefix}nightshell mean_rgb={mean} clipped={hot:.4f}")
 else:
     print(f"NIGHTSHELL_STATS {prefix}nightshell 沒有拍到")
+# 對話框長句（#32）：main.gd 第一次出現兩行以上的台詞時存的原尺寸 dialogue.png，檢查換行、不超出面板
+dialogue_path = Path(sys.argv[1]) / "dialogue.png"
+if dialogue_path.exists():
+    outputs.append(("dialogue", Image.open(dialogue_path).convert("RGB")))
 for name, img in outputs:
     buf = io.BytesIO()
     img.save(buf, "JPEG", quality=72)
