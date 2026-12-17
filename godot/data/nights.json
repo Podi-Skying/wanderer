@@ -1,0 +1,2621 @@
+[
+ {
+  "index": 0,
+  "id": "mist-forest",
+  "ordinal": "第一夜",
+  "area": "霧林邊境",
+  "storyteller": "守林人莫倫",
+  "story": "霧中的石門",
+  "palette": {
+   "sky": 726040,
+   "far_tint": 16777215,
+   "mid_tint": 16777215,
+   "fog_tint": 16777215,
+   "ground": 1317916,
+   "ground_top": 2372398,
+   "ground_line": 7311220,
+   "grass": 5600611,
+   "ledge": 2894372,
+   "ledge_line": 11112546,
+   "attack": 9277834,
+   "darkness": 0.58
+  },
+  "width": 6400,
+  "ground_top": 600,
+  "hero_start_x": 160,
+  "arena_left": 5120,
+  "arena_right": 6400,
+  "arena_gate_x": 5180,
+  "boss_x": 6020,
+  "exit_x": 6250,
+  "ground": [
+   {
+    "from": 0,
+    "to": 900
+   },
+   {
+    "from": 1040,
+    "to": 2620
+   },
+   {
+    "from": 3220,
+    "to": 6400
+   }
+  ],
+  "ledges": [
+   {
+    "x": 1900,
+    "y": 470,
+    "width": 180
+   },
+   {
+    "x": 3600,
+    "y": 460,
+    "width": 200
+   },
+   {
+    "x": 3880,
+    "y": 360,
+    "width": 160
+   },
+   {
+    "x": 4560,
+    "y": 470,
+    "width": 180
+   }
+  ],
+  "veiled": [
+   {
+    "x": 2690,
+    "y": 530,
+    "width": 130
+   },
+   {
+    "x": 2880,
+    "y": 480,
+    "width": 130
+   },
+   {
+    "x": 3060,
+    "y": 520,
+    "width": 130
+   }
+  ],
+  "thorns": [
+   {
+    "x": 1450,
+    "width": 110
+   },
+   {
+    "x": 4180,
+    "width": 90
+   }
+  ],
+  "quicksand": [],
+  "blocks": [],
+  "pools": [],
+  "hooks": [],
+  "lamps": [
+   {
+    "id": "moren-lamp",
+    "x": 3400,
+    "name": "守林人莫倫的燈臺",
+    "lines": [
+     "莫倫：「白貓，你也是從沙城那邊被夜吹過來的吧。」",
+     "莫倫：「燈臺會記住你走到哪。倒下了，燈會帶你回來。」",
+     "莫倫：「前面的蛾會撲向舉起的燈，別一直舉著。」"
+    ]
+   },
+   {
+    "id": "gate-lamp",
+    "x": 4860,
+    "name": "石門前的燈臺",
+    "lines": [
+     "說書人的字跡刻在燈座上：「守門的石頭，只怕光照進它的心。」"
+    ]
+   }
+  ],
+  "hints": [
+   {
+    "x": 520,
+    "text": "Space 跳躍　・　按久一點跳得更高",
+    "pad_text": "A 跳躍　・　按久一點跳得更高"
+   },
+   {
+    "x": 1250,
+    "text": "Shift 閃避　・　閃避瞬間不會受傷，可以穿過荊棘",
+    "pad_text": "LB 閃避　・　閃避瞬間不會受傷，可以穿過荊棘"
+   },
+   {
+    "x": 1850,
+    "text": "X 提燈斬　・　連按三下打出三段連擊",
+    "pad_text": "X 提燈斬　・　連按三下打出三段連擊"
+   },
+   {
+    "x": 2450,
+    "text": "按住 V 舉燈　・　燈光會照出沙文鋪成的路",
+    "pad_text": "按住 RT 舉燈　・　燈光會照出沙文鋪成的路"
+   },
+   {
+    "x": 4300,
+    "text": "有夜殼的敵人打不動　・　舉燈照它 1.2 秒，殼就會碎",
+    "pad_text": "有夜殼的敵人打不動　・　舉燈照它 1.2 秒，殼就會碎"
+   }
+  ],
+  "enemies": [
+   {
+    "archetype": {
+     "id": "fog-straw-doll",
+     "name": "霧林草偶",
+     "max_health": 42,
+     "patrol_speed": 55,
+     "chase_speed": 120,
+     "aggro_range": 420,
+     "attack_range": 120,
+     "hit_reach": 130,
+     "windup_ms": 520,
+     "recover_ms": 650,
+     "attack_damage": 10,
+     "contact_damage": 6,
+     "lunge_px": 46,
+     "shelled": false,
+     "hit_stagger_ms": 260,
+     "lamp_shards": 1,
+     "star_sand": 3
+    },
+    "x": 2250,
+    "home_left": 2080,
+    "home_right": 2520,
+    "scale": 1,
+    "look": {
+     "texture": "fog-straw-doll-model",
+     "height": 160
+    }
+   },
+   {
+    "archetype": {
+     "id": "fog-straw-doll",
+     "name": "霧林草偶",
+     "max_health": 42,
+     "patrol_speed": 55,
+     "chase_speed": 120,
+     "aggro_range": 420,
+     "attack_range": 120,
+     "hit_reach": 130,
+     "windup_ms": 520,
+     "recover_ms": 650,
+     "attack_damage": 10,
+     "contact_damage": 6,
+     "lunge_px": 46,
+     "shelled": false,
+     "hit_stagger_ms": 260,
+     "lamp_shards": 1,
+     "star_sand": 3
+    },
+    "x": 3760,
+    "home_left": 3560,
+    "home_right": 4100,
+    "scale": 1,
+    "look": {
+     "texture": "fog-straw-doll-model",
+     "height": 160
+    }
+   },
+   {
+    "archetype": {
+     "id": "mist-shelled-doll",
+     "name": "霧殼草偶",
+     "max_health": 70,
+     "patrol_speed": 55,
+     "chase_speed": 100,
+     "aggro_range": 420,
+     "attack_range": 120,
+     "hit_reach": 130,
+     "windup_ms": 640,
+     "recover_ms": 650,
+     "attack_damage": 14,
+     "contact_damage": 6,
+     "lunge_px": 60,
+     "shelled": true,
+     "hit_stagger_ms": 180,
+     "lamp_shards": 2,
+     "star_sand": 6
+    },
+    "x": 4500,
+    "home_left": 4320,
+    "home_right": 4760,
+    "scale": 1.25,
+    "look": {
+     "texture": "fog-straw-doll-model",
+     "height": 160
+    }
+   }
+  ],
+  "moths": [
+   {
+    "x": 3520,
+    "y": 380
+   },
+   {
+    "x": 4020,
+    "y": 300
+   }
+  ],
+  "boss": {
+   "def": {
+    "id": "stone-gate-sentinel",
+    "name": "石門守像",
+    "max_health": 450,
+    "phase_two_at": 0.6,
+    "phase_three_at": 0.3,
+    "awakening_ms": 1600,
+    "roar_ms": 1100,
+    "kneel_ms": 1500,
+    "shell_break_ms": 1200,
+    "shell_regrow_ms": 5000,
+    "shell_in_phase_two": true,
+    "idle_gap_ms": [
+     1100,
+     900,
+     750
+    ],
+    "recover_ms": 700,
+    "attacks": {
+     "slam": {
+      "windup_ms": [
+       560,
+       500,
+       460
+      ],
+      "damage": [
+       18,
+       18,
+       22
+      ],
+      "count": [
+       1,
+       1,
+       1
+      ],
+      "reach": 360
+     },
+     "rockfall": {
+      "windup_ms": [
+       750,
+       750,
+       750
+      ],
+      "damage": [
+       15,
+       15,
+       15
+      ],
+      "count": [
+       3,
+       3,
+       5
+      ],
+      "reach": 0
+     },
+     "mist_wave": {
+      "windup_ms": [
+       650,
+       650,
+       650
+      ],
+      "damage": [
+       18,
+       18,
+       18
+      ],
+      "count": [
+       1,
+       1,
+       1
+      ],
+      "reach": 0
+     }
+    },
+    "patterns": [
+     [
+      "slam",
+      "rockfall",
+      "slam",
+      "rockfall"
+     ],
+     [
+      "slam",
+      "mist_wave",
+      "rockfall"
+     ],
+     [
+      "rockfall",
+      "slam",
+      "mist_wave"
+     ]
+    ],
+    "big_moves": [
+     "slam",
+     "mist_wave"
+    ]
+   },
+   "look": {
+    "texture": "stone-gate-sentinel-model",
+    "height": 360,
+    "tint": 9081232
+   },
+   "lines": {
+    "intro": [
+     "石門守像：「……燈。又是一盞想穿過門的燈。」",
+     "石門守像：「說書人沒說完的故事，不准任何人讀下去。」"
+    ],
+    "phase_two": "石門守像的門心長出夜殼　・　舉燈照它",
+    "phase_three": "石門守像：「門……要塌了……」",
+    "ending": [
+     "燈火照進石門的縫，門上的沙文一行一行亮起來。",
+     "說書人的字：「第一夜，白貓穿過了霧。門後的路，通往停在第一千夜的沙城。」",
+     "獲得篇章　《石門之息》"
+    ]
+   }
+  },
+  "reward": "mistStep",
+  "chapter_id": "stone-gate-breath"
+ },
+ {
+  "index": 1,
+  "id": "quicksand-road",
+  "ordinal": "第二夜",
+  "area": "流沙古道",
+  "storyteller": "駝鈴商隊",
+  "story": "沒有終點的商路",
+  "palette": {
+   "sky": 1709070,
+   "far_tint": 14924170,
+   "mid_tint": 13606764,
+   "fog_tint": 15254670,
+   "ground": 2760469,
+   "ground_top": 4929058,
+   "ground_line": 13015646,
+   "grass": 9202239,
+   "ledge": 3812380,
+   "ledge_line": 14200944,
+   "attack": 14266986,
+   "darkness": 0.5
+  },
+  "width": 6000,
+  "ground_top": 600,
+  "hero_start_x": 160,
+  "arena_left": 4720,
+  "arena_right": 6000,
+  "arena_gate_x": 4780,
+  "boss_x": 5620,
+  "exit_x": 5850,
+  "ground": [
+   {
+    "from": 0,
+    "to": 1900
+   },
+   {
+    "from": 2280,
+    "to": 4000
+   },
+   {
+    "from": 4240,
+    "to": 6000
+   }
+  ],
+  "ledges": [
+   {
+    "x": 2700,
+    "y": 470,
+    "width": 180
+   },
+   {
+    "x": 3300,
+    "y": 470,
+    "width": 160
+   }
+  ],
+  "veiled": [],
+  "thorns": [
+   {
+    "x": 3700,
+    "width": 100
+   }
+  ],
+  "quicksand": [
+   {
+    "from": 1200,
+    "to": 1650,
+    "deep": false
+   },
+   {
+    "from": 2900,
+    "to": 3250,
+    "deep": false
+   }
+  ],
+  "blocks": [],
+  "pools": [],
+  "hooks": [],
+  "lamps": [
+   {
+    "id": "caravan-lamp",
+    "x": 2500,
+    "name": "駝鈴商隊的營火",
+    "lines": [
+     "商隊的老嚮導：「白貓，這條路我們走了一千夜，還是沒走到盡頭。」",
+     "老嚮導：「鈴駝之主說，商路不能有終點，有終點的故事就會被忘記。」",
+     "老嚮導：「流沙會拖住腳。等你打贏祂，沙就認得你了。」"
+    ]
+   },
+   {
+    "id": "dune-lamp",
+    "x": 4480,
+    "name": "沙丘上的燈臺",
+    "lines": [
+     "燈座上的字：「駱駝的鈴響三聲，就是祂要衝過來了。」"
+    ]
+   }
+  ],
+  "hints": [
+   {
+    "x": 1150,
+    "text": "流沙會拖慢腳步，跳躍也變低",
+    "pad_text": "流沙會拖慢腳步，跳躍也變低"
+   },
+   {
+    "x": 1780,
+    "text": "霧行　・　在空中按 Shift，閃避跨過大缺口",
+    "pad_text": "霧行　・　在空中按 LB，閃避跨過大缺口"
+   },
+   {
+    "x": 4600,
+    "text": "鈴駝之主的衝撞貼著地面　・　跳起來就能躲過",
+    "pad_text": "鈴駝之主的衝撞貼著地面　・　跳起來就能躲過"
+   }
+  ],
+  "enemies": [
+   {
+    "archetype": {
+     "id": "sand-doll",
+     "name": "沙紋草偶",
+     "max_health": 50,
+     "patrol_speed": 55,
+     "chase_speed": 120,
+     "aggro_range": 420,
+     "attack_range": 120,
+     "hit_reach": 130,
+     "windup_ms": 520,
+     "recover_ms": 650,
+     "attack_damage": 11,
+     "contact_damage": 6,
+     "lunge_px": 46,
+     "shelled": false,
+     "hit_stagger_ms": 260,
+     "lamp_shards": 1,
+     "star_sand": 3
+    },
+    "look": {
+     "texture": "fog-straw-doll-model",
+     "height": 160
+    },
+    "x": 900,
+    "home_left": 680,
+    "home_right": 1120,
+    "scale": 1
+   },
+   {
+    "archetype": {
+     "id": "bell-thief",
+     "name": "駝鈴盜",
+     "max_health": 58,
+     "patrol_speed": 55,
+     "chase_speed": 150,
+     "aggro_range": 420,
+     "attack_range": 120,
+     "hit_reach": 130,
+     "windup_ms": 480,
+     "recover_ms": 650,
+     "attack_damage": 12,
+     "contact_damage": 6,
+     "lunge_px": 80,
+     "shelled": false,
+     "hit_stagger_ms": 260,
+     "lamp_shards": 1,
+     "star_sand": 4
+    },
+    "look": {
+     "texture": "forest-goblin-model",
+     "height": 170,
+     "tint": 14203278
+    },
+    "x": 3050,
+    "home_left": 2830,
+    "home_right": 3270,
+    "scale": 1
+   },
+   {
+    "archetype": {
+     "id": "bell-thief",
+     "name": "駝鈴盜",
+     "max_health": 58,
+     "patrol_speed": 55,
+     "chase_speed": 150,
+     "aggro_range": 420,
+     "attack_range": 120,
+     "hit_reach": 130,
+     "windup_ms": 480,
+     "recover_ms": 650,
+     "attack_damage": 12,
+     "contact_damage": 6,
+     "lunge_px": 80,
+     "shelled": false,
+     "hit_stagger_ms": 260,
+     "lamp_shards": 1,
+     "star_sand": 4
+    },
+    "look": {
+     "texture": "forest-goblin-model",
+     "height": 170,
+     "tint": 14203278
+    },
+    "x": 3850,
+    "home_left": 3710,
+    "home_right": 3990,
+    "scale": 1
+   },
+   {
+    "archetype": {
+     "id": "sand-shell-doll",
+     "name": "沙殼草偶",
+     "max_health": 70,
+     "patrol_speed": 55,
+     "chase_speed": 100,
+     "aggro_range": 420,
+     "attack_range": 120,
+     "hit_reach": 130,
+     "windup_ms": 640,
+     "recover_ms": 650,
+     "attack_damage": 14,
+     "contact_damage": 6,
+     "lunge_px": 60,
+     "shelled": true,
+     "hit_stagger_ms": 180,
+     "lamp_shards": 2,
+     "star_sand": 6
+    },
+    "look": {
+     "texture": "fog-straw-doll-model",
+     "height": 160,
+     "tint": 12625280
+    },
+    "x": 4300,
+    "home_left": 4180,
+    "home_right": 4420,
+    "scale": 1.2
+   }
+  ],
+  "moths": [
+   {
+    "x": 3400,
+    "y": 360
+   },
+   {
+    "x": 4100,
+    "y": 330
+   }
+  ],
+  "boss": {
+   "def": {
+    "id": "bell-camel-lord",
+    "name": "鈴駝之主",
+    "max_health": 520,
+    "phase_two_at": 0.6,
+    "phase_three_at": 0.3,
+    "awakening_ms": 1500,
+    "roar_ms": 1100,
+    "kneel_ms": 1400,
+    "shell_break_ms": 1200,
+    "shell_regrow_ms": 5000,
+    "shell_in_phase_two": true,
+    "idle_gap_ms": [
+     1050,
+     880,
+     720
+    ],
+    "recover_ms": 700,
+    "attacks": {
+     "charge": {
+      "windup_ms": [
+       700,
+       620,
+       560
+      ],
+      "damage": [
+       18,
+       20,
+       24
+      ],
+      "count": [
+       1,
+       1,
+       1
+      ],
+      "reach": 0
+     },
+     "rockfall": {
+      "windup_ms": [
+       760,
+       720,
+       700
+      ],
+      "damage": [
+       14,
+       14,
+       16
+      ],
+      "count": [
+       3,
+       4,
+       5
+      ],
+      "reach": 0
+     },
+     "volley": {
+      "windup_ms": [
+       620,
+       560,
+       520
+      ],
+      "damage": [
+       12,
+       12,
+       14
+      ],
+      "count": [
+       3,
+       3,
+       5
+      ],
+      "reach": 0
+     }
+    },
+    "patterns": [
+     [
+      "charge",
+      "rockfall",
+      "charge",
+      "volley"
+     ],
+     [
+      "charge",
+      "volley",
+      "rockfall"
+     ],
+     [
+      "volley",
+      "charge",
+      "rockfall",
+      "charge"
+     ]
+    ],
+    "big_moves": [
+     "charge"
+    ]
+   },
+   "look": {
+    "texture": "ancient-guardian-model",
+    "height": 340,
+    "tint": 14200956
+   },
+   "lines": {
+    "intro": [
+     "鈴駝之主：「又一個想走到盡頭的旅人。」",
+     "鈴駝之主：「商路不能結束。結束了，誰還記得我們？」"
+    ],
+    "phase_two": "鈴駝之主的鈴鐺結出夜殼　・　舉燈照它",
+    "phase_three": "鈴駝之主：「鈴聲……越來越遠了……」",
+    "ending": [
+     "最後一聲駝鈴落進沙裡，商路的盡頭亮起一盞燈。",
+     "說書人的字：「第二夜，白貓走到了商路的盡頭。原來盡頭不是結束，是到了。」",
+     "獲得能力　《沙行》"
+    ]
+   }
+  },
+  "reward": "sandWalk",
+  "chapter_id": null
+ },
+ {
+  "index": 2,
+  "id": "sunken-gate",
+  "ordinal": "第三夜",
+  "area": "沉沙門",
+  "storyteller": "斷弦說書人哈希姆",
+  "story": "影偶戲",
+  "palette": {
+   "sky": 1249047,
+   "far_tint": 11901608,
+   "mid_tint": 10323092,
+   "fog_tint": 13215672,
+   "ground": 1906205,
+   "ground_top": 3811892,
+   "ground_line": 11569824,
+   "grass": 7230566,
+   "ledge": 3154988,
+   "ledge_line": 13213876,
+   "attack": 12159696,
+   "darkness": 0.62
+  },
+  "width": 6200,
+  "ground_top": 600,
+  "hero_start_x": 160,
+  "arena_left": 4920,
+  "arena_right": 6200,
+  "arena_gate_x": 4980,
+  "boss_x": 5820,
+  "exit_x": 6050,
+  "ground": [
+   {
+    "from": 0,
+    "to": 2600
+   },
+   {
+    "from": 2980,
+    "to": 3500
+   },
+   {
+    "from": 4100,
+    "to": 6200
+   }
+  ],
+  "ledges": [
+   {
+    "x": 2200,
+    "y": 470,
+    "width": 160
+   },
+   {
+    "x": 4400,
+    "y": 470,
+    "width": 180
+   }
+  ],
+  "veiled": [
+   {
+    "x": 3570,
+    "y": 530,
+    "width": 130
+   },
+   {
+    "x": 3760,
+    "y": 480,
+    "width": 130
+   },
+   {
+    "x": 3950,
+    "y": 520,
+    "width": 130
+   }
+  ],
+  "thorns": [
+   {
+    "x": 1100,
+    "width": 100
+   },
+   {
+    "x": 4650,
+    "width": 90
+   }
+  ],
+  "quicksand": [
+   {
+    "from": 1400,
+    "to": 1900,
+    "deep": true
+   }
+  ],
+  "blocks": [],
+  "pools": [],
+  "hooks": [],
+  "lamps": [
+   {
+    "id": "gate-lamp-3",
+    "x": 2350,
+    "name": "沉沙門下的燈臺",
+    "lines": [
+     "牆上的影子在演一齣戲，演到一半就停了。",
+     "影子：「哈希姆的琴弦斷了，故事就卡在這裡。」"
+    ]
+   },
+   {
+    "id": "stage-lamp",
+    "x": 4500,
+    "name": "影偶戲台邊的燈",
+    "lines": [
+     "戲台的布幕寫著：「影子會先動，人才會動。看影子。」"
+    ]
+   }
+  ],
+  "hints": [
+   {
+    "x": 1300,
+    "text": "深流沙會把你吞下去　・　沙行讓你走得過去",
+    "pad_text": "深流沙會把你吞下去　・　沙行讓你走得過去"
+   },
+   {
+    "x": 3420,
+    "text": "按住 V 舉燈　・　照出沙文平台",
+    "pad_text": "按住 RT 舉燈　・　照出沙文平台"
+   }
+  ],
+  "enemies": [
+   {
+    "archetype": {
+     "id": "shadow-puppet",
+     "name": "斷線影偶",
+     "max_health": 64,
+     "patrol_speed": 55,
+     "chase_speed": 135,
+     "aggro_range": 420,
+     "attack_range": 120,
+     "hit_reach": 130,
+     "windup_ms": 500,
+     "recover_ms": 650,
+     "attack_damage": 13,
+     "contact_damage": 6,
+     "lunge_px": 90,
+     "shelled": false,
+     "hit_stagger_ms": 260,
+     "lamp_shards": 1,
+     "star_sand": 5
+    },
+    "look": {
+     "texture": "forest-goblin-model",
+     "height": 170,
+     "tint": 9206422
+    },
+    "x": 800,
+    "home_left": 580,
+    "home_right": 1020,
+    "scale": 1
+   },
+   {
+    "archetype": {
+     "id": "shadow-puppet",
+     "name": "斷線影偶",
+     "max_health": 64,
+     "patrol_speed": 55,
+     "chase_speed": 135,
+     "aggro_range": 420,
+     "attack_range": 120,
+     "hit_reach": 130,
+     "windup_ms": 500,
+     "recover_ms": 650,
+     "attack_damage": 13,
+     "contact_damage": 6,
+     "lunge_px": 90,
+     "shelled": false,
+     "hit_stagger_ms": 260,
+     "lamp_shards": 1,
+     "star_sand": 5
+    },
+    "look": {
+     "texture": "forest-goblin-model",
+     "height": 170,
+     "tint": 9206422
+    },
+    "x": 2200,
+    "home_left": 2040,
+    "home_right": 2360,
+    "scale": 1
+   },
+   {
+    "archetype": {
+     "id": "shadow-puppet",
+     "name": "斷線影偶",
+     "max_health": 64,
+     "patrol_speed": 55,
+     "chase_speed": 135,
+     "aggro_range": 420,
+     "attack_range": 120,
+     "hit_reach": 130,
+     "windup_ms": 500,
+     "recover_ms": 650,
+     "attack_damage": 13,
+     "contact_damage": 6,
+     "lunge_px": 90,
+     "shelled": false,
+     "hit_stagger_ms": 260,
+     "lamp_shards": 1,
+     "star_sand": 5
+    },
+    "look": {
+     "texture": "forest-goblin-model",
+     "height": 170,
+     "tint": 9206422
+    },
+    "x": 3250,
+    "home_left": 3110,
+    "home_right": 3390,
+    "scale": 1
+   },
+   {
+    "archetype": {
+     "id": "veil-puppet",
+     "name": "夜幕影偶",
+     "max_health": 80,
+     "patrol_speed": 55,
+     "chase_speed": 100,
+     "aggro_range": 420,
+     "attack_range": 120,
+     "hit_reach": 130,
+     "windup_ms": 640,
+     "recover_ms": 650,
+     "attack_damage": 14,
+     "contact_damage": 6,
+     "lunge_px": 60,
+     "shelled": true,
+     "hit_stagger_ms": 180,
+     "lamp_shards": 2,
+     "star_sand": 6
+    },
+    "look": {
+     "texture": "fog-straw-doll-model",
+     "height": 160,
+     "tint": 10127016
+    },
+    "x": 4700,
+    "home_left": 4560,
+    "home_right": 4840,
+    "scale": 1.25
+   }
+  ],
+  "moths": [
+   {
+    "x": 3700,
+    "y": 330
+   },
+   {
+    "x": 4300,
+    "y": 340
+   }
+  ],
+  "boss": {
+   "def": {
+    "id": "hashim",
+    "name": "斷弦說書人哈希姆",
+    "max_health": 580,
+    "phase_two_at": 0.6,
+    "phase_three_at": 0.3,
+    "awakening_ms": 1500,
+    "roar_ms": 1100,
+    "kneel_ms": 1400,
+    "shell_break_ms": 1200,
+    "shell_regrow_ms": 4800,
+    "shell_in_phase_two": true,
+    "idle_gap_ms": [
+     1000,
+     850,
+     700
+    ],
+    "recover_ms": 650,
+    "attacks": {
+     "volley": {
+      "windup_ms": [
+       600,
+       560,
+       500
+      ],
+      "damage": [
+       13,
+       14,
+       15
+      ],
+      "count": [
+       3,
+       4,
+       6
+      ],
+      "reach": 0
+     },
+     "mist_wave": {
+      "windup_ms": [
+       680,
+       640,
+       600
+      ],
+      "damage": [
+       17,
+       18,
+       20
+      ],
+      "count": [
+       1,
+       1,
+       1
+      ],
+      "reach": 0
+     },
+     "charge": {
+      "windup_ms": [
+       660,
+       600,
+       540
+      ],
+      "damage": [
+       18,
+       20,
+       22
+      ],
+      "count": [
+       1,
+       1,
+       1
+      ],
+      "reach": 0
+     }
+    },
+    "patterns": [
+     [
+      "volley",
+      "charge",
+      "volley",
+      "mist_wave"
+     ],
+     [
+      "charge",
+      "mist_wave",
+      "volley"
+     ],
+     [
+      "volley",
+      "mist_wave",
+      "charge",
+      "volley"
+     ]
+    ],
+    "big_moves": [
+     "mist_wave",
+     "charge"
+    ]
+   },
+   "look": {
+    "texture": "forest-goblin-model",
+    "height": 330,
+    "tint": 10850228
+   },
+   "lines": {
+    "intro": [
+     "哈希姆：「你看見了嗎？這齣戲沒有結局。」",
+     "哈希姆：「弦斷的那一夜，我就決定讓所有人留在這裡看下去。」"
+    ],
+    "phase_two": "哈希姆的影偶披上夜殼　・　舉燈照它",
+    "phase_three": "哈希姆：「別……別讓戲演完……」",
+    "ending": [
+     "斷掉的琴弦被燈光接了起來，影偶戲終於演到最後一幕。",
+     "說書人的字：「第三夜，白貓替哈希姆把戲看完了。」",
+     "獲得能力　《影偶》"
+    ]
+   }
+  },
+  "reward": "puppetThrust",
+  "chapter_id": null
+ },
+ {
+  "index": 3,
+  "id": "mirror-market",
+  "ordinal": "第四夜",
+  "area": "鏡市",
+  "storyteller": "千面商人瑪菈",
+  "story": "換臉的人",
+  "palette": {
+   "sky": 922648,
+   "far_tint": 10470607,
+   "mid_tint": 9220797,
+   "fog_tint": 12115172,
+   "ground": 1317920,
+   "ground_top": 2767682,
+   "ground_line": 9421004,
+   "grass": 6194834,
+   "ledge": 2371896,
+   "ledge_line": 10932956,
+   "attack": 12576496,
+   "darkness": 0.55
+  },
+  "width": 6200,
+  "ground_top": 600,
+  "hero_start_x": 160,
+  "arena_left": 4920,
+  "arena_right": 6200,
+  "arena_gate_x": 4980,
+  "boss_x": 5820,
+  "exit_x": 6050,
+  "ground": [
+   {
+    "from": 0,
+    "to": 3700
+   },
+   {
+    "from": 4080,
+    "to": 6200
+   }
+  ],
+  "ledges": [
+   {
+    "x": 1100,
+    "y": 470,
+    "width": 160
+   },
+   {
+    "x": 2900,
+    "y": 470,
+    "width": 160
+   }
+  ],
+  "veiled": [],
+  "thorns": [
+   {
+    "x": 3000,
+    "width": 90
+   }
+  ],
+  "quicksand": [
+   {
+    "from": 2150,
+    "to": 2600,
+    "deep": true
+   }
+  ],
+  "blocks": [
+   {
+    "x": 1600,
+    "width": 60,
+    "height": 420,
+    "breakable": true
+   },
+   {
+    "x": 3350,
+    "width": 60,
+    "height": 420,
+    "breakable": true
+   }
+  ],
+  "pools": [],
+  "hooks": [],
+  "lamps": [
+   {
+    "id": "mask-lamp",
+    "x": 1950,
+    "name": "面具攤的燈",
+    "lines": [
+     "面具攤沒有老闆，只有一面鏡子。",
+     "鏡子裡的貓開口：「你也想換一張臉嗎？瑪菈什麼臉都賣。」",
+     "鏡子：「裂開的牆後面還有攤子。用影偶撞過去。」"
+    ]
+   },
+   {
+    "id": "mirror-lamp",
+    "x": 4400,
+    "name": "鏡廊盡頭的燈臺",
+    "lines": [
+     "燈座上的字：「她換了一千張臉，最後忘了自己原本長什麼樣。」"
+    ]
+   }
+  ],
+  "hints": [
+   {
+    "x": 1450,
+    "text": "有裂痕的牆　・　影偶：閃避撞上去就會碎",
+    "pad_text": "有裂痕的牆　・　影偶：閃避撞上去就會碎"
+   },
+   {
+    "x": 3550,
+    "text": "大缺口　・　霧行在空中再閃一次",
+    "pad_text": "大缺口　・　霧行在空中再閃一次"
+   }
+  ],
+  "enemies": [
+   {
+    "archetype": {
+     "id": "mask-seller",
+     "name": "換臉的人",
+     "max_health": 82,
+     "patrol_speed": 55,
+     "chase_speed": 100,
+     "aggro_range": 420,
+     "attack_range": 120,
+     "hit_reach": 130,
+     "windup_ms": 640,
+     "recover_ms": 650,
+     "attack_damage": 15,
+     "contact_damage": 6,
+     "lunge_px": 60,
+     "shelled": true,
+     "hit_stagger_ms": 180,
+     "lamp_shards": 2,
+     "star_sand": 7
+    },
+    "look": {
+     "texture": "fog-straw-doll-model",
+     "height": 160,
+     "tint": 11061456
+    },
+    "x": 1000,
+    "home_left": 800,
+    "home_right": 1200,
+    "scale": 1
+   },
+   {
+    "archetype": {
+     "id": "bell-thief",
+     "name": "駝鈴盜",
+     "max_health": 58,
+     "patrol_speed": 55,
+     "chase_speed": 150,
+     "aggro_range": 420,
+     "attack_range": 120,
+     "hit_reach": 130,
+     "windup_ms": 480,
+     "recover_ms": 650,
+     "attack_damage": 12,
+     "contact_damage": 6,
+     "lunge_px": 80,
+     "shelled": false,
+     "hit_stagger_ms": 260,
+     "lamp_shards": 1,
+     "star_sand": 4
+    },
+    "look": {
+     "texture": "forest-goblin-model",
+     "height": 170,
+     "tint": 10337734
+    },
+    "x": 2800,
+    "home_left": 2600,
+    "home_right": 3000,
+    "scale": 1
+   },
+   {
+    "archetype": {
+     "id": "mask-seller",
+     "name": "換臉的人",
+     "max_health": 82,
+     "patrol_speed": 55,
+     "chase_speed": 100,
+     "aggro_range": 420,
+     "attack_range": 120,
+     "hit_reach": 130,
+     "windup_ms": 640,
+     "recover_ms": 650,
+     "attack_damage": 15,
+     "contact_damage": 6,
+     "lunge_px": 60,
+     "shelled": true,
+     "hit_stagger_ms": 180,
+     "lamp_shards": 2,
+     "star_sand": 7
+    },
+    "look": {
+     "texture": "fog-straw-doll-model",
+     "height": 160,
+     "tint": 11061456
+    },
+    "x": 4700,
+    "home_left": 4500,
+    "home_right": 4900,
+    "scale": 1.2
+   }
+  ],
+  "moths": [
+   {
+    "x": 2400,
+    "y": 330
+   },
+   {
+    "x": 4200,
+    "y": 320
+   }
+  ],
+  "boss": {
+   "def": {
+    "id": "mara",
+    "name": "千面商人瑪菈",
+    "max_health": 620,
+    "phase_two_at": 0.6,
+    "phase_three_at": 0.3,
+    "awakening_ms": 1400,
+    "roar_ms": 1000,
+    "kneel_ms": 1300,
+    "shell_break_ms": 1200,
+    "shell_regrow_ms": 4600,
+    "shell_in_phase_two": true,
+    "idle_gap_ms": [
+     980,
+     820,
+     680
+    ],
+    "recover_ms": 650,
+    "attacks": {
+     "volley": {
+      "windup_ms": [
+       580,
+       540,
+       480
+      ],
+      "damage": [
+       13,
+       14,
+       16
+      ],
+      "count": [
+       4,
+       5,
+       6
+      ],
+      "reach": 0
+     },
+     "charge": {
+      "windup_ms": [
+       620,
+       560,
+       500
+      ],
+      "damage": [
+       19,
+       21,
+       24
+      ],
+      "count": [
+       1,
+       1,
+       1
+      ],
+      "reach": 0
+     },
+     "slam": {
+      "windup_ms": [
+       520,
+       470,
+       420
+      ],
+      "damage": [
+       20,
+       21,
+       24
+      ],
+      "count": [
+       1,
+       1,
+       1
+      ],
+      "reach": 340
+     }
+    },
+    "patterns": [
+     [
+      "volley",
+      "slam",
+      "charge"
+     ],
+     [
+      "charge",
+      "volley",
+      "slam",
+      "volley"
+     ],
+     [
+      "slam",
+      "charge",
+      "volley",
+      "charge"
+     ]
+    ],
+    "big_moves": [
+     "slam",
+     "charge"
+    ]
+   },
+   "look": {
+    "texture": "traveler-model",
+    "height": 330,
+    "tint": 11130078
+   },
+   "lines": {
+    "intro": [
+     "瑪菈：「哎呀，一張乾淨的臉。賣給我吧？」",
+     "瑪菈：「不賣？那我就自己拿。」"
+    ],
+    "phase_two": "瑪菈的面具結出夜殼　・　舉燈照它",
+    "phase_three": "瑪菈：「這張臉……是誰的……」",
+    "ending": [
+     "一千張面具落地，最後剩下一張素白的臉。",
+     "說書人的字：「第四夜，瑪菈想起自己的臉。她把一只紙鳶送給白貓。」",
+     "獲得能力　《紙鳶》"
+    ]
+   }
+  },
+  "reward": "paperKite",
+  "chapter_id": null
+ },
+ {
+  "index": 4,
+  "id": "star-well",
+  "ordinal": "第五夜",
+  "area": "星井",
+  "storyteller": "井底的歌者奈拉",
+  "story": "井底的歌",
+  "palette": {
+   "sky": 658716,
+   "far_tint": 9411295,
+   "mid_tint": 8358089,
+   "fog_tint": 11581695,
+   "ground": 1184810,
+   "ground_top": 2501458,
+   "ground_line": 10135280,
+   "grass": 5923752,
+   "ledge": 2238026,
+   "ledge_line": 11844863,
+   "attack": 14673151,
+   "darkness": 0.64
+  },
+  "width": 6400,
+  "ground_top": 600,
+  "hero_start_x": 160,
+  "arena_left": 5120,
+  "arena_right": 6400,
+  "arena_gate_x": 5180,
+  "boss_x": 6020,
+  "exit_x": 6250,
+  "ground": [
+   {
+    "from": 0,
+    "to": 2400
+   },
+   {
+    "from": 2900,
+    "to": 6400
+   }
+  ],
+  "ledges": [
+   {
+    "x": 1000,
+    "y": 380,
+    "width": 160
+   },
+   {
+    "x": 3300,
+    "y": 470,
+    "width": 180
+   }
+  ],
+  "veiled": [],
+  "thorns": [
+   {
+    "x": 1700,
+    "width": 100
+   },
+   {
+    "x": 4300,
+    "width": 100
+   }
+  ],
+  "quicksand": [],
+  "blocks": [
+   {
+    "x": 1300,
+    "width": 140,
+    "height": 220,
+    "breakable": false
+   },
+   {
+    "x": 3700,
+    "width": 60,
+    "height": 420,
+    "breakable": true
+   }
+  ],
+  "pools": [],
+  "hooks": [],
+  "lamps": [
+   {
+    "id": "well-lamp",
+    "x": 2150,
+    "name": "星井邊的燈",
+    "lines": [
+     "井裡傳上來歌聲，一句一句往下沉。",
+     "歌聲：「掉進井裡的星星，都在等人把歌唱完。」"
+    ]
+   },
+   {
+    "id": "star-lamp",
+    "x": 4650,
+    "name": "井底的燈臺",
+    "lines": [
+     "燈座上的字：「她唱的每一顆星，都是沒回家的人。」"
+    ]
+   }
+  ],
+  "hints": [
+   {
+    "x": 1150,
+    "text": "紙鳶　・　在空中再按一次跳躍，二段跳",
+    "pad_text": "紙鳶　・　在空中再按一次 A，二段跳"
+   },
+   {
+    "x": 2250,
+    "text": "這個缺口要用盡：二段跳再加空中閃避",
+    "pad_text": "這個缺口要用盡：二段跳再加空中閃避"
+   }
+  ],
+  "enemies": [
+   {
+    "archetype": {
+     "id": "well-hound",
+     "name": "井影獵犬",
+     "max_health": 70,
+     "patrol_speed": 55,
+     "chase_speed": 175,
+     "aggro_range": 520,
+     "attack_range": 120,
+     "hit_reach": 130,
+     "windup_ms": 450,
+     "recover_ms": 650,
+     "attack_damage": 14,
+     "contact_damage": 6,
+     "lunge_px": 120,
+     "shelled": false,
+     "hit_stagger_ms": 260,
+     "lamp_shards": 1,
+     "star_sand": 6
+    },
+    "look": {
+     "texture": "mist-hound-model",
+     "height": 150,
+     "tint": 10134760
+    },
+    "x": 700,
+    "home_left": 480,
+    "home_right": 920,
+    "scale": 1
+   },
+   {
+    "archetype": {
+     "id": "well-hound",
+     "name": "井影獵犬",
+     "max_health": 70,
+     "patrol_speed": 55,
+     "chase_speed": 175,
+     "aggro_range": 520,
+     "attack_range": 120,
+     "hit_reach": 130,
+     "windup_ms": 450,
+     "recover_ms": 650,
+     "attack_damage": 14,
+     "contact_damage": 6,
+     "lunge_px": 120,
+     "shelled": false,
+     "hit_stagger_ms": 260,
+     "lamp_shards": 1,
+     "star_sand": 6
+    },
+    "look": {
+     "texture": "mist-hound-model",
+     "height": 150,
+     "tint": 10134760
+    },
+    "x": 3200,
+    "home_left": 3000,
+    "home_right": 3400,
+    "scale": 1
+   },
+   {
+    "archetype": {
+     "id": "star-shell",
+     "name": "星殼草偶",
+     "max_health": 90,
+     "patrol_speed": 55,
+     "chase_speed": 100,
+     "aggro_range": 420,
+     "attack_range": 120,
+     "hit_reach": 130,
+     "windup_ms": 640,
+     "recover_ms": 650,
+     "attack_damage": 14,
+     "contact_damage": 6,
+     "lunge_px": 60,
+     "shelled": true,
+     "hit_stagger_ms": 180,
+     "lamp_shards": 2,
+     "star_sand": 6
+    },
+    "look": {
+     "texture": "fog-straw-doll-model",
+     "height": 160,
+     "tint": 10397408
+    },
+    "x": 4100,
+    "home_left": 3940,
+    "home_right": 4260,
+    "scale": 1.25
+   },
+   {
+    "archetype": {
+     "id": "well-hound",
+     "name": "井影獵犬",
+     "max_health": 70,
+     "patrol_speed": 55,
+     "chase_speed": 175,
+     "aggro_range": 520,
+     "attack_range": 120,
+     "hit_reach": 130,
+     "windup_ms": 450,
+     "recover_ms": 650,
+     "attack_damage": 14,
+     "contact_damage": 6,
+     "lunge_px": 120,
+     "shelled": false,
+     "hit_stagger_ms": 260,
+     "lamp_shards": 1,
+     "star_sand": 6
+    },
+    "look": {
+     "texture": "mist-hound-model",
+     "height": 150,
+     "tint": 10134760
+    },
+    "x": 4800,
+    "home_left": 4640,
+    "home_right": 4960,
+    "scale": 1
+   }
+  ],
+  "moths": [
+   {
+    "x": 2100,
+    "y": 300
+   },
+   {
+    "x": 3500,
+    "y": 320
+   },
+   {
+    "x": 4500,
+    "y": 300
+   }
+  ],
+  "boss": {
+   "def": {
+    "id": "naila",
+    "name": "井底的歌者奈拉",
+    "max_health": 660,
+    "phase_two_at": 0.6,
+    "phase_three_at": 0.3,
+    "awakening_ms": 1600,
+    "roar_ms": 1100,
+    "kneel_ms": 1400,
+    "shell_break_ms": 1300,
+    "shell_regrow_ms": 4600,
+    "shell_in_phase_two": true,
+    "idle_gap_ms": [
+     960,
+     800,
+     660
+    ],
+    "recover_ms": 640,
+    "attacks": {
+     "mist_wave": {
+      "windup_ms": [
+       640,
+       600,
+       540
+      ],
+      "damage": [
+       18,
+       19,
+       22
+      ],
+      "count": [
+       1,
+       1,
+       1
+      ],
+      "reach": 0
+     },
+     "volley": {
+      "windup_ms": [
+       560,
+       520,
+       460
+      ],
+      "damage": [
+       13,
+       15,
+       16
+      ],
+      "count": [
+       4,
+       5,
+       7
+      ],
+      "reach": 0
+     },
+     "rockfall": {
+      "windup_ms": [
+       740,
+       700,
+       660
+      ],
+      "damage": [
+       15,
+       16,
+       18
+      ],
+      "count": [
+       3,
+       4,
+       6
+      ],
+      "reach": 0
+     }
+    },
+    "patterns": [
+     [
+      "mist_wave",
+      "volley",
+      "rockfall"
+     ],
+     [
+      "volley",
+      "mist_wave",
+      "rockfall",
+      "volley"
+     ],
+     [
+      "rockfall",
+      "mist_wave",
+      "volley",
+      "mist_wave"
+     ]
+    ],
+    "big_moves": [
+     "mist_wave"
+    ]
+   },
+   "look": {
+    "texture": "traveler-model",
+    "height": 340,
+    "tint": 10463728
+   },
+   "lines": {
+    "intro": [
+     "奈拉：「噓。你聽，這首歌還沒唱完。」",
+     "奈拉：「留下來陪我唱吧，唱到星星全部沉下去。」"
+    ],
+    "phase_two": "奈拉的歌聲結出夜殼　・　舉燈照它",
+    "phase_three": "奈拉：「最後一句……我忘了……」",
+    "ending": [
+     "白貓的燈照進井底，最後一句歌詞浮上水面。",
+     "說書人的字：「第五夜，奈拉唱完了歌，井裡的星星一顆顆回到天上。」",
+     "獲得能力　《星潛》"
+    ]
+   }
+  },
+  "reward": "starDive",
+  "chapter_id": null
+ },
+ {
+  "index": 5,
+  "id": "ink-tower",
+  "ordinal": "第六夜",
+  "area": "墨塔書院",
+  "storyteller": "老墨師",
+  "story": "寫不完的書",
+  "palette": {
+   "sky": 855311,
+   "far_tint": 10132122,
+   "mid_tint": 8224128,
+   "fog_tint": 12105916,
+   "ground": 1184276,
+   "ground_top": 2500138,
+   "ground_line": 13222576,
+   "grass": 5592410,
+   "ledge": 2236966,
+   "ledge_line": 14077364,
+   "attack": 10132136,
+   "darkness": 0.6
+  },
+  "width": 6400,
+  "ground_top": 600,
+  "hero_start_x": 160,
+  "arena_left": 5120,
+  "arena_right": 6400,
+  "arena_gate_x": 5180,
+  "boss_x": 6020,
+  "exit_x": 6250,
+  "ground": [
+   {
+    "from": 0,
+    "to": 1500
+   },
+   {
+    "from": 2140,
+    "to": 3500
+   },
+   {
+    "from": 4100,
+    "to": 6400
+   }
+  ],
+  "ledges": [
+   {
+    "x": 1000,
+    "y": 470,
+    "width": 160
+   },
+   {
+    "x": 4700,
+    "y": 470,
+    "width": 180
+   }
+  ],
+  "veiled": [
+   {
+    "x": 3570,
+    "y": 530,
+    "width": 130
+   },
+   {
+    "x": 3760,
+    "y": 480,
+    "width": 130
+   },
+   {
+    "x": 3950,
+    "y": 520,
+    "width": 130
+   }
+  ],
+  "thorns": [
+   {
+    "x": 2400,
+    "width": 100
+   }
+  ],
+  "quicksand": [],
+  "blocks": [
+   {
+    "x": 2800,
+    "width": 160,
+    "height": 230,
+    "breakable": false
+   },
+   {
+    "x": 4420,
+    "width": 60,
+    "height": 420,
+    "breakable": true
+   }
+  ],
+  "pools": [
+   {
+    "from": 1500,
+    "to": 2140,
+    "depth": 160
+   }
+  ],
+  "hooks": [],
+  "lamps": [
+   {
+    "id": "scribe-lamp",
+    "x": 1300,
+    "name": "書院門口的燈",
+    "lines": [
+     "書院裡的書都只寫到一半。",
+     "書僮：「老墨師說，書寫完了，故事裡的人就要走了。」",
+     "書僮：「墨池很深。會潛水的話，可以從底下游過去。」"
+    ]
+   },
+   {
+    "id": "library-lamp",
+    "x": 4600,
+    "name": "藏書樓的燈臺",
+    "lines": [
+     "燈座上的字：「他寫了一千年，只是捨不得寫最後一個字。」"
+    ]
+   }
+  ],
+  "hints": [
+   {
+    "x": 1420,
+    "text": "星潛　・　跳進墨池，按跳躍往上游",
+    "pad_text": "星潛　・　跳進墨池，按 A 往上游"
+   },
+   {
+    "x": 2700,
+    "text": "高台　・　二段跳上去",
+    "pad_text": "高台　・　二段跳上去"
+   }
+  ],
+  "enemies": [
+   {
+    "archetype": {
+     "id": "ink-scribe",
+     "name": "墨字書僮",
+     "max_health": 90,
+     "patrol_speed": 55,
+     "chase_speed": 100,
+     "aggro_range": 420,
+     "attack_range": 120,
+     "hit_reach": 130,
+     "windup_ms": 560,
+     "recover_ms": 650,
+     "attack_damage": 16,
+     "contact_damage": 6,
+     "lunge_px": 70,
+     "shelled": true,
+     "hit_stagger_ms": 180,
+     "lamp_shards": 2,
+     "star_sand": 8
+    },
+    "look": {
+     "texture": "fog-straw-doll-model",
+     "height": 160,
+     "tint": 9079440
+    },
+    "x": 800,
+    "home_left": 600,
+    "home_right": 1000,
+    "scale": 1
+   },
+   {
+    "archetype": {
+     "id": "well-hound",
+     "name": "井影獵犬",
+     "max_health": 70,
+     "patrol_speed": 55,
+     "chase_speed": 175,
+     "aggro_range": 520,
+     "attack_range": 120,
+     "hit_reach": 130,
+     "windup_ms": 450,
+     "recover_ms": 650,
+     "attack_damage": 14,
+     "contact_damage": 6,
+     "lunge_px": 120,
+     "shelled": false,
+     "hit_stagger_ms": 260,
+     "lamp_shards": 1,
+     "star_sand": 6
+    },
+    "look": {
+     "texture": "mist-hound-model",
+     "height": 150,
+     "tint": 6974064
+    },
+    "x": 2400,
+    "home_left": 2240,
+    "home_right": 2560,
+    "scale": 1
+   },
+   {
+    "archetype": {
+     "id": "ink-scribe",
+     "name": "墨字書僮",
+     "max_health": 90,
+     "patrol_speed": 55,
+     "chase_speed": 100,
+     "aggro_range": 420,
+     "attack_range": 120,
+     "hit_reach": 130,
+     "windup_ms": 560,
+     "recover_ms": 650,
+     "attack_damage": 16,
+     "contact_damage": 6,
+     "lunge_px": 70,
+     "shelled": true,
+     "hit_stagger_ms": 180,
+     "lamp_shards": 2,
+     "star_sand": 8
+    },
+    "look": {
+     "texture": "fog-straw-doll-model",
+     "height": 160,
+     "tint": 9079440
+    },
+    "x": 3200,
+    "home_left": 3040,
+    "home_right": 3360,
+    "scale": 1.15
+   },
+   {
+    "archetype": {
+     "id": "ink-scribe",
+     "name": "墨字書僮",
+     "max_health": 90,
+     "patrol_speed": 55,
+     "chase_speed": 100,
+     "aggro_range": 420,
+     "attack_range": 120,
+     "hit_reach": 130,
+     "windup_ms": 560,
+     "recover_ms": 650,
+     "attack_damage": 16,
+     "contact_damage": 6,
+     "lunge_px": 70,
+     "shelled": true,
+     "hit_stagger_ms": 180,
+     "lamp_shards": 2,
+     "star_sand": 8
+    },
+    "look": {
+     "texture": "fog-straw-doll-model",
+     "height": 160,
+     "tint": 9079440
+    },
+    "x": 4850,
+    "home_left": 4650,
+    "home_right": 5050,
+    "scale": 1.25
+   }
+  ],
+  "moths": [
+   {
+    "x": 3700,
+    "y": 330
+   },
+   {
+    "x": 4300,
+    "y": 300
+   }
+  ],
+  "boss": {
+   "def": {
+    "id": "old-ink-master",
+    "name": "老墨師",
+    "max_health": 700,
+    "phase_two_at": 0.6,
+    "phase_three_at": 0.3,
+    "awakening_ms": 1600,
+    "roar_ms": 1100,
+    "kneel_ms": 1300,
+    "shell_break_ms": 1300,
+    "shell_regrow_ms": 4400,
+    "shell_in_phase_two": true,
+    "idle_gap_ms": [
+     940,
+     780,
+     640
+    ],
+    "recover_ms": 620,
+    "attacks": {
+     "rockfall": {
+      "windup_ms": [
+       720,
+       680,
+       640
+      ],
+      "damage": [
+       16,
+       17,
+       19
+      ],
+      "count": [
+       4,
+       5,
+       7
+      ],
+      "reach": 0
+     },
+     "volley": {
+      "windup_ms": [
+       560,
+       500,
+       450
+      ],
+      "damage": [
+       14,
+       15,
+       17
+      ],
+      "count": [
+       4,
+       5,
+       6
+      ],
+      "reach": 0
+     },
+     "slam": {
+      "windup_ms": [
+       500,
+       460,
+       420
+      ],
+      "damage": [
+       21,
+       22,
+       26
+      ],
+      "count": [
+       1,
+       1,
+       1
+      ],
+      "reach": 380
+     }
+    },
+    "patterns": [
+     [
+      "slam",
+      "rockfall",
+      "volley"
+     ],
+     [
+      "rockfall",
+      "slam",
+      "volley",
+      "slam"
+     ],
+     [
+      "volley",
+      "rockfall",
+      "slam",
+      "rockfall"
+     ]
+    ],
+    "big_moves": [
+     "slam"
+    ]
+   },
+   "look": {
+    "texture": "ancient-guardian-model",
+    "height": 360,
+    "tint": 9211028
+   },
+   "lines": {
+    "intro": [
+     "老墨師：「別往下讀了，孩子。」",
+     "老墨師：「最後一頁一翻過去，大家就都散了。」"
+    ],
+    "phase_two": "老墨師的書頁結出夜殼　・　舉燈照它",
+    "phase_three": "老墨師：「我的手……握不住筆了……」",
+    "ending": [
+     "白貓用燈替老墨師照亮最後一行，他寫下了最後一個字。",
+     "說書人的字：「第六夜，書寫完了。書裡的人沒有走，他們留在讀過的人心裡。」",
+     "獲得能力　《墨線》"
+    ]
+   }
+  },
+  "reward": "inkLine",
+  "chapter_id": null
+ },
+ {
+  "index": 6,
+  "id": "sleepless-palace",
+  "ordinal": "第七夜",
+  "area": "未眠宮",
+  "storyteller": "未眠之王",
+  "story": "王的誓言",
+  "palette": {
+   "sky": 1182472,
+   "far_tint": 14064234,
+   "mid_tint": 12157016,
+   "fog_tint": 15775876,
+   "ground": 1970957,
+   "ground_top": 4072984,
+   "ground_line": 14721120,
+   "grass": 9067062,
+   "ledge": 3350554,
+   "ledge_line": 15380592,
+   "attack": 16757864,
+   "darkness": 0.66
+  },
+  "width": 6800,
+  "ground_top": 600,
+  "hero_start_x": 160,
+  "arena_left": 5520,
+  "arena_right": 6800,
+  "arena_gate_x": 5580,
+  "boss_x": 6420,
+  "exit_x": 6650,
+  "ground": [
+   {
+    "from": 0,
+    "to": 1600
+   },
+   {
+    "from": 2400,
+    "to": 2900
+   },
+   {
+    "from": 3540,
+    "to": 6800
+   }
+  ],
+  "ledges": [
+   {
+    "x": 1100,
+    "y": 470,
+    "width": 160
+   },
+   {
+    "x": 5000,
+    "y": 470,
+    "width": 160
+   }
+  ],
+  "veiled": [],
+  "thorns": [
+   {
+    "x": 1300,
+    "width": 100
+   },
+   {
+    "x": 5200,
+    "width": 90
+   }
+  ],
+  "quicksand": [
+   {
+    "from": 4600,
+    "to": 4950,
+    "deep": true
+   }
+  ],
+  "blocks": [
+   {
+    "x": 3900,
+    "width": 150,
+    "height": 230,
+    "breakable": false
+   },
+   {
+    "x": 4350,
+    "width": 60,
+    "height": 420,
+    "breakable": true
+   }
+  ],
+  "pools": [
+   {
+    "from": 2900,
+    "to": 3540,
+    "depth": 160
+   }
+  ],
+  "hooks": [
+   {
+    "x": 1820,
+    "y": 380
+   },
+   {
+    "x": 2160,
+    "y": 360
+   }
+  ],
+  "lamps": [
+   {
+    "id": "outer-court-lamp",
+    "x": 2650,
+    "name": "外廷的燈",
+    "lines": [
+     "宮裡的人都醒著，眼睛睜得大大的，卻一動也不動。",
+     "墨鴉：「王發誓，只要故事不結束，沙城就不會毀滅。」",
+     "墨鴉：「所以千夜一直停在第一千夜。去把故事說完吧，白貓。」"
+    ]
+   },
+   {
+    "id": "throne-lamp",
+    "x": 5300,
+    "name": "王座前的燈臺",
+    "lines": [
+     "燈座上的字：「說書人留給你最後一盞燈。」"
+    ]
+   }
+  ],
+  "hints": [
+   {
+    "x": 1500,
+    "text": "墨線　・　空中靠近墨鉤時按 E，把自己拉過去",
+    "pad_text": "墨線　・　空中靠近墨鉤時按十字鍵上，把自己拉過去"
+   }
+  ],
+  "enemies": [
+   {
+    "archetype": {
+     "id": "sleepless-guard",
+     "name": "未眠衛士",
+     "max_health": 110,
+     "patrol_speed": 55,
+     "chase_speed": 130,
+     "aggro_range": 420,
+     "attack_range": 120,
+     "hit_reach": 130,
+     "windup_ms": 520,
+     "recover_ms": 650,
+     "attack_damage": 18,
+     "contact_damage": 6,
+     "lunge_px": 90,
+     "shelled": true,
+     "hit_stagger_ms": 180,
+     "lamp_shards": 2,
+     "star_sand": 10
+    },
+    "look": {
+     "texture": "forest-goblin-model",
+     "height": 170,
+     "tint": 13144170
+    },
+    "x": 800,
+    "home_left": 580,
+    "home_right": 1020,
+    "scale": 1
+   },
+   {
+    "archetype": {
+     "id": "sleepless-guard",
+     "name": "未眠衛士",
+     "max_health": 110,
+     "patrol_speed": 55,
+     "chase_speed": 130,
+     "aggro_range": 420,
+     "attack_range": 120,
+     "hit_reach": 130,
+     "windup_ms": 520,
+     "recover_ms": 650,
+     "attack_damage": 18,
+     "contact_damage": 6,
+     "lunge_px": 90,
+     "shelled": true,
+     "hit_stagger_ms": 180,
+     "lamp_shards": 2,
+     "star_sand": 10
+    },
+    "look": {
+     "texture": "forest-goblin-model",
+     "height": 170,
+     "tint": 13144170
+    },
+    "x": 2650,
+    "home_left": 2470,
+    "home_right": 2830,
+    "scale": 1
+   },
+   {
+    "archetype": {
+     "id": "well-hound",
+     "name": "井影獵犬",
+     "max_health": 70,
+     "patrol_speed": 55,
+     "chase_speed": 175,
+     "aggro_range": 520,
+     "attack_range": 120,
+     "hit_reach": 130,
+     "windup_ms": 450,
+     "recover_ms": 650,
+     "attack_damage": 14,
+     "contact_damage": 6,
+     "lunge_px": 120,
+     "shelled": false,
+     "hit_stagger_ms": 260,
+     "lamp_shards": 1,
+     "star_sand": 6
+    },
+    "look": {
+     "texture": "mist-hound-model",
+     "height": 150,
+     "tint": 12090456
+    },
+    "x": 3700,
+    "home_left": 3580,
+    "home_right": 3820,
+    "scale": 1
+   },
+   {
+    "archetype": {
+     "id": "sleepless-guard",
+     "name": "未眠衛士",
+     "max_health": 110,
+     "patrol_speed": 55,
+     "chase_speed": 130,
+     "aggro_range": 420,
+     "attack_range": 120,
+     "hit_reach": 130,
+     "windup_ms": 520,
+     "recover_ms": 650,
+     "attack_damage": 18,
+     "contact_damage": 6,
+     "lunge_px": 90,
+     "shelled": true,
+     "hit_stagger_ms": 180,
+     "lamp_shards": 2,
+     "star_sand": 10
+    },
+    "look": {
+     "texture": "forest-goblin-model",
+     "height": 170,
+     "tint": 13144170
+    },
+    "x": 5100,
+    "home_left": 4940,
+    "home_right": 5260,
+    "scale": 1.2
+   }
+  ],
+  "moths": [
+   {
+    "x": 2700,
+    "y": 300
+   },
+   {
+    "x": 4200,
+    "y": 300
+   },
+   {
+    "x": 5200,
+    "y": 320
+   }
+  ],
+  "boss": {
+   "def": {
+    "id": "sleepless-king",
+    "name": "未眠之王",
+    "max_health": 900,
+    "phase_two_at": 0.6,
+    "phase_three_at": 0.3,
+    "awakening_ms": 2000,
+    "roar_ms": 1300,
+    "kneel_ms": 1400,
+    "shell_break_ms": 1400,
+    "shell_regrow_ms": 4200,
+    "shell_in_phase_two": true,
+    "idle_gap_ms": [
+     900,
+     760,
+     620
+    ],
+    "recover_ms": 600,
+    "attacks": {
+     "slam": {
+      "windup_ms": [
+       500,
+       460,
+       420
+      ],
+      "damage": [
+       22,
+       24,
+       28
+      ],
+      "count": [
+       1,
+       1,
+       1
+      ],
+      "reach": 380
+     },
+     "charge": {
+      "windup_ms": [
+       600,
+       540,
+       480
+      ],
+      "damage": [
+       20,
+       22,
+       26
+      ],
+      "count": [
+       1,
+       1,
+       1
+      ],
+      "reach": 0
+     },
+     "volley": {
+      "windup_ms": [
+       540,
+       500,
+       440
+      ],
+      "damage": [
+       14,
+       16,
+       18
+      ],
+      "count": [
+       5,
+       6,
+       7
+      ],
+      "reach": 0
+     },
+     "rockfall": {
+      "windup_ms": [
+       700,
+       660,
+       620
+      ],
+      "damage": [
+       16,
+       18,
+       20
+      ],
+      "count": [
+       4,
+       5,
+       7
+      ],
+      "reach": 0
+     },
+     "mist_wave": {
+      "windup_ms": [
+       620,
+       580,
+       520
+      ],
+      "damage": [
+       19,
+       21,
+       24
+      ],
+      "count": [
+       1,
+       1,
+       1
+      ],
+      "reach": 0
+     }
+    },
+    "patterns": [
+     [
+      "slam",
+      "volley",
+      "charge",
+      "rockfall"
+     ],
+     [
+      "mist_wave",
+      "charge",
+      "volley",
+      "slam",
+      "rockfall"
+     ],
+     [
+      "charge",
+      "mist_wave",
+      "slam",
+      "volley",
+      "rockfall",
+      "mist_wave"
+     ]
+    ],
+    "big_moves": [
+     "slam",
+     "mist_wave",
+     "charge"
+    ]
+   },
+   "look": {
+    "texture": "stone-gate-sentinel-model",
+    "height": 400,
+    "tint": 13867626
+   },
+   "lines": {
+    "intro": [
+     "未眠之王：「你從霧林一路走到這裡，聽完了六個故事。」",
+     "未眠之王：「那你該懂了。故事一結束，沙城就會消失。」"
+    ],
+    "phase_two": "未眠之王的王冠結出夜殼　・　舉燈照它",
+    "phase_three": "未眠之王：「我只是……不想讓大家散去……」",
+    "ending": [
+     "王闔上眼睛，一千夜以來第一次睡著了。",
+     "沙城沒有消失。天亮了，街上的人伸著懶腰，像是做了一個很長的夢。",
+     "說書人的字：「第一千零一夜，白貓把故事說完了。」"
+    ]
+   }
+  },
+  "reward": null,
+  "chapter_id": null
+ }
+]

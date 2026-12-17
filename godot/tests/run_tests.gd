@@ -1,0 +1,474 @@
+extends SceneTree
+## 純邏輯測試。執行：godot --headless --path godot -s res://tests/run_tests.gd
+## 數字和 Phaser 版的 Vitest 測試對照，確保搬到 Godot 後行為不變。
+
+var failures := 0
+var passes := 0
+var current := ""
+
+
+func _init() -> void:
+	_run("連擊：連按三下打出三段", _test_combo_chain)
+	_run("連擊：太晚按從第一段重來", _test_combo_late)
+	_run("連擊傷害 10/10/16", _test_combo_damage)
+	_run("敵人：預備時間不短於 350 毫秒", _test_enemy_telegraph)
+	_run("敵人：出手後進入收招", _test_enemy_strike)
+	_run("敵人：夜殼擋傷害，照 1.2 秒碎殼並兩倍傷害", _test_enemy_shell)
+	_run("敵人：預備中被輕攻擊不會打斷", _test_enemy_windup_not_interrupted)
+	_run("提燈蛾：舉燈時撲向燈", _test_moth)
+	_run("頭目：第一階段傷害停在 60%", _test_boss_phase_clamp)
+	_run("頭目：第二階段長夜殼，照碎後僵直", _test_boss_shell)
+	_run("頭目：招式依序並有預警", _test_boss_pattern)
+	_run("頭目：第三階段大招後跪下", _test_boss_kneel)
+	_run("頭目：打倒", _test_boss_defeat)
+	_run("跳躍：土狼時間、緩衝、放開削減", _test_jump_helpers)
+	_run("燈火半徑", _test_lantern_radius)
+	_run("荊棘與沙文平台", _test_level_rules)
+	_run("關卡：小坑跳得過、斷路跳不過", _test_level_gaps)
+	_run("骨架：十個動作都在，部件都切得到", _test_rig_data)
+	_run("骨架：取樣與正向運算", _test_rig_solve)
+	_run("素材都載得到", _test_assets)
+	_run("打擊停頓：時鐘暫停、重疊取長、有上限", _test_hit_stop)
+	_run("骨架：原生骨架動畫和舊計算一致", _test_rig_native_bake)
+	_run("七夜資料：都讀得到，第一夜和原本一樣", _test_nights_data)
+	_run("頭目：衝撞判定與彈幕落點", _test_charge_volley)
+	_run("探索能力：流沙、裂牆、墨鉤、二段跳、空中閃避", _test_traversal)
+	_run("旅程：從第幾夜開始就有前面幾夜的能力", _test_journey)
+	_run("背景零件散放：固定種子、不出界、不連續重複", _test_prop_scatter)
+	print("")
+	print("通過 %d 項，失敗 %d 項" % [passes, failures])
+	quit(1 if failures > 0 else 0)
+
+
+func _run(name: String, test: Callable) -> void:
+	current = name
+	var before := failures
+	test.call()
+	if failures == before:
+		passes += 1
+		print("  ✓ ", name)
+
+
+func check(condition: bool, message: String) -> void:
+	if not condition:
+		failures += 1
+		push_error("FAIL [%s] %s" % [current, message])
+		print("  ✗ ", current, "：", message)
+
+
+func near(a: float, b: float, message: String, eps: float = 0.01) -> void:
+	check(absf(a - b) <= eps, "%s（得到 %s，應為 %s）" % [message, a, b])
+
+
+func _types(events: Array) -> Array:
+	return events.map(func(e): return e.type)
+
+
+func _test_combo_chain() -> void:
+	var c := Combo.new()
+	var swings: Array = []
+	for e in c.press(0.0):
+		swings.append(e.step)
+	var t := 0.0
+	while t <= 2000.0:
+		if t == 100.0 or t == 400.0:
+			c.press(t)
+		for e in c.advance(t):
+			if e.type == "swing":
+				swings.append(e.step)
+		t += 10.0
+	check(swings == [1, 2, 3], "應該依序揮出 1、2、3 段，得到 %s" % [swings])
+	check(c.phase == "idle", "打完應回到 idle")
+
+
+func _test_combo_late() -> void:
+	var c := Combo.new()
+	c.press(0.0)
+	c.advance(1000.0)
+	check(c.phase == "idle", "收招後沒按應回到 idle")
+	var events := c.press(1001.0)
+	check(events.size() == 1 and events[0].step == 1, "太晚按應從第一段開始")
+
+
+func _test_combo_damage() -> void:
+	check(Combo.damage_for(1) == 10 and Combo.damage_for(2) == 10 and Combo.damage_for(3) == 16, "傷害表")
+	check(Combo.is_finisher(3) and not Combo.is_finisher(2), "第三段是終結技")
+
+
+func _enemy_input(now: float, x: float, player_x: float) -> Dictionary:
+	return {"now": now, "x": x, "player_x": player_x, "player_y": 600.0, "enemy_y": 600.0, "home_left": 0.0, "home_right": 2000.0}
+
+
+func _test_enemy_telegraph() -> void:
+	var fast := Night.STRAW_DOLL.duplicate()
+	fast.windup_ms = 100.0
+	var brain := EnemyBrain.new(fast)
+	var result := brain.step(_enemy_input(0.0, 500.0, 560.0))
+	check(_types(result.events) == ["telegraph"], "靠近時先預警")
+	near(result.events[0].duration_ms, 350.0, "預備時間下限")
+	check(EnemyBrain.new(Night.STRAW_DOLL).telegraph_ms() == 520.0, "草偶預備 520 毫秒")
+
+
+func _test_enemy_strike() -> void:
+	var brain := EnemyBrain.new(Night.STRAW_DOLL)
+	brain.step(_enemy_input(0.0, 500.0, 560.0))
+	var mid := brain.step(_enemy_input(300.0, 500.0, 560.0))
+	check(mid.events.is_empty() and brain.mode == "windup", "預備中不出手")
+	var hit := brain.step(_enemy_input(520.0, 500.0, 560.0))
+	check(_types(hit.events) == ["strike"], "預備結束出手")
+	check(hit.events[0].damage == 10 and hit.events[0].reach == 130.0, "傷害與距離")
+	check(brain.mode == "recover", "出手後收招")
+
+
+func _test_enemy_shell() -> void:
+	var brain := EnemyBrain.new(Night.SHELLED_STRAW_DOLL)
+	var blocked := brain.damage(10, 0.0)
+	check(blocked.blocked_by_shell and brain.health == 70, "夜殼擋下傷害")
+	var t := 0.0
+	var broke := false
+	while t < 1300.0 and not broke:
+		t += 16.0
+		broke = brain.expose_shell(true, 16.0, t, 1200.0).broke
+	check(broke, "照 1.2 秒會碎")
+	check(t >= 1200.0 and t <= 1220.0, "碎殼時間約 1.2 秒，實際 %s" % t)
+	check(brain.mode == "stagger", "碎殼後僵直")
+	var hit := brain.damage(10, t + 10.0)
+	check(hit.dealt == 20, "弱點時兩倍傷害，得到 %s" % hit.dealt)
+	var dark := EnemyBrain.new(Night.SHELLED_STRAW_DOLL)
+	dark.expose_shell(true, 100.0, 100.0, 1200.0)
+	dark.expose_shell(false, 16.0, 116.0, 1200.0)
+	check(dark.shell_exposure_ms == 0.0, "放下燈照射時間歸零")
+
+
+func _test_enemy_windup_not_interrupted() -> void:
+	var brain := EnemyBrain.new(Night.STRAW_DOLL)
+	brain.step(_enemy_input(0.0, 500.0, 560.0))
+	brain.damage(10, 100.0)
+	check(brain.mode == "windup", "預備中吃到攻擊仍維持預備")
+	var idle := EnemyBrain.new(Night.STRAW_DOLL)
+	idle.damage(10, 0.0)
+	check(idle.mode == "stagger", "巡邏中被打會硬直")
+	var dead := EnemyBrain.new(Night.STRAW_DOLL)
+	check(dead.damage(100, 0.0).killed and dead.mode == "dead", "打到 0 會倒")
+
+
+func _test_moth() -> void:
+	var start := Vector2(0, 0)
+	var moved := EnemyBrain.step_moth(start, start, Vector2(300, 0), true, 16.0, 0.0)
+	check(moved.x > 0.0, "舉燈時往燈飛")
+	var still := EnemyBrain.step_moth(start, start, Vector2(300, 0), false, 16.0, 0.0)
+	check(still.distance_to(start) < 10.0, "不舉燈時在家附近")
+
+
+func _awake_boss() -> BossBrain:
+	var boss := BossBrain.new(Night.STONE_GATE_BOSS)
+	boss.awaken(0.0)
+	boss.step(1600.0)
+	return boss
+
+
+func _test_boss_phase_clamp() -> void:
+	var boss := _awake_boss()
+	check(boss.mode == "idle", "甦醒後待機")
+	var result := boss.damage(400, 2000.0)
+	check(result.dealt == 180, "一擊不能跳過門檻，得到 %s" % result.dealt)
+	check(boss.health == 270 and boss.phase == 2, "停在 270 並進入第二階段")
+	check(boss.shell_intact, "第二階段長夜殼")
+
+
+func _test_boss_shell() -> void:
+	var boss := _awake_boss()
+	boss.damage(180, 2000.0)
+	check(boss.damage(30, 2100.0).blocked_by_shell, "有殼打不動")
+	var t := 2100.0
+	var broke := false
+	while t < 4000.0 and not broke:
+		t += 16.0
+		broke = boss.expose_shell(true, 16.0, t).broke
+	check(broke and boss.mode == "stagger", "照碎後僵直")
+	check(boss.damage(10, t + 10.0).dealt == 20, "僵直時兩倍傷害")
+	near(boss.shell_regrow_at, t + 3000.0 + 5000.0, "夜殼 8 秒後長回來")
+
+
+func _test_boss_pattern() -> void:
+	var boss := _awake_boss()
+	var seen: Array = []
+	var t := 1600.0
+	while t < 12000.0 and seen.size() < 4:
+		t += 16.0
+		for e in boss.step(t):
+			if e.type == "telegraph":
+				seen.append(e.attack)
+				check(e.duration_ms >= 350.0, "每招都有預警")
+	check(seen == ["slam", "rockfall", "slam", "rockfall"], "第一階段招式順序，得到 %s" % [seen])
+
+
+func _test_boss_kneel() -> void:
+	var boss := _awake_boss()
+	boss.damage(180, 2000.0)
+	boss.shell_intact = false
+	boss.damage(140, 2100.0)
+	check(boss.phase == 3, "進入第三階段，血量 %s" % boss.health)
+	var t := 2100.0
+	var knelt := false
+	while t < 20000.0 and not knelt:
+		t += 16.0
+		for e in boss.step(t):
+			if e.type == "kneel":
+				knelt = true
+	check(knelt, "大招後跪下")
+
+
+func _test_boss_defeat() -> void:
+	var boss := _awake_boss()
+	boss.damage(180, 2000.0)
+	boss.shell_intact = false
+	var result := boss.damage(500, 2100.0)
+	check(_types(result.events).has("defeated") and boss.mode == "defeated", "打倒")
+	check(BossBrain.ground_slam_hits(100.0, 300.0, true, 360.0) and not BossBrain.ground_slam_hits(100.0, 300.0, false, 360.0), "震地只打地面")
+
+
+func _test_jump_helpers() -> void:
+	check(Tuning.can_jump_from_ground_grace(false, 0.0, 100.0), "離地 100 毫秒內還能跳")
+	check(not Tuning.can_jump_from_ground_grace(false, 0.0, 101.0), "超過就不行")
+	check(Tuning.has_buffered_jump(0.0, 120.0) and not Tuning.has_buffered_jump(0.0, 121.0), "跳躍緩衝 120 毫秒")
+	near(Tuning.cut_jump_velocity(-500.0), -240.0, "上升時放開削減")
+	near(Tuning.cut_jump_velocity(300.0), 300.0, "下落時不削")
+	near(Tuning.dash_speed(), 468.75, "閃避速度 150px / 320ms")
+
+
+func _test_lantern_radius() -> void:
+	near(Tuning.lantern_light_radius(100.0, false), 260.0, "滿燈火")
+	near(Tuning.lantern_light_radius(0.0, false), 90.0, "空燈火")
+	near(Tuning.lantern_light_radius(100.0, true), 520.0, "舉燈兩倍")
+	near(Tuning.lantern_light_radius(0.0, true), 90.0, "沒燈火舉了也沒用")
+
+
+func _test_level_rules() -> void:
+	check(Night.thorns_out(0.0) and not Night.thorns_out(1700.0) and Night.thorns_out(2300.0), "荊棘伸出 1.6 秒、收回 0.7 秒")
+	check(Night.veiled_platform_solid(false, 0.0, 2000.0) and not Night.veiled_platform_solid(false, 0.0, 2001.0), "放開後 2 秒消失")
+
+
+func _test_level_gaps() -> void:
+	var up: float = -Tuning.ACTION.jump_velocity / Tuning.GRAVITY
+	var max_gap: float = up * 2.0 * Tuning.ACTION.walk_speed
+	var segs := Night.GROUND_SEGMENTS
+	var small: float = segs[1].from - segs[0].to
+	var big: float = segs[2].from - segs[1].to
+	check(small < max_gap, "第一個坑 %s 要跳得過（最多 %s）" % [small, max_gap])
+	check(big > max_gap + Tuning.FEEL.dash_distance_px, "斷路 %s 要跳不過，只能踩沙文平台" % big)
+	var veiled := Night.VEILED_PLATFORMS
+	check(veiled[0].x - segs[1].to < max_gap, "斷路邊到第一塊沙文平台跳得到")
+	check(segs[2].from - (veiled[2].x + veiled[2].width) < max_gap, "最後一塊到對岸跳得到")
+
+
+func _test_rig_data() -> void:
+	var rig := CatRig.load_rig()
+	check(not rig.is_empty(), "讀得到 cat-rig.json")
+	for clip in ["idle", "run", "jump", "fall", "dash", "attack1", "attack2", "attack3", "cast", "hurt"]:
+		check(rig.clips.has(clip), "缺動作 %s" % clip)
+	check(rig.bones.size() == 18, "18 根骨頭，得到 %s" % rig.bones.size())
+	var frames = JSON.parse_string(FileAccess.get_file_as_string("res://assets/characters/cat/cat-parts.json"))
+	for bone in rig.bones:
+		check(frames.frames.has(bone.part), "拆件圖缺 %s" % bone.part)
+
+
+func _test_rig_solve() -> void:
+	var rig := CatRig.load_rig()
+	var h := CatRig.height_px(rig)
+	check(h > 60.0 and h < 140.0, "白貓高度合理，得到 %s" % h)
+	var pose := CatRig.sample_clip(rig, "run", 0.0)
+	var wrapped := CatRig.sample_clip(rig, "run", 1.0)
+	near(float(pose.y), float(wrapped.y), "循環動作首尾相接")
+	var world := CatRig.solve(rig, {"x": 0.0, "y": 0.0, "r": {}})
+	near(float(world.torso.y), -float(rig.hipHeight), "身體在腰的高度")
+	var turned := CatRig.solve(rig, {"x": 0.0, "y": 0.0, "r": {"torso": 30.0}})
+	for bone in rig.bones:
+		if bone.get("hang", false):
+			near(float(turned[bone.name].rotation), 0.0, "提燈不跟身體轉")
+
+
+func _test_assets() -> void:
+	for path in [
+		"res://assets/characters/cat/cat-parts.png",
+		"res://assets/enemies/straw-doll-side.png",
+		"res://assets/enemies/stone-gate-front.png",
+		"res://assets/environment/far.png",
+		"res://assets/environment/mid.png",
+		"res://assets/environment/fg.png",
+		"res://assets/fonts/ui-font.ttf",
+		"res://assets/environment/forest/forest.json",
+	]:
+		check(ResourceLoader.exists(path) or FileAccess.file_exists(path), "缺素材 %s" % path)
+	var meta = JSON.parse_string(FileAccess.get_file_as_string("res://assets/environment/forest/forest.json"))
+	check(meta is Dictionary, "讀得到 forest.json")
+	if meta is Dictionary:
+		for key in ["plank_mid", "stone_left", "stone_mid", "stone_right", "lamp_lit", "lamp_unlit"]:
+			check(meta.has(key) and ResourceLoader.exists("res://assets/environment/forest/%s.png" % key), "霧林素材缺 %s" % key)
+	check(ResourceLoader.exists("res://main.tscn"), "主場景")
+	_test_font_covers_text()
+
+
+func _test_font_covers_text() -> void:
+	# 字型是切出來的，新字串沒重切就會變成方塊
+	var font = load("res://assets/fonts/ui-font.ttf")
+	check(font is FontFile, "讀得到字型")
+	if not font is FontFile:
+		return
+	var text := FileAccess.get_file_as_string("res://data/nights.json")
+	var missing := {}
+	for i in text.length():
+		var code := text.unicode_at(i)
+		if code > 0x7F and not font.has_char(code):
+			missing[text[i]] = true
+	check(missing.is_empty(), "nights.json 的字字型都有：缺 %s" % "".join(missing.keys()))
+
+
+func _test_hit_stop() -> void:
+	var stop := HitStop.new()
+	stop.advance(16.0)
+	check(is_equal_approx(stop.clock_ms, 16.0), "沒停頓時時鐘照走")
+	stop.request(60.0)
+	stop.request(40.0)
+	check(is_equal_approx(stop.frozen_left_ms, 60.0), "重疊時取比較長的，不疊加")
+	var frozen_frames := 0
+	for i in 10:
+		if stop.advance(16.0):
+			frozen_frames += 1
+	check(frozen_frames == 4, "60 毫秒大約停 4 格，實際 %d" % frozen_frames)
+	check(is_equal_approx(stop.clock_ms, 16.0 + 6 * 16.0), "停頓時時鐘不走")
+	stop.request(999.0)
+	check(is_equal_approx(stop.frozen_left_ms, HitStop.MAX_MS), "單次停頓有上限")
+
+
+func _test_rig_native_bake() -> void:
+	var rig := CatRig.load_rig()
+	var lib := CatRigView.library(rig)
+	for clip_name in rig.clips:
+		check(lib.has_animation(clip_name), "烘焙後缺動作 %s" % clip_name)
+	check(lib.get_animation("run").loop_mode == Animation.LOOP_LINEAR, "跑步要循環")
+	check(lib.get_animation("attack1").loop_mode == Animation.LOOP_NONE, "攻擊不循環")
+	var worst_pos := 0.0
+	var worst_rot := 0.0
+	for clip_name in rig.clips:
+		var anim := lib.get_animation(clip_name)
+		for t01 in [0.0, 0.37, 0.8]:
+			var pose := CatRig.sample_clip(rig, clip_name, t01)
+			var expected := CatRig.solve(rig, pose)
+			var got := _compose_baked(rig, anim, t01 * anim.length)
+			for bone_def in rig.bones:
+				var e: Dictionary = expected[bone_def.name]
+				var g: Transform2D = got[bone_def.name]
+				worst_pos = maxf(worst_pos, g.origin.distance_to(Vector2(float(e.x), float(e.y))))
+				worst_rot = maxf(worst_rot, absf(wrapf(rad_to_deg(g.get_rotation()) - float(e.rotation), -180.0, 180.0)))
+	var screen_px := worst_pos * float(rig.scale)
+	check(screen_px < 1.0, "部件位置誤差在畫面上不到 1 像素，最大 %.2f" % screen_px)
+	check(worst_rot < 2.0, "部件角度誤差小於 2 度，最大 %.2f" % worst_rot)
+
+
+## 不用場景樹，直接照烘焙出來的軌道把骨頭一路乘起來
+func _compose_baked(rig: Dictionary, anim: Animation, time: float) -> Dictionary:
+	var result := {}
+	for bone_def in rig.bones:
+		var rest := CatRigView.rest_transform(rig, bone_def)
+		var path := CatRigView.bone_path(rig, bone_def.name)
+		var rot_track := anim.find_track(NodePath(path + ":rotation"), Animation.TYPE_VALUE)
+		var rot: float = anim.value_track_interpolate(rot_track, time)
+		var origin := rest.origin
+		if bone_def.parent == null:
+			origin = anim.value_track_interpolate(anim.find_track(NodePath(path + ":position"), Animation.TYPE_VALUE), time)
+		var local := Transform2D(rot, rest.get_scale(), 0.0, origin)
+		result[bone_def.name] = local if bone_def.parent == null else (result[bone_def.parent] as Transform2D) * local
+	return result
+
+
+func _test_nights_data() -> void:
+	Night.load_night(0)
+	check(Night.color("far_tint") == Color.WHITE, "第一夜背景不上色，保持原圖")
+	check(is_equal_approx(Night.darkness_scale(), 1.0), "第一夜夜色不變")
+	Night.load_night(1)
+	check(Night.color("far_tint") != Color.WHITE and Night.color("far_tint").a == 1.0, "第二夜背景有自己的色調")
+	Night.load_night(6)
+	check(Night.darkness_scale() < 1.0, "第七夜比第一夜暗")
+	check(Night.color("nope", Color.RED) == Color.RED, "沒有的顏色用預設")
+	Night.load_night(0)
+	check(Night.count() == 7, "應該有七夜，得到 %d" % Night.count())
+	Night.load_night(0)
+	check(Night.WIDTH == 6400.0 and Night.ARENA_LEFT == 5120.0 and Night.STONE_GATE_X == 6250.0, "第一夜場地大小")
+	check(Night.GROUND_SEGMENTS.size() == 3 and Night.LEDGES.size() == 4 and Night.VEILED_PLATFORMS.size() == 3, "第一夜地形")
+	check(Night.ENEMY_SPAWNS.size() == 3 and Night.ENEMY_SPAWNS[2].archetype.shelled, "第一夜敵人，第三隻有殼")
+	check(Night.ENEMY_SPAWNS[0].archetype.max_health is int, "整數欄位轉回 int")
+	check(Night.STONE_GATE_BOSS.id == "stone-gate-sentinel" and Night.STONE_GATE_BOSS.attacks.has("mist_wave"), "第一夜頭目是石門守像")
+	check(Night.BOSS_LINES.has("phase_two") and Night.BOSS_LINES.ending.size() == 3, "頭目台詞")
+	check(Night.MOTH_SPAWNS[0] == Vector2(3520, 380), "提燈蛾位置")
+	for i in Night.count():
+		Night.load_night(i)
+		check(Night.GROUND_SEGMENTS.size() > 0 and Night.ARENA_LEFT < Night.BOSS_X and Night.BOSS_X < Night.ARENA_RIGHT, "第 %d 夜場地" % (i + 1))
+		check(Night.STONE_GATE_BOSS.patterns.size() == 3, "第 %d 夜頭目有三段招式" % (i + 1))
+		check(Night.GROUND_TOP == 600.0, "第 %d 夜地面高度和程式裡的 G 一樣" % (i + 1))
+	Night.load_night(0)
+
+
+func _test_charge_volley() -> void:
+	check(BossBrain.charge_hits(5000.0, 5100.0, 5150.0, 0.0), "路徑右邊 60 內會被撞")
+	check(not BossBrain.charge_hits(5000.0, 5100.0, 5170.0, 0.0), "超過放寬範圍不會被撞")
+	check(not BossBrain.charge_hits(5000.0, 5100.0, 5050.0, 80.0), "跳起來超過 70 就躲過")
+	var targets := BossBrain.volley_targets(4, 5600.0, 4720.0, 6000.0)
+	check(targets.size() == 4 and targets[0] == 5600.0, "第一發瞄準主角")
+	var inside := targets.all(func(x): return x >= 4780.0 and x <= 5940.0)
+	check(inside, "落點都在競技場內：%s" % [targets])
+	check(BossBrain.volley_targets(3, 100.0, 4720.0, 6000.0)[0] == 4780.0, "主角在場外時第一發夾回場內")
+
+
+func _test_traversal() -> void:
+	var zones := [{"from": 100.0, "to": 200.0, "deep": false}, {"from": 400.0, "to": 500.0, "deep": true}]
+	check(Traversal.quicksand_at(zones, 150.0) == zones[0] and Traversal.quicksand_at(zones, 300.0) == null, "找得到腳下的流沙")
+	check(Traversal.quicksand_effect(zones[0], false).speed == 0.55, "淺流沙變慢")
+	check(Traversal.quicksand_effect(zones[1], false).sink_per_second == 60.0, "深流沙會下陷")
+	check(Traversal.quicksand_effect(zones[1], true).speed == 1.0, "有沙行不受影響")
+	check(Traversal.puppet_breaks_wall(true, true, 1570.0, 1600.0, 1), "閃避撞牆會碎")
+	check(not Traversal.puppet_breaks_wall(false, true, 1570.0, 1600.0, 1), "沒閃避不會碎")
+	check(not Traversal.puppet_breaks_wall(true, false, 1570.0, 1600.0, 1), "沒有影偶不會碎")
+	var hooks := [{"x": 1820.0, "y": 380.0}, {"x": 2160.0, "y": 360.0}]
+	check(Traversal.nearest_ink_hook(hooks, 1700.0, 480.0, true) == hooks[0], "抓到最近的墨鉤")
+	check(Traversal.nearest_ink_hook(hooks, 1000.0, 480.0, true) == null, "太遠抓不到")
+	check(Traversal.nearest_ink_hook(hooks, 1700.0, 480.0, false) == null, "沒有墨線抓不到")
+	check(Traversal.ink_line_launch(Vector2(1700, 480), hooks[0]).y <= -380.0, "甩出去一定往上")
+	check(Traversal.max_jumps(true) == 2 and Traversal.max_jumps(false) == 1, "紙鳶二段跳")
+	check(Traversal.can_air_dash(false, false, true) and not Traversal.can_air_dash(false, true, true) and not Traversal.can_air_dash(false, false, false), "空中閃避一次")
+
+
+func _test_journey() -> void:
+	check(Journey.abilities_before(0).is_empty(), "第一夜沒有能力")
+	check(Journey.abilities_before(3) == ["mistStep", "sandWalk", "puppetThrust"], "第四夜有前三夜的能力")
+	check(Journey.abilities_before(7).size() == 6, "最後一夜前拿到全部六個能力")
+	Journey.start_at(2)
+	check(Journey.has("sandWalk") and not Journey.has("puppetThrust"), "從第三夜開始")
+	Journey.start_at(0)
+
+
+func _test_prop_scatter() -> void:
+	var names := ["trunk_1", "trunk_2", "trunk_3"]
+	var a := PropScatter.place(names, 3000.0, 7, 200.0, 400.0, 0.8, 1.2)
+	var b := PropScatter.place(names, 3000.0, 7, 200.0, 400.0, 0.8, 1.2)
+	check(a.size() >= 7 and a.size() <= 16, "3000px 排 7 到 16 棵：%d" % a.size())
+	check(str(a) == str(b), "同一個種子排出來一樣")
+	var ok := true
+	for i in a.size():
+		ok = ok and a[i].x >= 0.0 and a[i].x < 3000.0 and a[i].scale >= 0.8 and a[i].scale <= 1.2
+		if i > 0:
+			ok = ok and a[i].name != a[i - 1].name and a[i].x - a[i - 1].x >= 200.0
+	check(ok, "都在範圍內、間距夠、不連著重複")
+	check(PropScatter.place([], 3000.0, 7, 200.0, 400.0, 1.0, 1.0).is_empty(), "沒零件就不排")
+	check(StrawDoll.texture_for("") == StrawDoll.TEXTURE_PATH, "沒名字的敵人用草偶圖")
+	check(StrawDoll.texture_for("bell-thief") == "res://assets/enemies/bell-thief-side.png", "駝鈴盜用自己的圖")
+	check(StoneGate.own_art_path(0) == "", "第一夜頭目還是石門守像")
+	check(StoneGate.own_art_path(1) == "res://assets/bosses/night2-boss.png", "第二夜頭目用鈴駝之主")
+	check(NightLevel.ground_set_dir(0) == "" and NightLevel.ground_set_dir(1) != "", "第二夜換沙路平台，第一夜照舊")
+	var desert = JSON.parse_string(FileAccess.get_file_as_string(NightLevel.ground_set_dir(1) + "desert.json"))
+	for key in ["stone_left", "stone_mid", "stone_right", "plank_mid"]:
+		check(desert is Dictionary and desert.has(key) and ResourceLoader.exists(NightLevel.ground_set_dir(1) + key + ".png"), "沙路素材有 %s" % key)
+	var trunks := PropScatter.read_set("res://assets/environment/forest/props", "trunk")
+	check(trunks.size() == 7, "樹幹組 7 根：%d" % trunks.size())
+	check(StrawDoll.texture_for("no-such-enemy") == StrawDoll.TEXTURE_PATH, "還沒有圖的敵人借草偶圖")
+	check(PropScatter.read_set("res://assets/environment/forest/props", "none").is_empty(), "沒有零件組就回空的，照舊用整張圖")
