@@ -21,11 +21,18 @@ var _trail_hold_until := 0.0
 var _last_health := 1.0
 var _now := 0.0
 var lines: Array = []
-## 對話框打開時（main.gd 每格設定）：技能欄、提示、字幕都先收起來，對話框不會蓋到 HUD
+## 對話框打開時（main.gd 每格設定）：技能欄、提示、字幕、橫幅都先收起來（計時暫停，對話完再接著顯示），對話框不會蓋到 HUD
 var dialogue_open := false
+## 對話框在畫面上方（DialogueBox.top）：這時左上的生命和燈火也收起來，面板不會蓋到它們
+var dialogue_top := false
+## 這一夜的字幕加淡深色底（第七夜的地面是淺色欄杆，字看不清楚）
+var subtitle_backing := false
 var line_until := 0.0
 var hint_until := 0.0
 var banner_until := 0.0
+## 角落的淡顯小字（讀檔接結尾時的「按 Backspace 重來」）：對話框開著也看得到
+var corner_from := 0.0
+var corner_until := 0.0
 
 var _bars: Control
 ## ChatGPT 畫的介面框、技能圖示、能力圖示（沒有就照舊用程式畫）
@@ -46,9 +53,35 @@ const LINE_HEIGHT_K := 1.3
 const DIALOGUE_SIZE := 24
 const HINT_SIZE := 22
 const BOSS_NAME_SIZE := 20
+const BANNER_SIZE := 30
+## 頭目戰時橫幅也放進地面那一行，字縮成和字幕一樣大，才不會壓到頭目名字
+const BANNER_BOSS_SIZE := 24
+const CORNER_SIZE := 16
+const CORNER_FADE_IN := 300.0
+const CORNER_FADE_OUT := 800.0
+## 字幕加淡深色底的夜晚（1 起算）。底用對話框面板圖中間的石板（不畫方塊），邊緣用 shader 淡掉
+const SUBTITLE_BACKING_NIGHTS := [7]
+const BACKING_SRC := Rect2(170, 150, 1360, 180)
+const BACKING_H := 44.0
+const BACKING_PAD := 44.0
+const BACKING_ALPHA := 0.6
+const BACKING_SHADER := """
+shader_type canvas_item;
+uniform vec4 region = vec4(0.0, 0.0, 1.0, 1.0);
+uniform float alpha = 0.6;
+void fragment() {
+	vec2 uv = (UV - region.xy) / region.zw;
+	float fx = smoothstep(0.0, 0.1, uv.x) * smoothstep(0.0, 0.1, 1.0 - uv.x);
+	float fy = smoothstep(0.0, 0.3, uv.y) * smoothstep(0.0, 0.3, 1.0 - uv.y);
+	COLOR.a *= fx * fy * alpha;
+}
+"""
 var _dialogue: Label
 var _banner: Label
 var _center: Label
+var _corner: Label
+var _backing: Control
+var _banner_size := BANNER_SIZE
 
 
 func _ready() -> void:
@@ -74,11 +107,29 @@ func _ready() -> void:
 		ui["star_charm"] = load(STAR_CHARM)
 	_bars.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	add_child(_bars)
+	# 字幕的淡深色底（第七夜）：畫在字的後面
+	if ResourceLoader.exists(DialogueBox.PANEL_DIR + "dialogue_panel.png"):
+		ui["panel"] = load(DialogueBox.PANEL_DIR + "dialogue_panel.png")
+	_backing = Control.new()
+	_backing.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_backing.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_backing.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	var shader := Shader.new()
+	shader.code = BACKING_SHADER
+	var mat := ShaderMaterial.new()
+	mat.shader = shader
+	_backing.material = mat
+	_backing.draw.connect(_draw_backing)
+	add_child(_backing)
 	var rows := text_rows(false)
 	_hint = _make_label(Vector2(0, rows.hint), HINT_SIZE, Color(0.95, 0.9, 0.78))
 	_dialogue = _make_label(Vector2(0, rows.dialogue), DIALOGUE_SIZE, Color(1, 0.96, 0.86))
-	_banner = _make_label(Vector2(0, 150), 30, Color(1.0, 0.85, 0.55))
+	_banner = _make_label(Vector2(0, rows.banner), BANNER_SIZE, Color(1.0, 0.85, 0.55))
 	_center = _make_label(Vector2(0, 300), 40, Color(1, 0.95, 0.85))
+	_corner = _make_label(Vector2(0, 0), CORNER_SIZE, Color(0.95, 0.9, 0.78))
+	_corner.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_corner.autowrap_mode = TextServer.AUTOWRAP_OFF
+	_corner.visible = false
 
 
 func _make_label(at: Vector2, size: int, color: Color) -> Label:
@@ -99,6 +150,26 @@ func _make_label(at: Vector2, size: int, color: Color) -> Label:
 func show_hint(text: String, now: float, ms: float = 4500.0) -> void:
 	_hint.text = text
 	hint_until = now + ms
+
+
+## 角落淡顯的小字：淡入 0.3 秒、停住、最後 0.8 秒淡出；對話框開著也顯示（放在對話框的另一邊）
+func show_corner(text: String, now: float, ms: float = 4000.0) -> void:
+	_corner.text = text
+	corner_from = now
+	corner_until = now + ms
+
+
+static func corner_alpha(now: float, from: float, until: float) -> float:
+	if now < from or now >= until:
+		return 0.0
+	return clampf((now - from) / CORNER_FADE_IN, 0.0, 1.0) * clampf((until - now) / CORNER_FADE_OUT, 0.0, 1.0)
+
+
+## 角落小字的位置：對話框在上方（或沒有對話）時放右下的地面帶，對話框在下方時放右上
+static func corner_rect(open: bool, top: bool) -> Rect2:
+	if open and not top:
+		return Rect2(956, 20, 300, 24)
+	return Rect2(956, 686, 300, 24)
 
 
 func show_banner(text: String, now: float, ms: float = 2600.0) -> void:
@@ -134,6 +205,7 @@ func show_center(text: String) -> void:
 
 
 func tick(now: float) -> void:
+	var dt := maxf(0.0, now - _now)
 	_now = now
 	if health_ratio < _last_health:
 		_trail_hold_until = now + 450.0
@@ -148,15 +220,43 @@ func tick(now: float) -> void:
 		_boss_trail = boss_ratio
 	else:
 		_boss_trail = move_toward(_boss_trail, boss_ratio, 0.006)
+	var boss_on := boss_ratio >= 0.0
+	var hint_on := now < hint_until
+	var line_on := line_until > 0.0 and now < line_until
+	var banner_on := now < banner_until
+	# 對話時提示、字幕、橫幅都先收起來，計時暫停，對話完再接著顯示
+	# 頭目戰時三個共用地面那一行，一次只顯示一個（橫幅＞提示＞字幕），沒輪到的計時暫停
+	var turn := ""
+	if not dialogue_open:
+		turn = ground_row_pick(banner_on, hint_on, line_on) if boss_on else "all"
+	if hint_on and turn != "all" and turn != "hint":
+		hint_until += dt
+	if line_on and turn != "all" and turn != "line":
+		line_until += dt
+	if banner_on and turn != "all" and turn != "banner":
+		banner_until += dt
 	if now >= line_until and line_until > 0.0:
 		_next_line(now)
-	_hint.visible = now < hint_until and not dialogue_open
-	_dialogue.visible = not dialogue_open
-	var rows := text_rows(boss_ratio >= 0.0)
+	_hint.visible = hint_on and (turn == "all" or turn == "hint")
+	_dialogue.visible = turn == "all" or turn == "line"
+	_banner.visible = banner_on and (turn == "all" or turn == "banner")
+	var rows := text_rows(boss_on)
 	_hint.position.y = rows.hint
 	_dialogue.position.y = rows.dialogue
-	_banner.visible = now < banner_until
+	_banner.position.y = rows.banner
+	var want := BANNER_BOSS_SIZE if boss_on else BANNER_SIZE
+	if want != _banner_size:
+		_banner_size = want
+		_banner.add_theme_font_size_override("font_size", want)
+	var ca := corner_alpha(now, corner_from, corner_until)
+	_corner.visible = ca > 0.0
+	if _corner.visible:
+		var cr := corner_rect(dialogue_open, dialogue_top)
+		_corner.position = cr.position
+		_corner.size = cr.size
+		_corner.modulate.a = ca
 	_bars.queue_redraw()
+	_backing.queue_redraw()
 
 
 func _draw_bars() -> void:
@@ -164,21 +264,69 @@ func _draw_bars() -> void:
 	var font: Font = c.get_theme_default_font()
 	if font == null:
 		font = ThemeDB.fallback_font
-	_draw_vitals(c)
+	# 對話框在上方時面板會經過左上角，生命和燈火先收起來（對話時世界暫停，血量不會變）
+	if not (dialogue_open and dialogue_top):
+		_draw_vitals(c)
 	if not dialogue_open:
 		_draw_skills(c, font)
 	if boss_ratio >= 0.0:
 		_draw_boss_bar(c, font)
 
 
-## 字幕和提示的位置（label 的上緣 y）（美術總監 Sprint 1 P2：字幕壓到主角、頭目名字壓到提示）
+## 字幕、提示、橫幅的位置（label 的上緣 y）
 ## - 字幕一律在主角腳底（HERO_FEET_SCREEN_MAX）下面的地面帶，不再壓到主角
-## - 沒有頭目：字幕 582、提示 626（技能欄在左下 x 24–262，提示置中不會碰到）
-## - 頭目戰：底部是頭目名字和血條，提示移到上方橫幅下面（y 196），不和頭目名字疊在一起
+## - 沒有頭目：字幕 582、提示 626（技能欄在左下 x 24–262，提示置中不會碰到）、橫幅 150
+## - 頭目戰：提示和橫幅都放進技能欄上方那一行（582，和字幕同一行，一次只顯示一個，見 ground_row_pick）。
+##   之前提示放上方 y 196，壓在頭目頭上（Sprint 1 QA 複驗 P2）；頭目戰鏡頭 y 固定（BossOutro.camera_y），
+##   頭目和主角的腳都在 576 以上，這一行在腳底和頭目名字（618）之間，誰都不壓
 static func text_rows(boss_on: bool) -> Dictionary:
 	if boss_on:
-		return {"dialogue": 582.0, "hint": 196.0}
-	return {"dialogue": 582.0, "hint": 626.0}
+		return {"dialogue": 582.0, "hint": 582.0, "banner": 582.0}
+	return {"dialogue": 582.0, "hint": 626.0, "banner": 150.0}
+
+
+## 頭目戰時地面那一行輪到誰：橫幅（短、最要緊）＞提示＞字幕；都沒有回傳 ""
+static func ground_row_pick(banner_on: bool, hint_on: bool, line_on: bool) -> String:
+	if banner_on:
+		return "banner"
+	if hint_on:
+		return "hint"
+	if line_on:
+		return "line"
+	return ""
+
+
+## 字幕淡深色底的範圍：以字幕那一行為中心、高 BACKING_H，寬度跟著字
+static func subtitle_backing_rect(text_w: float, row_y: float = 582.0) -> Rect2:
+	var w := clampf(text_w + BACKING_PAD * 2.0, 200.0, 1160.0)
+	var cy := row_y + DIALOGUE_SIZE * LINE_HEIGHT_K / 2.0
+	return Rect2(640.0 - w / 2.0, cy - BACKING_H / 2.0, w, BACKING_H)
+
+
+## 底圖從石板中間裁一塊和畫面上同比例的區域，等比例縮小（不放大、不變形）
+static func subtitle_backing_src(dest: Rect2) -> Rect2:
+	var k := minf(1.0, maxf(dest.size.x / BACKING_SRC.size.x, dest.size.y / BACKING_SRC.size.y))
+	var src_w := dest.size.x / k
+	var src_h := dest.size.y / k
+	var c := BACKING_SRC.get_center()
+	return Rect2(c.x - src_w / 2.0, c.y - src_h / 2.0, src_w, src_h)
+
+
+func _draw_backing() -> void:
+	if not subtitle_backing or not _dialogue.visible or _dialogue.text == "" or not ui.has("panel"):
+		return
+	var font: Font = _dialogue.get_theme_font("font")
+	if font == null:
+		font = ThemeDB.fallback_font
+	var w := minf(font.get_string_size(_dialogue.text, HORIZONTAL_ALIGNMENT_LEFT, -1, DIALOGUE_SIZE).x, 1120.0)
+	var dest := subtitle_backing_rect(w, _dialogue.position.y)
+	var src := subtitle_backing_src(dest)
+	var tex: Texture2D = ui.panel
+	var size := tex.get_size()
+	var mat := _backing.material as ShaderMaterial
+	mat.set_shader_parameter("region", Vector4(src.position.x / size.x, src.position.y / size.y, src.size.x / size.x, src.size.y / size.y))
+	mat.set_shader_parameter("alpha", BACKING_ALPHA)
+	_backing.draw_texture_rect_region(tex, dest, src)
 
 
 ## 頭目名字字的上下範圍（_draw_boss_bar 畫在血條上方，基線 BOSS_BAR_Y − 34）

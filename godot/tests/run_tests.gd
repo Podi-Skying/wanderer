@@ -62,6 +62,11 @@ func _init() -> void:
 	_run("對話框美術：五段式不變形、不蓋 HUD、字幕不壓主角（#18）", _test_dialogue_layout)
 	_run("美術總監：石門偏冷壓暗、暖白受擊閃、崩落貼地、霧波偏冷", _test_art_director_fixes)
 	_run("地形機關：裂牆碎石、墨鉤光暈、石塊取不透明的段", _test_terrain_art)
+	_run("頭目戰提示、橫幅、字幕都在技能欄上方那一行，鏡頭 y 固定，不壓頭目和主角（QA 複驗 P2）", _test_boss_fight_text_row)
+	_run("對話框依主角位置放上方或下方，不蓋主角；角落小字在對話框另一邊（QA 複驗 P2、P3）", _test_dialogue_placement)
+	_run("第七夜通關：最終畫面那一刻就清空、從第一夜重來，和按 Space 一樣（QA 複驗 P2）", _test_final_night_reset)
+	_run("受擊閃光降到 0.35、第七夜字幕淡深色底用面板圖（QA 複驗 P3）", _test_flash_and_subtitle_backing)
+	_run("稻草人血條用 bar_short 圖，不用 draw_rect（QA 複驗 P2）", _test_doll_health_bar)
 	print("")
 	print("通過 %d 項，失敗 %d 項" % [passes, failures])
 	quit(1 if failures > 0 else 0)
@@ -1101,7 +1106,11 @@ func _test_victory_saves_ability() -> void:
 		check(BossOutro.save_finished(i, Night.count(), path), "第 %d 夜結尾存得進去" % (i + 1))
 		_reset_journey()
 		var next := SaveGame.load_save(path)
-		check(next == BossOutro.victory_night(i, Night.count()), "第 %d 夜走完存成下一夜（得到 %s）" % [i + 1, next])
+		if i == Night.count() - 1:
+			# 第七夜走完：存檔清掉，下次開遊戲從第一夜重新開始（和按 Space 一樣）
+			check(next == -1, "第七夜走完存檔清空（得到 %s）" % next)
+		else:
+			check(next == BossOutro.victory_night(i, Night.count()), "第 %d 夜走完存成下一夜（得到 %s）" % [i + 1, next])
 		check(not BossOutro.pending_outro(i), "第 %d 夜走完不再接結尾" % (i + 1))
 		if reward != "":
 			check(Journey.has(reward), "第 %d 夜走完後能力還在" % (i + 1))
@@ -1299,17 +1308,13 @@ func _test_dialogue_layout() -> void:
 	check(skills.intersects(DialogueBox.layout(0).frame), "（對照）技能欄和面板同一區，對話時要隱藏")
 	# 字幕不壓主角、頭目名字不壓提示（美術總監 P2）
 	near(360.0 + (Night.GROUND_TOP - 420.0) * 1.2, Hud.HERO_FEET_SCREEN_MAX, "主角腳底在畫面上最低 576")
-	for boss_on in [false, true]:
-		var rows := Hud.text_rows(boss_on)
-		var sub := Vector2(float(rows.dialogue), float(rows.dialogue) + Hud.DIALOGUE_SIZE * Hud.LINE_HEIGHT_K)
-		var hint := Vector2(float(rows.hint), float(rows.hint) + Hud.HINT_SIZE * Hud.LINE_HEIGHT_K)
-		check(sub.x >= Hud.HERO_FEET_SCREEN_MAX + 4.0, "字幕在主角腳底下面（頭目戰 %s）" % boss_on)
-		check(sub.y <= hint.x or hint.y <= sub.x, "字幕和提示不重疊（頭目戰 %s）" % boss_on)
-		check(hint.x >= 150.0 + 30.0 * Hud.LINE_HEIGHT_K or hint.x >= Hud.HERO_FEET_SCREEN_MAX, "提示不蓋橫幅")
-		if boss_on:
-			var name_band := Hud.boss_name_band()
-			check(hint.y <= name_band.x or hint.x >= name_band.y, "頭目名字不壓提示")
-			check(sub.y <= name_band.x, "字幕不壓頭目名字")
+	# 沒有頭目時字幕、提示、橫幅各一行（頭目戰見 _test_boss_fight_text_row）
+	var rows := Hud.text_rows(false)
+	var sub := Vector2(float(rows.dialogue), float(rows.dialogue) + Hud.DIALOGUE_SIZE * Hud.LINE_HEIGHT_K)
+	var hint := Vector2(float(rows.hint), float(rows.hint) + Hud.HINT_SIZE * Hud.LINE_HEIGHT_K)
+	check(sub.x >= Hud.HERO_FEET_SCREEN_MAX + 4.0, "字幕在主角腳底下面")
+	check(sub.y <= hint.x or hint.y <= sub.x, "字幕和提示不重疊")
+	check(hint.x >= float(rows.banner) + Hud.BANNER_SIZE * Hud.LINE_HEIGHT_K, "提示不蓋橫幅")
 
 
 func _test_art_director_fixes() -> void:
@@ -1360,3 +1365,191 @@ func _test_terrain_art() -> void:
 				if img.get_pixel(x, y).a < 0.9:
 					holes += 1
 		check(holes == 0, "%s 取的段沒有透明洞（後面不墊方框也不會穿幫）：%d" % [pair[0], holes])
+
+
+## QA 複驗 P2：頭目戰提示放上方 y 196 時壓在頭目頭上。改成提示、橫幅、字幕共用技能欄上方那一行，一次只顯示一個；
+## 頭目戰鏡頭 y 固定，地面一直在畫面 576，頭目和主角都在這一行上面
+func _test_boss_fight_text_row() -> void:
+	var rows := Hud.text_rows(true)
+	var name_band := Hud.boss_name_band()
+	var skills := Hud.skill_bar_rect()
+	var sizes := {"dialogue": Hud.DIALOGUE_SIZE, "hint": Hud.HINT_SIZE, "banner": Hud.BANNER_BOSS_SIZE}
+	for key in sizes:
+		var y := float(rows[key])
+		var band := Vector2(y, y + float(sizes[key]) * Hud.LINE_HEIGHT_K)
+		check(band.x >= Hud.HERO_FEET_SCREEN_MAX + 4.0, "頭目戰 %s 在主角和頭目的腳底下面（%s）" % [key, band.x])
+		check(band.y <= name_band.x, "頭目戰 %s 不壓頭目名字（%s > %s）" % [key, band.y, name_band.x])
+		check(not Rect2(80, band.x, 1120, band.y - band.x).intersects(skills), "頭目戰 %s 在技能欄上方" % key)
+		check(y > 300.0, "頭目戰 %s 不在畫面上方（之前提示在 196）" % key)
+	# 同一行一次只顯示一個：橫幅＞提示＞字幕
+	check(Hud.ground_row_pick(true, true, true) == "banner", "三個都有時先顯示橫幅")
+	check(Hud.ground_row_pick(false, true, true) == "hint", "沒有橫幅時先顯示提示")
+	check(Hud.ground_row_pick(false, false, true) == "line", "只剩字幕")
+	check(Hud.ground_row_pick(false, false, false) == "", "都沒有就空著")
+	# 鏡頭：頭目戰 y 固定 420，主角跳多高地面都在畫面 576；平常照舊跟著主角
+	for py in [598.0, 480.0, 360.0, 200.0]:
+		var cy := BossOutro.camera_y(true, py)
+		near(360.0 + (Night.GROUND_TOP - cy) * 1.2, Hud.HERO_FEET_SCREEN_MAX, "頭目戰主角在 y %s 時地面還在畫面 576" % py)
+		check(360.0 + (py - cy) * 1.2 <= Hud.HERO_FEET_SCREEN_MAX, "頭目戰主角的腳不會低於 576")
+	near(BossOutro.camera_y(false, 598.0), 420.0, "平常站在地面鏡頭 420")
+	near(BossOutro.camera_y(false, 400.0), 310.0, "平常跳高鏡頭跟上去")
+
+
+## QA 複驗 P2：對話框蓋住主角下半身。主角在畫面下半部時面板放上方（框離上緣約 24），否則放下方；
+## 那一邊還是會壓到主角、另一邊不會就換邊。頭像框、選項跟著面板。P3：讀檔接結尾的 Backspace 小字在對話框另一邊
+func _test_dialogue_placement() -> void:
+	var screen := Rect2(0, 0, 1280, 720)
+	# 主角腳底的世界座標 → 畫面：站在地面（鏡頭 420）腳底在 576
+	var ground := DialogueBox.hero_screen_rect(Vector2(1000, Night.GROUND_TOP), Vector2(1000, 420), 1.2)
+	near(ground.end.y, Hud.HERO_FEET_SCREEN_MAX, "站在地面的主角腳底在畫面 576")
+	check(DialogueBox.prefer_top(ground), "主角在畫面下半部：面板放上方")
+	# 站在高台上（鏡頭跟上去 360）：腳底在畫面 468
+	var raised := DialogueBox.hero_screen_rect(Vector2(1000, 450), Vector2(1000, 360), 1.2)
+	near(raised.end.y, 468.0, "站在高台的主角腳底在畫面 468")
+	var high := DialogueBox.hero_screen_rect(Vector2(1000, 200), Vector2(1000, 300), 1.2)
+	check(not DialogueBox.prefer_top(high), "主角在畫面上半部：面板放下方")
+	check(not DialogueBox.prefer_top(Rect2()), "不知道主角在哪：照舊放下方")
+	for hero: Rect2 in [ground, raised, high]:
+		for n in 5:
+			for lines in [1, 2, 3]:
+				var t := DialogueBox.resolve_top(hero, n, lines)
+				var lay := DialogueBox.layout(n, lines, DialogueBox.LINE_H, t)
+				var frame: Rect2 = lay.frame
+				check(screen.encloses(frame), "主角 %s、%d 個選項、%d 行：面板在畫面裡" % [hero.end.y, n, lines])
+				var other: Rect2 = DialogueBox.layout(n, lines, DialogueBox.LINE_H, not t).frame
+				check(not frame.intersects(hero) or other.intersects(hero), "主角 %s、%d 個選項、%d 行：有不壓主角的一邊就放那邊" % [hero.end.y, n, lines])
+				# 站在地面（最常見）兩三個選項以內一定不壓主角
+				if hero == ground and n <= 3:
+					check(not frame.intersects(hero), "站在地面、%d 個選項、%d 行：面板不蓋主角" % [n, lines])
+				if t:
+					near(frame.position.y, DialogueBox.TOP_FRAME_Y, "放上方時框離上緣 24", 0.01)
+				# 頭像框、名字、台詞、選項都跟著面板
+				check(frame.encloses(lay.ring.grow(-20.0)) and lay.ring.position.y > frame.position.y, "頭像框跟著面板")
+				check(lay.text.has_point(lay.name) and lay.text.has_point(lay.line), "名字和台詞跟著面板")
+				for row in lay.rows:
+					check(float(row) > lay.text.position.y and float(row) < lay.text.end.y, "選項跟著面板")
+				var corner := Hud.corner_rect(true, t)
+				check(screen.encloses(corner), "角落小字在畫面裡")
+				check(not corner.intersects(frame), "角落小字不被對話框蓋住（%d 個選項，上方 %s）" % [n, t])
+				check(not corner.intersects(hero), "角落小字不壓主角")
+	# 面板放上方會經過左上的生命和燈火，所以這時 HUD 收起它們（Hud.dialogue_top）
+	check(DialogueBox.layout(0, 1, DialogueBox.LINE_H, true).frame.intersects(Rect2(0, 0, 420, 130)), "（對照）上方面板和左上 HUD 同一區，要收起來")
+	var bottom_corner := Hud.corner_rect(false, false)
+	check(bottom_corner.position.y >= Hud.HERO_FEET_SCREEN_MAX + 4.0, "沒有對話時角落小字在地面帶")
+	check(not bottom_corner.intersects(Hud.skill_bar_rect()), "角落小字不壓技能欄")
+	near(Hud.corner_alpha(0.0, 0.0, 4000.0), 0.0, "淡入前看不到")
+	near(Hud.corner_alpha(2000.0, 0.0, 4000.0), 1.0, "中間全亮")
+	near(Hud.corner_alpha(4000.0, 0.0, 4000.0), 0.0, "4 秒後消失")
+	check(Hud.corner_alpha(3700.0, 0.0, 4000.0) < 0.5, "最後淡出")
+
+
+## QA 複驗 P2：第七夜打完不按 Space 就關遊戲，重開是第一夜但旗標和人格分數還在。改成顯示最終畫面那一刻就清空
+func _test_final_night_reset() -> void:
+	var path := "user://test_final_reset.json"
+	var last := Night.count() - 1
+	Night.load_night(last)
+	_reset_journey()
+	Journey.start_at(last)
+	Story.set_flag("night_01_keeper_spared")
+	Story.set_flag("night_01_talked_arong")
+	Personality.apply({"ei": 2, "tf": -1})
+	check(not Story.to_dict().is_empty() and Personality.to_dict() != _fresh_personality(), "（對照）通關前有旗標和人格分數")
+	BossOutro.save_victory(last, Night.count(), path)
+	check(SaveGame.exists(path), "（對照）頭目倒下時有存檔")
+	check(BossOutro.save_finished(last, Night.count(), path), "第七夜結算成功")
+	check(not SaveGame.exists(path), "第七夜結算後存檔清掉（下次開遊戲從第一夜開始）")
+	check(Story.to_dict().is_empty(), "故事旗標清空（村民和莫倫的對話會再出現）")
+	check(Personality.to_dict() == _fresh_personality(), "人格分數歸零（結尾再選不會重複加分）")
+	check(Journey.abilities.is_empty(), "能力歸零")
+	var after_finish := SaveGame.snapshot(0)
+	# 按 Space 走的路（Night.load_night(0)＋new_journey）結果一樣
+	Journey.start_at(last)
+	Story.set_flag("night_07_done")
+	Personality.apply({"sn": 1})
+	SaveGame.save(0, path)
+	BossOutro.new_journey(path)
+	check(SaveGame.snapshot(0) == after_finish, "和按 Space 重來的狀態一樣")
+	check(not SaveGame.exists(path), "按 Space 也清掉存檔")
+	# 其他夜晚照舊：存成下一夜、旗標留著
+	Night.load_night(2)
+	_reset_journey()
+	Story.set_flag("night_01_keeper_spared")
+	BossOutro.save_finished(2, Night.count(), path)
+	_reset_journey()
+	check(SaveGame.load_save(path) == 3 and Story.has("night_01_keeper_spared"), "第三夜結算照舊存成第四夜、旗標還在")
+	SaveGame.erase(path)
+	Night.load_night(0)
+	_reset_journey()
+
+
+func _fresh_personality() -> Dictionary:
+	var keep_scores := Personality.scores.duplicate()
+	var keep_current := Personality.current
+	var keep_pending := Personality.pending
+	var keep_pe := Personality.pending_events
+	var keep_events := Personality.events
+	Personality.reset()
+	var fresh := Personality.to_dict()
+	Personality.scores = keep_scores
+	Personality.current = keep_current
+	Personality.pending = keep_pending
+	Personality.pending_events = keep_pe
+	Personality.events = keep_events
+	return fresh
+
+
+## QA 複驗 P3：受擊閃光 0.6 讓淺色頭目整隻洗白；第七夜字幕壓在淺色欄杆上看不清楚
+func _test_flash_and_subtitle_backing() -> void:
+	check(HitFlash.PEAK >= 0.3 and HitFlash.PEAK <= 0.4, "受擊閃光峰值約 0.35（%s）" % HitFlash.PEAK)
+	# 淺色頭目（亮度 0.8）閃最亮時離暖白還有一段，不會整隻變成一片白
+	var light := 0.8
+	check(lerpf(light, HitFlash.FLASH_COLOR.b, HitFlash.PEAK) < 0.82 and lerpf(0.4, 1.0, HitFlash.PEAK) > 0.55, "淺色不洗白、深色還看得出閃")
+	check(Hud.SUBTITLE_BACKING_NIGHTS.has(7), "第七夜字幕有底")
+	check(ResourceLoader.exists("res://assets/ui/panels/dialogue_panel.png"), "底用對話框面板圖")
+	var meta: Dictionary = DialogueBox.panel_meta().get("dialogue_panel", {})
+	var slate := Rect2(150, 104, 1400, 262)
+	if meta.has("text_area"):
+		var ta: Array = meta.text_area
+		slate = Rect2(float(ta[0]), float(ta[1]), float(ta[2]), float(ta[3]))
+	var name_band := Hud.boss_name_band()
+	for w in [120.0, 400.0, 700.0, 1120.0]:
+		var dest := Hud.subtitle_backing_rect(w)
+		var src := Hud.subtitle_backing_src(dest)
+		check(dest.size.x >= w, "底比字寬（%s）" % w)
+		check(Rect2(0, 0, 1280, 720).encloses(dest), "底在畫面裡")
+		check(dest.position.y >= Hud.HERO_FEET_SCREEN_MAX - 2.0, "底不壓主角的腳（%s）" % dest.position.y)
+		check(dest.end.y <= name_band.x + 2.0, "底不壓頭目名字（%s）" % dest.end.y)
+		check(slate.grow(1.0).encloses(src), "只取石板中間，不帶到藤葉框（%s）" % src)
+		var kx := dest.size.x / src.size.x
+		var ky := dest.size.y / src.size.y
+		check(kx <= 1.001 and ky <= 1.001, "不放大（%s, %s）" % [kx, ky])
+		near(kx, ky, "等比例，不變形", 0.01)
+
+
+## QA 複驗 P2：稻草人血條是 draw_rect。改成 bar_short 框＋框上橫桿染色當填色
+func _test_doll_health_bar() -> void:
+	check(ResourceLoader.exists(StrawDoll.BAR_ART), "血條圖在")
+	var src_code := FileAccess.get_file_as_string("res://scripts/enemies/straw_doll.gd")
+	check(src_code.find("draw_rect(") < 0, "稻草人不再用 draw_rect")
+	var h := 150.0
+	for ratio in [1.0, 0.6, 0.25, 0.0]:
+		var parts := StrawDoll.health_bar_parts(h, ratio)
+		var fills := parts.filter(func(p): return p.color != Color.WHITE)
+		check(parts.size() == 3 + fills.size(), "框三段＋填色")
+		var frame_h := 0.0
+		for part in parts:
+			var d: Rect2 = part.dest
+			var sr: Rect2 = part.src
+			check(Rect2(0, 0, 395, 36).encloses(sr), "取圖範圍在圖裡")
+			# 世界座標再乘鏡頭 1.2 也不放大
+			check(d.size.x * 1.2 <= sr.size.x + 0.01 and d.size.y * 1.2 <= sr.size.y + 0.01, "血條不放大（%s ← %s）" % [d, sr])
+			if part.color == Color.WHITE:
+				frame_h = d.size.y
+		if ratio > 0.0:
+			check(fills.size() == 1, "有血就有填色")
+			var f: Rect2 = fills[0].dest
+			near(f.size.x, StrawDoll.BAR_W * ratio, "填色長度照血量")
+			check(f.position.y >= -h - 17.0 and f.end.y <= -h - 16.0 + StrawDoll.BAR_H + 0.01, "填色在兩條橫桿中間")
+		else:
+			check(fills.is_empty(), "沒血不畫填色")
+		check(frame_h > 0.0 and frame_h < 24.0, "框高度小（%s）" % frame_h)

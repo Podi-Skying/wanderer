@@ -5,8 +5,9 @@ extends RefCounted
 
 ## 暖白（偏一點點黃，和燈火同色系）
 const FLASH_COLOR := Color(1.0, 0.94, 0.82)
-## 閃最亮時混多少：不整隻變成純白，還看得到原本的筆觸
-const PEAK := 0.6
+## 閃最亮時混多少：不整隻變成純白，還看得到原本的筆觸。
+## Sprint 1 QA 複驗 P3：0.6 打在淺色頭目（第三、六、七夜）上幾乎整隻洗白，降到 0.35
+const PEAK := 0.35
 ## 閃光長度（和各處的 hit_flash_until／flash_until 一樣是 90 毫秒）
 const MS := 90.0
 

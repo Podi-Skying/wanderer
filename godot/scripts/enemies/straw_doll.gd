@@ -75,6 +75,8 @@ static func texture_for(id: String) -> String:
 
 
 func _ready() -> void:
+	if _bar_tex == null and ResourceLoader.exists(BAR_ART):
+		_bar_tex = load(BAR_ART)
 	sprite = Sprite2D.new()
 	var texture: Texture2D = load(texture_path)
 	if texture_path == TEXTURE_PATH and ResourceLoader.exists(WALK_PATH):
@@ -247,11 +249,45 @@ func _draw() -> void:
 	if brain.shell_intact:
 		var k := 62.0 * size_scale / NIGHT_SHELL_RADIUS
 		FxArt.draw_at(self, "night_shell", "ring_center", Vector2(0, -h * 0.5), k, Color(1, 1, 1, 0.35 + shell_progress * 0.6))
-	# 血條（任務 #12 換圖，這一輪先不動）
+	# 血條：介面部的 bar_short 長條框，填色用同一張圖上橫桿那一段染成褪色赭紅（Sprint 1 QA 複驗 P2：之前是 draw_rect）
 	var ratio := float(brain.health) / float(brain.arch.max_health)
-	if ratio < 1.0:
-		draw_rect(Rect2(-30, -h - 16, 60, 5), Color(0, 0, 0, 0.5))
-		draw_rect(Rect2(-30, -h - 16, 60 * ratio, 5), Color(0.86, 0.45, 0.35))
+	if ratio < 1.0 and _bar_tex != null:
+		for part in health_bar_parts(h, ratio):
+			draw_texture_rect_region(_bar_tex, part.dest, part.src, part.color)
+
+
+## 血條的圖：assets/ui/bar_short.png（395×36，兩條橫桿中間的空隙 y 12–25，左右收尾到 x 30／365，見 frames.json）
+const BAR_ART := "res://assets/ui/bar_short.png"
+const BAR_W := 60.0
+const BAR_H := 5.0
+const BAR_GAP := Vector2(12, 25)
+const BAR_INNER := Vector2(30, 365)
+const BAR_SIZE := Vector2(395, 36)
+## 填色：上面那根橫桿（y 6–11 全不透明）的直段，染成褪色赭紅
+const BAR_FILL_SRC := Rect2(60, 6, 280, 6)
+const BAR_FILL_TINT := Color(0.95, 0.52, 0.42)
+static var _bar_tex: Texture2D
+
+
+## 血條各段（純計算，畫圖和測試用）：左收尾、中段、右收尾照同一個倍率 k 縮小（不放大、不變形），填色在兩條橫桿中間
+static func health_bar_parts(h: float, ratio: float) -> Array:
+	var inner := Rect2(-BAR_W / 2.0 - 1.0, -h - 16.0 - 1.0, BAR_W + 2.0, BAR_H + 2.0)
+	var k := inner.size.y / (BAR_GAP.y - BAR_GAP.x)
+	var top := inner.position.y - BAR_GAP.x * k
+	var x0 := BAR_INNER.x
+	var x1 := BAR_INNER.y
+	var mid_src_w := inner.size.x / k
+	var mid_src_x := (x0 + x1) / 2.0 - mid_src_w / 2.0
+	var out: Array = []
+	var fill_w := BAR_W * clampf(ratio, 0.0, 1.0)
+	if fill_w > 0.0:
+		var src_w := minf(BAR_FILL_SRC.size.x, fill_w / k)
+		out.append({"dest": Rect2(-BAR_W / 2.0, -h - 16.0, fill_w, BAR_H),
+			"src": Rect2(BAR_FILL_SRC.position, Vector2(src_w, BAR_FILL_SRC.size.y)), "color": BAR_FILL_TINT})
+	out.append({"dest": Rect2(inner.position.x - x0 * k, top, x0 * k, BAR_SIZE.y * k), "src": Rect2(0, 0, x0, BAR_SIZE.y), "color": Color.WHITE})
+	out.append({"dest": Rect2(inner.position.x, top, inner.size.x, BAR_SIZE.y * k), "src": Rect2(mid_src_x, 0, mid_src_w, BAR_SIZE.y), "color": Color.WHITE})
+	out.append({"dest": Rect2(inner.end.x, top, (BAR_SIZE.x - x1) * k, BAR_SIZE.y * k), "src": Rect2(x1, 0, BAR_SIZE.x - x1, BAR_SIZE.y), "color": Color.WHITE})
+	return out
 
 
 ## 相加混色：出手預備時腳下朝出手那一側亮起一道光，越接近出手越亮（不透明度 0.5 起）

@@ -60,14 +60,39 @@ static func save_victory(night_index: int, _night_count: int, path: String = Sav
 	return SaveGame.save(night_index, path)
 
 
-## 本夜結尾對話走完：記下本夜完成、存成下一夜（選擇旗標和人格分數這時已經在 Story／Personality 裡）
+## 本夜結尾對話走完：記下本夜完成、存成下一夜（選擇旗標和人格分數這時已經在 Story／Personality 裡）。
+## 最後一夜：顯示最終畫面的那一刻就清成「從第一夜重新開始」，和按 Space 一樣（new_journey）。
+## 之前存成第一夜但旗標和人格分數都留著：不按 Space 直接關遊戲再開，村民和莫倫的對話不會出現、
+## 結尾再選一次會重複加人格分數（Sprint 1 QA 複驗 P2）
 static func save_finished(night_index: int, night_count: int, path: String = SaveGame.PATH) -> bool:
+	if night_index >= night_count - 1:
+		new_journey(path)
+		return true
 	Story.set_flag(boss_down_flag(night_index))
 	Story.set_flag(done_flag(night_index))
 	var reward := reward_of(night_index)
 	if reward != "":
 		Journey.grant(reward)
 	return SaveGame.save(victory_night(night_index, night_count), path)
+
+
+## 全部清空、從第一夜重新開始：能力、故事旗標、人格分數歸零，刪掉存檔（按 Space／Backspace 重來、第七夜通關都走這裡）
+static func new_journey(path: String = SaveGame.PATH) -> void:
+	Journey.start_at(0)
+	Story.reset()
+	Personality.reset()
+	SaveGame.erase(path)
+
+
+## 鏡頭的 y：平常跟著主角上下（夾在 300–420）；頭目戰和崩落中固定在 ARENA_CAM_Y，
+## 地面一直在畫面 y 576，主角跳起來只會往上走，頭目和主角都不會進到畫面下方那一行字（Sprint 1 QA 複驗 P2）
+const ARENA_CAM_Y := 420.0
+
+
+static func camera_y(boss_view: bool, player_y: float) -> float:
+	if boss_view:
+		return ARENA_CAM_Y
+	return clampf(player_y - 90.0, 300.0, ARENA_CAM_Y)
 
 
 ## 讀檔後：本夜頭目已打倒、結局還沒走完

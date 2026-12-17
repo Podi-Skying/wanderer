@@ -5,6 +5,10 @@ extends CanvasLayer
 ## 美術圖（任務單 #18，交接單 sprint1-ui-art-to-eng.md）：assets/ui/panels/ 的對話框面板（五段式拉伸）、
 ## 頭像框、選項高亮條。頭像圖放在 res://assets/portraits/<key>.png，畫在頭像框底下、圓形遮罩。
 ## 對話打開時 HUD 的技能欄、提示和字幕隱藏（Hud.dialogue_open），面板不會蓋到它們。
+## 位置（Sprint 1 QA 複驗 P2：面板蓋住主角下半身）：依主角在畫面上的位置決定放上方或下方——
+## 主角在畫面下半部（平常都是）時面板放上方（看得到的框離上緣 24 px，多的選項往下長），
+## 這時左上的生命和燈火也收起來（Hud.dialogue_top）；頭像框和選項跟著面板走。
+## 選好的那一邊若還是會壓到主角、另一邊不會，就換到另一邊（resolve_top）。
 
 signal closed(talk_id: String)
 
@@ -19,6 +23,11 @@ const PORTRAIT_COLORS := {
 ## 面板縮放（交接單建議 0.6）；0–2 個選項時面板 1022×268，底邊在 y 715
 const PANEL_K := 0.6
 const PANEL_BASE := Rect2(129, 447, 1022, 268)
+## 面板放上方時，看得到的框離畫面上緣多遠（面板圖四邊 24 px 透明，乘 PANEL_K）
+const TOP_FRAME_Y := 24.0
+## 主角在畫面上的大小（腳底往上，含耳朵和提燈；寬度左右各 50）
+const HERO_SCREEN_H := 112.0
+const HERO_SCREEN_HALF_W := 50.0
 ## 每多一個選項（超過 2 個）面板往上長一列
 const ROW_H := 34.0
 const RING_K := 0.36
@@ -51,6 +60,10 @@ void fragment() {
 
 var dialogue: Dialogue
 var selected := 0
+## 面板現在在上方嗎（_layout_now 依主角位置決定，HUD 讀它收起左上的生命和燈火）
+var top := false
+## 打開時主角在畫面上的範圍（main.gd 傳進來；沒有就當成照舊放下方）
+var hero_rect := Rect2()
 var opened_at := 0.0
 var _panel: Control
 var _portrait_rect: TextureRect
@@ -108,11 +121,13 @@ static func panel_meta() -> Dictionary:
 ## 對話框各部分在 1280×720 畫面上的位置（純計算，給畫圖和測試用）。
 ## panel 是整張面板圖（含透明邊），frame 是看得到的框，text 是文字區（石板裡沒有藤葉的地方）。
 ## 有選項時，台詞每多一行，選項列往下讓一行、面板往上長一行（底邊不動），台詞不會壓到選項
-static func layout(choice_count: int, text_lines: int = 1, line_h: float = LINE_H) -> Dictionary:
+## at_top：面板放上方，上緣固定、往下長
+static func layout(choice_count: int, text_lines: int = 1, line_h: float = LINE_H, at_top: bool = false) -> Dictionary:
 	var push := float(clampi(text_lines, 1, MAX_LINES) - 1) * line_h if choice_count > 0 else 0.0
 	var extra := maxf(0.0, float(choice_count) - 2.0) * ROW_H + push
-	var panel := Rect2(PANEL_BASE.position.x, PANEL_BASE.position.y - extra, PANEL_BASE.size.x, PANEL_BASE.size.y + extra)
 	var k := PANEL_K
+	var panel_y := TOP_FRAME_Y - 24.0 * k if at_top else PANEL_BASE.position.y - extra
+	var panel := Rect2(PANEL_BASE.position.x, panel_y, PANEL_BASE.size.x, PANEL_BASE.size.y + extra)
 	# 面板圖四邊 24 px 透明（panels.json visible）
 	var frame := panel.grow(-24.0 * k)
 	# panels.json text_area 是 [x, y, 寬, 高]
@@ -132,6 +147,29 @@ static func layout(choice_count: int, text_lines: int = 1, line_h: float = LINE_
 	}
 
 
+## 主角在畫面上的範圍：feet 是主角腳底的世界座標，cam_center 是鏡頭中心（已套用邊界），zoom 是鏡頭倍率
+static func hero_screen_rect(feet: Vector2, cam_center: Vector2, zoom: float) -> Rect2:
+	var at := (feet - cam_center) * zoom + Vector2(640, 360)
+	return Rect2(at.x - HERO_SCREEN_HALF_W, at.y - HERO_SCREEN_H, HERO_SCREEN_HALF_W * 2.0, HERO_SCREEN_H)
+
+
+## 製作人決定：主角在畫面下半部時面板放上方，否則放下方
+static func prefer_top(hero: Rect2) -> bool:
+	return hero.size.y > 0.0 and hero.get_center().y >= 360.0
+
+
+## 最後放哪邊：先照 prefer_top；那一邊的框會壓到主角、另一邊不會，就換邊
+static func resolve_top(hero: Rect2, choice_count: int, text_lines: int = 1, line_h: float = LINE_H) -> bool:
+	var want := prefer_top(hero)
+	if hero.size.y <= 0.0:
+		return want
+	var here: Rect2 = layout(choice_count, text_lines, line_h, want).frame
+	var there: Rect2 = layout(choice_count, text_lines, line_h, not want).frame
+	if here.intersects(hero) and not there.intersects(hero):
+		return not want
+	return want
+
+
 ## 選中那列的高亮條（0.75 倍、寬 690，只拉中間段）
 static func choice_bar(row_center: float) -> Rect2:
 	return Rect2(TEXT_X - 88.0, row_center - 46.0, CHOICE_W, 122.0 * CHOICE_K)
@@ -141,7 +179,8 @@ func is_open() -> bool:
 	return dialogue != null and not dialogue.is_done()
 
 
-func open(d: Dialogue, now: float) -> void:
+func open(d: Dialogue, now: float, hero: Rect2 = Rect2()) -> void:
+	hero_rect = hero
 	dialogue = d
 	dialogue.start()
 	selected = 0
@@ -195,6 +234,8 @@ func _after(_now: float) -> bool:
 
 
 func _redraw() -> void:
+	if is_open():
+		_layout_now()
 	_panel.queue_redraw()
 	_front.queue_redraw()
 	_update_portrait()
@@ -260,7 +301,9 @@ func _layout_now() -> Dictionary:
 	if line_h > 0.0 and text != "":
 		var size := font.get_multiline_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, TEXT_W, LINE_SIZE, MAX_LINES)
 		lines = clampi(roundi(size.y / line_h), 1, MAX_LINES)
-	return layout(dialogue.choices().size(), lines, line_h)
+	var count := dialogue.choices().size()
+	top = resolve_top(hero_rect, count, lines, line_h)
+	return layout(count, lines, line_h, top)
 
 
 func _draw_panel() -> void:

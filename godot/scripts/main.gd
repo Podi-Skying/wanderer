@@ -10,6 +10,8 @@ const SMOKE_FRAMES_ARG := "--smoke-frames="
 const SHOT_DIR_ARG := "--shot-dir="
 ## 從第幾夜開始（1 到 7），給測試和截圖用
 const NIGHT_ARG := "--night="
+## 截圖用：假裝讀到「本夜頭目已打倒、結尾還沒走完」的存檔，拍讀檔接結尾的畫面（只在 --smoke-frames 時有效）
+const RESUME_OUTRO_ARG := "--resume-outro"
 ## 指定夜晚只在第一次載入時套用，之後換夜靠 Night.load_night
 static var night_arg_used := false
 const SHOT_FRAMES := [30, 120, 200, 280, 330, 450, 600, 850]
@@ -58,6 +60,7 @@ var village_far: Parallax2D
 ## 一開遊戲先讀存檔（只讀一次）；讀到存檔時開場幾秒內按 Backspace 可以從頭開始
 static var save_checked := false
 var resumed := false
+var fake_resume := false
 
 
 func _ready() -> void:
@@ -71,6 +74,11 @@ func _ready() -> void:
 			night_arg_used = true
 			Night.load_night(int(arg.substr(NIGHT_ARG.length())) - 1)
 			Journey.start_at(Night.index)
+		elif arg == RESUME_OUTRO_ARG and not save_checked:
+			fake_resume = true
+	if fake_resume and smoke_frames >= 0 and not save_checked:
+		Story.set_flag(BossOutro.boss_down_flag(Night.index))
+		resumed = true
 	if not save_checked:
 		save_checked = true
 		if smoke_frames < 0 and not night_arg_used:
@@ -138,9 +146,13 @@ func _ready() -> void:
 	camera.make_current()
 	hud = Hud.new()
 	add_child(hud)
+	hud.subtitle_backing = Hud.SUBTITLE_BACKING_NIGHTS.has(Night.index + 1)
 	hud.show_banner("%s　%s" % [Night.def.ordinal, Night.def.area], 0.0, 3200.0)
-	if resumed:
+	if resumed and not plan.outro:
 		hud.show_hint("繼續上次的旅程　・　按 Backspace 從第一夜重新開始", 0.0, 6000.0)
+	elif resumed:
+		# 讀檔接結尾時對話框馬上打開、提示會被收起來：改在對話框另一邊的角落淡顯 4 秒（QA 複驗 P3）
+		hud.show_corner("按 Backspace 從第一夜重新開始", 0.0, 4000.0)
 	dialogue_box = DialogueBox.new()
 	add_child(dialogue_box)
 	dialogue_box.closed.connect(_on_dialogue_closed)
@@ -159,7 +171,23 @@ func _ready() -> void:
 func _resume_outro() -> void:
 	boss.mark_gone()
 	level.gate_lit_at = 0.0
+	# 先把鏡頭擺好，對話框才知道主角在畫面上哪裡
+	_aim_camera()
+	camera.reset_smoothing()
 	_after_boss_fall()
+
+
+## 打開對話框：把主角在畫面上的範圍傳過去，面板放在不壓到主角的那一邊
+func _open_dialogue(d: Dialogue) -> void:
+	dialogue_box.open(d, now, DialogueBox.hero_screen_rect(player.global_position, _camera_center(), CAMERA_ZOOM))
+
+
+## 鏡頭這一格要去的中心（套用左右上下邊界；不算平滑移動，對話時世界暫停，鏡頭會停在這裡）
+func _camera_center() -> Vector2:
+	var half := Vector2(640.0, 360.0) / CAMERA_ZOOM
+	var c := camera.position
+	return Vector2(clampf(c.x, camera.limit_left + half.x, camera.limit_right - half.x),
+		clampf(c.y, camera.limit_top + half.y, camera.limit_bottom - half.y))
 
 
 const PROPS_DIR := "res://assets/environment/forest/props"
@@ -294,6 +322,7 @@ func _physics_process(delta: float) -> void:
 	now = hitstop.clock_ms
 	# 對話框打開時 HUD 收起技能欄、提示、字幕（對話時本來就不能用技能）
 	hud.dialogue_open = dialogue_box.is_open()
+	hud.dialogue_top = dialogue_box.top
 	if smoke_frames >= 0:
 		smoke_frames -= 1
 		_autopilot(smoke_total - smoke_frames)
@@ -356,18 +385,9 @@ func _update_world(delta_ms: float) -> void:
 
 
 func _update_presentation() -> void:
-	var p := player.global_position
-	# 拉近後畫面只看得到 600px 高，鏡頭跟著主角上下移，地面留在畫面下方
-	var cam_x := p.x + player.facing * 60.0
-	var boss_falling := BossOutro.falling(boss.defeated_at, now)
-	if arena_locked or boss_falling or (boss.active() and p.x > Night.ARENA_LEFT):
-		# 頭目戰：鏡頭放在主角和守像中間，兩個都看得到
-		cam_x = lerpf(p.x, boss.position.x, 0.5)
-	camera.position = Vector2(cam_x, clampf(p.y - 90.0, 300.0, 420.0))
+	var cam_x := _aim_camera()
 	if village_far:
 		village_far.modulate.a = clampf(1.0 - (cam_x - 1400.0) / 900.0, 0.0, 1.0)
-	# 頭目戰和崩落中鏡頭左邊界鎖在競技場（崩落時不會突然跟著主角往左甩）
-	camera.limit_left = BossOutro.camera_left(arena_locked, boss.defeated_at, now, Night.ARENA_LEFT)
 	lantern_light.position = player.lantern_point()
 	lantern_light.texture_scale = player.light_radius() / 128.0 * 1.25
 	# 曝光補償：靠近點亮的燈臺時，提燈的光自動收小，兩盞光疊在一起不會爆白
@@ -397,6 +417,21 @@ func _update_presentation() -> void:
 	hud.tick(now)
 
 
+## 鏡頭的目標：拉近後畫面只看得到 600px 高，平常跟著主角上下移，地面留在畫面下方；
+## 頭目戰放在主角和守像中間、y 固定（BossOutro.camera_y），頭目和主角都不會掉進畫面下方那一行字。回傳鏡頭 x
+func _aim_camera() -> float:
+	var p := player.global_position
+	var cam_x := p.x + player.facing * 60.0
+	var boss_falling := BossOutro.falling(boss.defeated_at, now)
+	var boss_view := arena_locked or boss_falling or (boss.active() and p.x > Night.ARENA_LEFT)
+	if boss_view:
+		cam_x = lerpf(p.x, boss.position.x, 0.5)
+	camera.position = Vector2(cam_x, BossOutro.camera_y(boss_view, p.y))
+	# 頭目戰和崩落中鏡頭左邊界鎖在競技場（崩落時不會突然跟著主角往左甩）
+	camera.limit_left = BossOutro.camera_left(arena_locked, boss.defeated_at, now, Night.ARENA_LEFT)
+	return cam_x
+
+
 func _check_hints(x: float) -> void:
 	for i in Night.TUTORIAL_HINTS.size():
 		var hint: Dictionary = Night.TUTORIAL_HINTS[i]
@@ -414,7 +449,7 @@ func _check_talks(x: float) -> void:
 			continue
 		Story.set_flag(_talk_flag(id))
 		player.velocity.x = 0.0
-		dialogue_box.open(Dialogue.new(id, t), now)
+		_open_dialogue(Dialogue.new(id, t))
 		return
 
 
@@ -431,10 +466,7 @@ func _on_dialogue_closed(id: String) -> void:
 
 
 func _new_journey() -> void:
-	Journey.start_at(0)
-	Story.reset()
-	Personality.reset()
-	SaveGame.erase()
+	BossOutro.new_journey()
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -690,7 +722,7 @@ func _after_boss_fall() -> void:
 	var talk := BossOutro.outro_talk(story)
 	if talk != "" and not finale_done:
 		# 打倒守門的守像後，先面對這一夜的核心選擇，再結算（選擇旗標和人格分數在選的時候才寫入，結算時存檔）
-		dialogue_box.open(Dialogue.new(talk, story.talks[talk]), now)
+		_open_dialogue(Dialogue.new(talk, story.talks[talk]))
 		return
 	_finish_night()
 
