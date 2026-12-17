@@ -35,6 +35,7 @@ func _init() -> void:
 	_run("探索能力：流沙、裂牆、墨鉤、二段跳、空中閃避", _test_traversal)
 	_run("旅程：從第幾夜開始就有前面幾夜的能力", _test_journey)
 	_run("背景零件散放：固定種子、不出界、不連續重複", _test_prop_scatter)
+	_run("敵人走路和頭目施法有動作", _test_poses)
 	print("")
 	print("通過 %d 項，失敗 %d 項" % [passes, failures])
 	quit(1 if failures > 0 else 0)
@@ -477,3 +478,19 @@ func _test_prop_scatter() -> void:
 	check(trunks.size() == 7, "樹幹組 7 根：%d" % trunks.size())
 	check(StrawDoll.texture_for("no-such-enemy") == StrawDoll.TEXTURE_PATH, "還沒有圖的敵人借草偶圖")
 	check(PropScatter.read_set("res://assets/environment/forest/props", "none").is_empty(), "沒有零件組就回空的，照舊用整張圖")
+
+
+func _test_poses() -> void:
+	var walk := StrawDoll.pose("chase", 0.0, PI / 2.0, 0.0, 9999.0)
+	check(float(walk.lift) > 5.0 and float(walk.lean) > 0.0, "追人時身體彈起、往前傾")
+	var idle := StrawDoll.pose("idle", 0.0, 0.0, 0.0, 9999.0)
+	check(float(idle.lift) == 0.0, "待機時不彈")
+	var windup := StrawDoll.pose("windup", 0.0, 0.0, 1.0, 9999.0)
+	check(float(windup.lean) < 0.0, "出手前往後拉")
+	check(float(StrawDoll.pose("chase", 0.0, 0.0, 0.0, 50.0).lean) > 0.1, "出手瞬間往前撲")
+	var slam := StoneGate.cast_pose("windup", "slam", 1.0, 9999.0, "", 0.0)
+	check(float(slam.lift) > 15.0 and float(slam.lean) < 0.0, "砸地前舉高往後仰")
+	var charge := StoneGate.cast_pose("windup", "charge", 1.0, 9999.0, "", 0.0)
+	check(float(charge.lean) > 0.1, "衝撞前前傾")
+	var hit := StoneGate.cast_pose("active", "", 0.0, 100.0, "slam", 0.0)
+	check(float(hit.lean) > 0.0 and float(hit.sx) > 1.0, "出手時往前撲、壓扁")

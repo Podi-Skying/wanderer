@@ -21,6 +21,10 @@ var _now := 0.0
 var texture_path := TEXTURE_PATH
 var tint := Color.WHITE
 var look_height := LOOK_HEIGHT
+## 走路動畫：照走的距離推進步伐，身體上下彈、前傾、左右晃
+var walk_phase := 0.0
+var _base_scale := 1.0
+var _strike_at := -9999.0
 
 
 func setup(spawn: Dictionary) -> void:
@@ -58,6 +62,7 @@ func _ready() -> void:
 	sprite.centered = false
 	var s := look_height / float(texture.get_height()) * size_scale
 	sprite.scale = Vector2(s, s)
+	_base_scale = s
 	sprite.offset = Vector2(-texture.get_width() * pivot_x(), -texture.get_height() * 0.99)
 	sprite.modulate = tint
 	if brain.arch.shelled:
@@ -84,6 +89,7 @@ func tick(now: float, delta_ms: float, player: Player) -> Array:
 		"enemy_y": position.y, "home_left": home_left, "home_right": home_right,
 	})
 	var dt := delta_ms / 1000.0
+	var before := position.x
 	position.x += (float(result.velocity_x) + push_velocity) * dt
 	push_velocity = move_toward(push_velocity, 0.0, 820.0 * dt)
 	position.x = clampf(position.x, home_left - 40.0, home_right + 40.0)
@@ -93,18 +99,58 @@ func tick(now: float, delta_ms: float, player: Player) -> Array:
 			telegraph_until = now + float(event.duration_ms)
 		elif event.type == "strike":
 			position.x += float(event.direction) * float(event.lunge_px)
+			_strike_at = now
 	var face := -1.0 if brain.facing < 0 else 1.0
-	sprite.scale.x = absf(sprite.scale.x) * face
+	var walked := absf(position.x - before) if absf(push_velocity) < 1.0 else 0.0
+	_animate(now, face, walked)
 	sprite.offset.x = -sprite.texture.get_width() * pivot_x()
 	var red := now < hit_flash_until
 	var base := (Color8(0x9f, 0xb0, 0xb4) if brain.shell_intact else Color.WHITE) * tint
 	sprite.modulate = Color(1.0, 0.55, 0.5) if red else base
-	if brain.mode == "stagger":
-		sprite.rotation = sin(now / 40.0) * 0.04
-	else:
-		sprite.rotation = 0.0
 	queue_redraw()
 	return result.events
+
+
+## 依狀態擺姿勢：走路（彈、傾、晃）、待機呼吸、出手前往後拉、出手時往前撲、硬直時抖
+static func pose(mode: String, now: float, phase: float, windup_p: float, since_strike: float) -> Dictionary:
+	var lift := 0.0
+	var lean := 0.0
+	var sx := 1.0
+	var sy := 1.0
+	if since_strike < 220.0:
+		var k := 1.0 - since_strike / 220.0
+		lean = 0.2 * k
+		sx = 1.0 + 0.1 * k
+		sy = 1.0 - 0.08 * k
+	elif mode == "windup":
+		lean = -0.14 * windup_p
+		sy = 1.0 + 0.08 * windup_p
+		sx = 1.0 - 0.05 * windup_p
+	elif mode == "stagger":
+		lean = sin(now / 40.0) * 0.06
+		sy = 0.94
+	elif mode == "patrol" or mode == "chase":
+		var step := sin(phase)
+		lift = absf(step) * 7.0
+		lean = (0.1 if mode == "chase" else 0.05) + step * 0.05
+		sy = 1.0 + 0.04 * absf(step)
+		sx = 1.0 - 0.03 * absf(step)
+	else:
+		sy = 1.0 + 0.018 * sin(now / 380.0)
+	return {"lift": lift, "lean": lean, "sx": sx, "sy": sy}
+
+
+func _animate(now: float, face: float, walked: float) -> void:
+	walk_phase += walked * 0.085
+	var p := 0.0
+	if now < telegraph_until:
+		p = clampf((now - telegraph_start) / maxf(1.0, telegraph_until - telegraph_start), 0.0, 1.0)
+	var moving := walked > 0.05
+	var mode := brain.mode if moving or brain.mode != "patrol" and brain.mode != "chase" else "idle"
+	var pz := pose(mode, now, walk_phase, p, now - _strike_at)
+	sprite.position = Vector2(0, -float(pz.lift) * size_scale)
+	sprite.rotation = float(pz.lean) * face
+	sprite.scale = Vector2(_base_scale * float(pz.sx) * face, _base_scale * float(pz.sy))
 
 
 func knock(direction: float, px: float) -> void:

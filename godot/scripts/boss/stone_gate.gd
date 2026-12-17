@@ -39,6 +39,9 @@ var _now := 0.0
 var base_tint := Color.WHITE
 ## 受擊框的寬度：石門守像 240；自己的圖照畫面寬度算，人形頭目比較窄
 var box_w := 240.0
+## 出手動作：出手那一刻的時間（往前撲、壓扁再彈回）
+var strike_at := -9999.0
+var strike_attack := ""
 
 
 func _ready() -> void:
@@ -103,13 +106,62 @@ func tick(now: float, delta_ms: float, player: Player) -> void:
 	if brain.mode == "defeated":
 		tint = Color8(0x90, 0x94, 0x92)
 	sprite.modulate = tint
-	var squash := 1.0
-	if brain.mode == "windup":
-		squash = 1.0 + 0.06 * clampf((now - telegraph_start) / maxf(1.0, telegraph_until - telegraph_start), 0.0, 1.0)
-	elif brain.mode == "kneel":
-		squash = 0.92
-	sprite.scale = Vector2(base_scale * squash, base_scale * (2.0 - squash))
+	var face := 1.0 if sprite.flip_h else -1.0
+	var progress := 0.0
+	if telegraph_attack != "":
+		progress = clampf((now - telegraph_start) / maxf(1.0, telegraph_until - telegraph_start), 0.0, 1.0)
+	var pz := cast_pose(brain.mode, telegraph_attack, progress, now - strike_at, strike_attack, now)
+	sprite.position = Vector2(float(pz.shake) * face, -float(pz.lift))
+	sprite.rotation = float(pz.lean) * face
+	sprite.scale = Vector2(base_scale * float(pz.sx), base_scale * float(pz.sy))
+	if brain.mode == "defeated":
+		sprite.rotation = -0.12 * face
+		sprite.position.y = 10.0
 	queue_redraw()
+
+
+## 頭目的施法姿勢。每招蓄力不同：
+## 砸地 slam 舉高往後仰、落石 rockfall 往上長高、霧浪 mist_wave 壓低蓄力、衝撞 charge 前傾壓低、彈幕 volley 往後仰長高；
+## 蓄力最後 30% 會抖；出手瞬間往前撲、壓扁再彈回；硬直和跪地往下沉；待機時慢慢呼吸
+static func cast_pose(mode: String, attack: String, p: float, since_strike: float, struck: String, now: float) -> Dictionary:
+	var out := {"lift": 0.0, "lean": 0.0, "sx": 1.0, "sy": 1.0, "shake": 0.0}
+	if attack != "":
+		match attack:
+			"slam":
+				out.lift = 22.0 * p
+				out.lean = -0.12 * p
+				out.sy = 1.0 + 0.08 * p
+				out.sx = 1.0 - 0.04 * p
+			"rockfall", "volley":
+				out.lift = 10.0 * p
+				out.lean = -0.08 * p
+				out.sy = 1.0 + 0.1 * p
+				out.sx = 1.0 - 0.05 * p
+			"mist_wave":
+				out.sy = 1.0 - 0.1 * p
+				out.sx = 1.0 + 0.08 * p
+			"charge":
+				out.lean = 0.16 * p
+				out.sy = 1.0 - 0.07 * p
+				out.sx = 1.0 + 0.05 * p
+		if p > 0.7:
+			out.shake = sin(now / 18.0) * 4.0 * (p - 0.7) / 0.3
+	elif since_strike < 320.0:
+		var k := 1.0 - since_strike / 320.0
+		var bounce := sin(k * PI)
+		out.lean = (0.06 if struck == "mist_wave" else 0.18) * k
+		out.sx = 1.0 + 0.1 * bounce
+		out.sy = 1.0 - 0.1 * bounce
+	elif struck == "charge" and since_strike < 460.0:
+		out.lean = 0.14
+	elif mode == "stagger" or mode == "kneel":
+		out.sy = 0.9
+		out.sx = 1.05
+		out.lean = sin(now / 60.0) * 0.03
+	else:
+		out.sy = 1.0 + 0.02 * sin(now / 520.0)
+		out.lift = 3.0 * sin(now / 520.0)
+	return out
 
 
 func take_hit(amount: float, now: float) -> Dictionary:
@@ -146,6 +198,8 @@ func _handle(event: Dictionary, now: float, player) -> void:
 				volley_marks = BossBrain.volley_targets(int(event.count), player.global_position.x, Night.ARENA_LEFT, Night.ARENA_RIGHT)
 		"strike":
 			telegraph_attack = ""
+			strike_at = now
+			strike_attack = String(event.attack)
 			match event.attack:
 				"slam":
 					if player != null and BossBrain.ground_slam_hits(position.x, player.global_position.x, player.is_on_floor(), float(event.reach)):
@@ -249,6 +303,10 @@ func _draw() -> void:
 	var progress := 0.0
 	if telegraph_attack != "":
 		progress = clampf((_now - telegraph_start) / maxf(1.0, telegraph_until - telegraph_start), 0.0, 1.0)
+		_draw_cast_aura(progress)
+	elif _now - strike_at < 260.0:
+		var k := 1.0 - (_now - strike_at) / 260.0
+		draw_arc(Vector2(0, -look_height * 0.5), look_height * (0.55 + 0.5 * (1.0 - k)), 0.0, TAU, 48, Color(1.0, 0.85, 0.6, 0.5 * k), 6.0 * k + 1.0)
 	if telegraph_attack == "slam":
 		var reach: float = Night.STONE_GATE_BOSS.attacks.slam.reach
 		draw_rect(Rect2(-reach, -46.0, reach * 2.0, 40.0), Color(1.0, 0.7, 0.4, 0.12 * progress + 0.05))
@@ -294,6 +352,26 @@ func _draw() -> void:
 		draw_circle(heart, 14.0, Color(1.0, 0.75, 0.4, 0.55 if brain.mode != "stagger" else 0.95))
 		if brain.shell_intact:
 			draw_arc(heart, 40.0, 0.0, TAU, 40, Color(0.7, 0.85, 0.95, 0.35 + shell_progress * 0.6), 4.0)
+
+
+## 蓄力光：身後一圈慢慢變亮的光暈，加上往上飄的火星；顏色跟招式走
+func _draw_cast_aura(p: float) -> void:
+	var col := Color(1.0, 0.72, 0.4)
+	if telegraph_attack == "mist_wave":
+		col = Color(0.75, 0.85, 0.9)
+	elif telegraph_attack == "volley" or telegraph_attack == "rockfall":
+		col = Color(1.0, 0.86, 0.55)
+	var center := Vector2(0, -look_height * 0.52)
+	for i in 4:
+		var r := look_height * (0.32 + 0.1 * i) * (0.8 + 0.3 * p)
+		draw_circle(center, r, Color(col, 0.05 * p))
+	draw_arc(center, look_height * (0.45 + 0.08 * sin(_now / 90.0)), 0.0, TAU, 48, Color(col, 0.25 + 0.5 * p), 2.0 + 3.0 * p)
+	for i in 10:
+		var sd := float(i) * 37.0
+		var t := fmod(_now / 900.0 + sd / 100.0, 1.0)
+		var x := sin(sd) * look_height * 0.35
+		var y := -t * look_height * 0.9
+		draw_circle(Vector2(x, y), 3.0 * (1.0 - t) + 1.0, Color(col, (1.0 - t) * p))
 
 
 func _draw_ellipse(center: Vector2, radii: Vector2, color: Color) -> void:

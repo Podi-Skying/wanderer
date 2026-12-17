@@ -260,6 +260,13 @@ func _update_presentation() -> void:
 	level.tick(now, alpha)
 	hud.health_ratio = float(player.health) / float(Tuning.ACTION.max_health)
 	hud.energy_ratio = player.energy / float(Tuning.ACTION.max_energy)
+	hud.skills = [
+		{"key": "X", "name": "爪擊", "icon": "claw", "cd": 0.0, "usable": true},
+		{"key": "C", "name": "星火", "icon": "star", "cd": (next_starfire_at - now) / Tuning.FEEL.starfire_cooldown_ms, "usable": player.energy >= Tuning.FEEL.starfire_cost},
+		{"key": "Shift", "name": "閃避", "icon": "dash", "cd": (player.dash_ready_at - now) / Tuning.FEEL.dash_cooldown_ms, "usable": true},
+		{"key": "V", "name": "舉燈", "icon": "lantern", "cd": 0.0, "usable": player.energy > 0.0},
+	]
+	hud.abilities = Journey.abilities
 	if boss.active():
 		hud.boss_ratio = float(boss.brain.health) / float(boss.brain.boss_def.max_health)
 		hud.boss_name = boss.brain.boss_def.name

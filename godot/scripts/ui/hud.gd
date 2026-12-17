@@ -7,6 +7,16 @@ var energy_ratio := 1.0
 var boss_ratio := -1.0
 var boss_name := ""
 var boss_shell := false
+## 技能欄：每格 {"key", "name", "icon", "cd"（0 好了，1 剛用掉）, "usable"}，main.gd 每格更新
+var skills: Array = []
+## 拿到的旅程能力名稱（霧行、沙行⋯）
+var abilities: Array = []
+## 扣血時的延遲白條，慢慢追上現在的血量
+var _health_trail := 1.0
+var _boss_trail := 1.0
+var _trail_hold_until := 0.0
+var _last_health := 1.0
+var _now := 0.0
 var lines: Array = []
 var line_until := 0.0
 var hint_until := 0.0
@@ -85,6 +95,20 @@ func show_center(text: String) -> void:
 
 
 func tick(now: float) -> void:
+	_now = now
+	if health_ratio < _last_health:
+		_trail_hold_until = now + 450.0
+	_last_health = health_ratio
+	if health_ratio > _health_trail:
+		_health_trail = health_ratio
+	elif now > _trail_hold_until:
+		_health_trail = move_toward(_health_trail, health_ratio, 0.012)
+	if boss_ratio < 0.0:
+		_boss_trail = 1.0
+	elif boss_ratio > _boss_trail:
+		_boss_trail = boss_ratio
+	else:
+		_boss_trail = move_toward(_boss_trail, boss_ratio, 0.006)
 	if now >= line_until and line_until > 0.0:
 		_next_line(now)
 	_hint.visible = now < hint_until
@@ -97,16 +121,120 @@ func tick(now: float) -> void:
 
 func _draw_bars() -> void:
 	var c := _bars
-	c.draw_rect(Rect2(32, 28, 260, 14), Color(0, 0, 0, 0.55))
-	c.draw_rect(Rect2(32, 28, 260 * health_ratio, 14), Color(0.86, 0.42, 0.36))
-	c.draw_rect(Rect2(32, 50, 200, 10), Color(0, 0, 0, 0.55))
-	c.draw_rect(Rect2(32, 50, 200 * energy_ratio, 10), Color(0.95, 0.78, 0.43))
+	var font: Font = c.get_theme_default_font()
+	if font == null:
+		font = ThemeDB.fallback_font
+	_draw_vitals(c)
+	_draw_skills(c, font)
 	if boss_ratio >= 0.0:
-		var w := 640.0
-		var x := (1280.0 - w) / 2.0
-		c.draw_rect(Rect2(x, 670, w, 12), Color(0, 0, 0, 0.6))
-		c.draw_rect(Rect2(x, 670, w * boss_ratio, 12), Color(0.78, 0.62, 0.42))
-		if boss_shell:
-			c.draw_rect(Rect2(x, 670, w * boss_ratio, 12), Color(0.7, 0.85, 0.95, 0.45))
-		var font := ThemeDB.fallback_font if c.get_theme_default_font() == null else c.get_theme_default_font()
-		c.draw_string(font, Vector2(x, 662), boss_name, HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color(0.95, 0.9, 0.8))
+		_draw_boss_bar(c, font)
+
+
+## 左上：燈籠徽章＋生命條＋燈火條，有外框、延遲白條，燈火滿時發光
+func _draw_vitals(c: Control) -> void:
+	var gold := Color(0.93, 0.78, 0.46)
+	var frame := Color(0.62, 0.5, 0.32)
+	var center := Vector2(58, 52)
+	# 徽章：燈籠的圓框，裡面的火光跟著燈火量變亮
+	c.draw_circle(center, 31.0, Color(0.06, 0.07, 0.08, 0.8))
+	c.draw_arc(center, 30.0, 0.0, TAU, 40, frame, 2.5, true)
+	c.draw_arc(center, 25.0, 0.0, TAU, 40, Color(frame, 0.5), 1.0, true)
+	var flicker := 0.9 + 0.1 * sin(_now / 130.0)
+	c.draw_circle(center + Vector2(0, 2), 9.0 + 8.0 * energy_ratio, Color(1.0, 0.75, 0.35, 0.25 * flicker))
+	_lantern_icon(c, center, 1.0, Color(1.0, 0.86, 0.55, 0.45 + 0.55 * energy_ratio))
+	# 生命條
+	var x := 96.0
+	_bar(c, Rect2(x, 30, 280, 16), health_ratio, _health_trail, Color(0.82, 0.32, 0.3), Color(0.95, 0.5, 0.42), frame)
+	# 燈火條：滿了會亮一圈
+	var e := Rect2(x, 56, 220, 10)
+	_bar(c, e, energy_ratio, energy_ratio, Color(0.88, 0.66, 0.3), gold, frame)
+	if energy_ratio >= 0.999:
+		var glow := 0.35 + 0.25 * sin(_now / 220.0)
+		c.draw_rect(e.grow(3.0), Color(1.0, 0.85, 0.5, glow * 0.5), false, 2.0)
+	# 燈火刻度：每 20 一格（星火要 20）
+	for i in range(1, 5):
+		var tx := e.position.x + e.size.x * i / 5.0
+		c.draw_line(Vector2(tx, e.position.y), Vector2(tx, e.end.y), Color(0, 0, 0, 0.45), 1.0)
+	# 拿到的旅程能力：小圓章
+	for i in abilities.size():
+		var at := Vector2(x + 8.0 + i * 26.0, 84)
+		c.draw_circle(at, 10.0, Color(0.06, 0.07, 0.08, 0.75))
+		c.draw_arc(at, 10.0, 0.0, TAU, 24, frame, 1.5, true)
+		c.draw_circle(at, 3.5, Color(0.95, 0.85, 0.6, 0.9))
+
+
+func _bar(c: Control, r: Rect2, value: float, trail: float, dark: Color, light: Color, frame: Color) -> void:
+	c.draw_rect(r.grow(2.0), Color(0.04, 0.05, 0.06, 0.85))
+	if trail > value:
+		c.draw_rect(Rect2(r.position, Vector2(r.size.x * trail, r.size.y)), Color(1.0, 0.95, 0.88, 0.85))
+	var fill := Rect2(r.position, Vector2(r.size.x * clampf(value, 0.0, 1.0), r.size.y))
+	c.draw_rect(fill, dark)
+	c.draw_rect(Rect2(fill.position, Vector2(fill.size.x, r.size.y * 0.45)), light)
+	c.draw_rect(r.grow(2.0), frame, false, 1.5)
+	# 兩端的小菱形收尾
+	for ex in [r.position.x - 2.0, r.end.x + 2.0]:
+		var cy := r.position.y + r.size.y / 2.0
+		c.draw_colored_polygon(PackedVector2Array([Vector2(ex - 5, cy), Vector2(ex, cy - 5), Vector2(ex + 5, cy), Vector2(ex, cy + 5)]), frame)
+
+
+## 左下：技能欄，顯示按鍵、冷卻和燈火夠不夠
+func _draw_skills(c: Control, font: Font) -> void:
+	var size := 52.0
+	var gap := 10.0
+	var y := 720.0 - size - 22.0
+	for i in skills.size():
+		var skill: Dictionary = skills[i]
+		var r := Rect2(24.0 + i * (size + gap), y, size, size)
+		var usable: bool = skill.get("usable", true)
+		var cd: float = clampf(float(skill.get("cd", 0.0)), 0.0, 1.0)
+		c.draw_rect(r, Color(0.05, 0.06, 0.07, 0.78))
+		var col := Color(0.98, 0.88, 0.62) if usable and cd <= 0.0 else Color(0.55, 0.55, 0.55)
+		_skill_icon(c, String(skill.get("icon", "")), r.get_center() + Vector2(0, -3), col)
+		if cd > 0.0:
+			c.draw_rect(Rect2(r.position, Vector2(size, size * cd)), Color(0, 0, 0, 0.55))
+		var edge := Color(0.62, 0.5, 0.32) if usable else Color(0.4, 0.36, 0.3)
+		c.draw_rect(r, edge, false, 2.0)
+		c.draw_string(font, Vector2(r.position.x + 4, r.end.y - 4), String(skill.get("key", "")), HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(0.95, 0.9, 0.8))
+		c.draw_string(font, Vector2(r.position.x, r.position.y - 5), String(skill.get("name", "")), HORIZONTAL_ALIGNMENT_CENTER, size, 13, Color(0.92, 0.86, 0.72, 0.9))
+
+
+func _skill_icon(c: Control, icon: String, at: Vector2, col: Color) -> void:
+	match icon:
+		"claw":
+			for k in 3:
+				var dx := -9.0 + k * 9.0
+				c.draw_arc(at + Vector2(dx - 6, 8), 16.0, -1.25, -0.35, 10, col, 2.5, true)
+		"star":
+			var pts := PackedVector2Array()
+			for k in 10:
+				var rad := 13.0 if k % 2 == 0 else 5.5
+				var a := -PI / 2.0 + k * PI / 5.0
+				pts.append(at + Vector2(cos(a), sin(a)) * rad)
+			c.draw_colored_polygon(pts, col)
+		"dash":
+			for k in 2:
+				var ox := -8.0 + k * 10.0
+				c.draw_polyline(PackedVector2Array([at + Vector2(ox, -9), at + Vector2(ox + 9, 0), at + Vector2(ox, 9)]), col, 3.0, true)
+		"lantern":
+			_lantern_icon(c, at, 0.8, col)
+
+
+func _lantern_icon(c: Control, at: Vector2, k: float, col: Color) -> void:
+	c.draw_line(at + Vector2(0, -16) * k, at + Vector2(0, -11) * k, col, 2.0)
+	c.draw_colored_polygon(PackedVector2Array([at + Vector2(-8, -11) * k, at + Vector2(8, -11) * k, at + Vector2(6, 10) * k, at + Vector2(-6, 10) * k]), Color(col, col.a * 0.35))
+	c.draw_polyline(PackedVector2Array([at + Vector2(-8, -11) * k, at + Vector2(8, -11) * k, at + Vector2(6, 10) * k, at + Vector2(-6, 10) * k, at + Vector2(-8, -11) * k]), col, 2.0, true)
+	c.draw_circle(at + Vector2(0, 1) * k, 4.0 * k, col)
+
+
+## 底部中間：頭目名字和血條，有外框、延遲白條、夜殼的藍光
+func _draw_boss_bar(c: Control, font: Font) -> void:
+	var w := 640.0
+	var r := Rect2((1280.0 - w) / 2.0, 672, w, 12)
+	var frame := Color(0.62, 0.5, 0.32)
+	_bar(c, r, boss_ratio, _boss_trail, Color(0.66, 0.42, 0.3), Color(0.86, 0.62, 0.42), frame)
+	if boss_shell:
+		c.draw_rect(Rect2(r.position, Vector2(w * boss_ratio, r.size.y)), Color(0.7, 0.85, 0.95, 0.45 + 0.15 * sin(_now / 200.0)))
+	for k in [0.6, 0.3]:
+		var tx := r.position.x + w * k
+		c.draw_line(Vector2(tx, r.position.y - 3), Vector2(tx, r.end.y + 3), Color(1, 0.95, 0.85, 0.6), 1.5)
+	c.draw_string(font, Vector2(r.position.x, r.position.y - 10), boss_name, HORIZONTAL_ALIGNMENT_CENTER, w, 20, Color(0.97, 0.92, 0.82))
