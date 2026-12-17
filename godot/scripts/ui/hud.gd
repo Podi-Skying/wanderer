@@ -82,6 +82,7 @@ var _center: Label
 var _corner: Label
 ## 字幕、提示、橫幅各一個底（各自一份 shader 參數，所以分開三個 Control），只有落在地面帶時才畫
 var _backings: Array = []
+var _backing_logged := false
 var _banner_size := BANNER_SIZE
 
 
@@ -340,6 +341,9 @@ func _draw_backing(back: Control, which: int) -> void:
 	mat.set_shader_parameter("region", Vector4(src.position.x / tex_size.x, src.position.y / tex_size.y, src.size.x / tex_size.x, src.size.y / tex_size.y))
 	mat.set_shader_parameter("alpha", BACKING_ALPHA)
 	back.draw_texture_rect_region(tex, dest, src)
+	if not _backing_logged:
+		_backing_logged = true
+		print("DEBUG_BACKING dest ", dest, " src ", src, " label ", which)
 
 
 ## 頭目名字字的上下範圍（_draw_boss_bar 畫在血條上方，基線 BOSS_BAR_Y − 34）
