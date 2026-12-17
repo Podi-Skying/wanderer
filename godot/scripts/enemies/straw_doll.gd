@@ -29,6 +29,10 @@ var look_height := LOOK_HEIGHT
 var walk_phase := 0.0
 var _base_scale := 1.0
 var _strike_at := -9999.0
+## 受擊後仰和倒地動畫（EnemyFx）
+var hurt_at := -9999.0
+var died_at := -1.0
+var _death_face := 1.0
 
 
 func setup(spawn: Dictionary) -> void:
@@ -161,14 +165,52 @@ func _animate(now: float, face: float, walked: float) -> void:
 	var moving := walked > 0.05
 	var mode := brain.mode if moving or brain.mode != "patrol" and brain.mode != "chase" else "idle"
 	var pz := pose(mode, now, walk_phase, p, now - _strike_at)
+	var hp := EnemyFx.hurt_pose(now - hurt_at)
+	pz.lean = float(pz.lean) + float(hp.lean)
+	pz.sx = float(pz.sx) * float(hp.sx)
+	pz.sy = float(pz.sy) * float(hp.sy)
 	var lift := float(pz.lift)
 	if sprite.hframes > 1:
 		# 分格圖自己會邁腿：走路時照步伐換格，彈跳減到三成；停下來站第一格
 		sprite.frame = int(fposmod(walk_phase, TAU) / TAU * WALK_FRAMES) % WALK_FRAMES if moving else 0
 		lift *= 0.3
-	sprite.position = Vector2(0, -lift * size_scale)
+	sprite.position = Vector2(float(hp.shift) * face, -lift * size_scale)
 	sprite.rotation = float(pz.lean) * face
 	sprite.scale = Vector2(_base_scale * float(pz.sx) * face, _base_scale * float(pz.sy))
+
+
+## 被打中：後仰一下
+func on_hurt(now: float) -> void:
+	hurt_at = now
+
+
+## 被打倒：開始倒地動畫（往後倒、沉下去、散出稻草），播完才消失
+func die(now: float) -> void:
+	died_at = now
+	_death_face = -1.0 if brain.facing < 0 else 1.0
+	telegraph_until = 0.0
+
+
+## 死了以後每格叫這個；倒地動畫播完就藏起來，回傳還在不在播
+func tick_dead(now: float) -> bool:
+	_now = now
+	if not visible:
+		return false
+	if died_at < 0.0:
+		visible = false
+		return false
+	var d := EnemyFx.doll_death(now - died_at)
+	if d.done:
+		visible = false
+		return false
+	if sprite.hframes > 1:
+		sprite.frame = 0
+	sprite.rotation = float(d.rot) * _death_face
+	sprite.position = Vector2(0, float(d.sink) * size_scale)
+	sprite.scale = Vector2(_base_scale * float(d.sx) * _death_face, _base_scale * float(d.sy))
+	sprite.modulate = Color(tint.r * 0.8, tint.g * 0.78, tint.b * 0.74, float(d.alpha))
+	queue_redraw()
+	return true
 
 
 func knock(direction: float, px: float) -> void:
@@ -177,6 +219,13 @@ func knock(direction: float, px: float) -> void:
 
 func _draw() -> void:
 	if not alive():
+		# 倒地時散出的稻草
+		if died_at >= 0.0 and visible:
+			var since := _now - died_at
+			for bit in EnemyFx.debris(int(position.x) % 97, 10, since, 90.0 * size_scale, look_height * size_scale, EnemyFx.DOLL_DEATH_MS):
+				var dir := Vector2(cos(float(bit.rot)), sin(float(bit.rot))) * 9.0 * size_scale
+				var c := Color(0.86, 0.72, 0.42, float(bit.alpha))
+				draw_line(bit.pos - dir, bit.pos + dir, c, 2.0)
 		return
 	var h := look_height * size_scale
 	# 出手預備：腳下亮起一道光，越接近出手越亮

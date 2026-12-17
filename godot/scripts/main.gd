@@ -34,6 +34,8 @@ var arena_locked := false
 var finished := false
 var finished_at := 0.0
 var dead_until := 0.0
+## 頭目崩落動畫播完的時間；播完才接這一夜的結尾對話
+var boss_fall_done_at := -1.0
 var smoke_frames := -1
 var smoke_total := 0
 var shot_dir := ""
@@ -455,6 +457,7 @@ func _update_enemies(delta_ms: float) -> void:
 	var body := Rect2(player.global_position.x - 15.0, player.global_position.y - 64.0, 30.0, 64.0)
 	for doll in enemies:
 		if not doll.alive():
+			doll.tick_dead(now)
 			continue
 		if doll.brain.shell_intact:
 			var result: Dictionary = doll.brain.expose_shell(_lit(Vector2(doll.position.x, G - 60.0)), delta_ms, now, Tuning.ACTION.shell_break_light_ms)
@@ -476,6 +479,7 @@ func _update_moths(delta_ms: float) -> void:
 	var body := Rect2(player.global_position.x - 15.0, player.global_position.y - 64.0, 30.0, 64.0)
 	for moth in moths:
 		if not moth.alive():
+			moth.tick_dead(now)
 			continue
 		moth.tick(now, delta_ms, player)
 		if moth.hurt_box().intersects(body) and _hurt_player(Night.MOTH.contact_damage, moth.position.x):
@@ -495,6 +499,9 @@ func _update_boss(delta_ms: float) -> void:
 		var lit := player.raised and player.lantern_point().distance_to(boss.heart_point()) <= raised_radius + 40.0
 		boss.expose(lit, delta_ms, now)
 	boss.tick(now, delta_ms, player)
+	if boss_fall_done_at > 0.0 and now >= boss_fall_done_at:
+		boss_fall_done_at = -1.0
+		_after_boss_fall()
 
 
 func _on_hit_window(step: int) -> void:
@@ -511,7 +518,7 @@ func _on_hit_window(step: int) -> void:
 			landed = _hit_doll(doll, damage, knock) or landed
 	for moth in moths:
 		if moth.alive() and moth.hurt_box().intersects(box):
-			moth.health -= damage
+			moth.damage(damage, now)
 			landed = true
 	if boss.active() and boss.hurt_box().intersects(box):
 		var result := boss.take_hit(damage, now)
@@ -536,11 +543,12 @@ func _hit_doll(doll: StrawDoll, damage: int, knock: float) -> bool:
 		hud.show_banner("打不動　・　舉燈照它 1.2 秒", now, 1200.0)
 		return false
 	doll.hit_flash_until = now + 90.0
+	doll.on_hurt(now)
 	doll.knock(signf(doll.position.x - player.global_position.x), knock)
 	if result.killed:
 		_passive_fired(passive.feed("kill", now))
 		player.energy = minf(Tuning.ACTION.max_energy, player.energy + Tuning.FEEL.lamp_shard_energy * doll.brain.arch.lamp_shards)
-		doll.visible = false
+		doll.die(now)
 	return true
 
 
@@ -569,7 +577,7 @@ func _update_starfires(delta_ms: float) -> void:
 				hit = true
 		for moth in moths:
 			if not hit and moth.alive() and moth.hurt_box().intersects(box):
-				moth.health -= Tuning.FEEL.starfire_damage
+				moth.damage(Tuning.FEEL.starfire_damage, now)
 				hit = true
 		if not hit and boss.active() and boss.hurt_box().intersects(box):
 			boss.take_hit(Tuning.FEEL.starfire_damage, now)
@@ -617,6 +625,10 @@ func _on_boss_defeated() -> void:
 	level.lock_arena(false)
 	level.gate_lit_at = now
 	hud.boss_ratio = -1.0
+	boss_fall_done_at = now + EnemyFx.BOSS_FALL_MS
+
+
+func _after_boss_fall() -> void:
 	var talks: Dictionary = story.get("talks", {})
 	if talks.has("finale") and not finale_done:
 		# 打倒守門的守像後，先面對這一夜的核心選擇，再結算
@@ -716,7 +728,7 @@ func _process(_delta: float) -> void:
 	if shot_dir == "" or smoke_total <= 0:
 		return
 	var frame := smoke_total - smoke_frames
-	if frame in SHOT_FRAMES or _doll_in_view():
+	if frame in SHOT_FRAMES or _doll_in_view() or _fx_in_view():
 		if shots_taken.has(frame):
 			return
 		shots_taken[frame] = true
@@ -727,6 +739,20 @@ func _process(_delta: float) -> void:
 
 ## 截圖用：第一次有稻草傀儡走進鏡頭時多截一張，確認它的圖有載入
 var doll_shot_done := false
+## 截圖用：草偶倒地到一半、頭目崩落到一半各截一張
+var fx_shots := {}
+
+
+func _fx_in_view() -> bool:
+	if not fx_shots.has("doll"):
+		for doll in enemies:
+			if doll.died_at >= 0.0 and now - doll.died_at > 320.0 and doll.visible:
+				fx_shots["doll"] = true
+				return true
+	if not fx_shots.has("boss") and boss.defeated_at >= 0.0 and now - boss.defeated_at > 900.0:
+		fx_shots["boss"] = true
+		return true
+	return false
 
 
 func _doll_in_view() -> bool:

@@ -47,6 +47,9 @@ var box_w := 240.0
 ## 出手動作：出手那一刻的時間（往前撲、壓扁再彈回）
 var strike_at := -9999.0
 var strike_attack := ""
+## 受擊晃一下、被打倒後的崩落動畫（EnemyFx）
+var hurt_at := -9999.0
+var defeated_at := -1.0
 
 
 func _ready() -> void:
@@ -157,12 +160,19 @@ func tick(now: float, delta_ms: float, player: Player) -> void:
 		# 有姿勢圖時動作由圖表現，程式的上抬和傾斜只留三成
 		_set_pose(cast_frame(brain.mode, telegraph_attack, now - strike_at, strike_attack))
 		motion = 0.3
-	sprite.position = Vector2(float(pz.shake) * face, -float(pz.lift) * motion)
-	sprite.rotation = float(pz.lean) * face * motion
-	sprite.scale = Vector2(base_scale * float(pz.sx), base_scale * float(pz.sy))
+	# 受擊：被打中那一下往後晃、壓扁一點（頭目很重，只有小兵的一半）
+	var hp := EnemyFx.hurt_pose(now - hurt_at)
+	sprite.position = Vector2(float(pz.shake) * face - float(hp.shift) * 0.5 * face, -float(pz.lift) * motion)
+	sprite.rotation = float(pz.lean) * face * motion - float(hp.lean) * 0.25 * face
+	sprite.scale = Vector2(base_scale * float(pz.sx) * (1.0 + (float(hp.sx) - 1.0) * 0.5), base_scale * float(pz.sy) * (1.0 + (float(hp.sy) - 1.0) * 0.5))
 	if brain.mode == "defeated":
-		sprite.rotation = -0.12 * face
-		sprite.position.y = 10.0
+		# 崩落：先劇烈震動，再往下沉、變暗，碎石和灰塵在 _draw 裡畫
+		var fall := EnemyFx.boss_fall(now - defeated_at if defeated_at >= 0.0 else EnemyFx.BOSS_FALL_MS)
+		sprite.rotation = float(fall.rot) * face
+		sprite.position = Vector2(float(fall.shake), float(fall.sink))
+		sprite.scale = Vector2(base_scale, base_scale * float(fall.sy))
+		var dim := float(fall.dim)
+		sprite.modulate = Color(tint.r * dim, tint.g * dim, tint.b * dim)
 	queue_redraw()
 
 
@@ -214,6 +224,7 @@ func take_hit(amount: float, now: float) -> Dictionary:
 	var result := brain.damage(amount, now)
 	if result.dealt > 0:
 		flash_until = now + 90.0
+		hurt_at = now
 	for event in result.events:
 		_handle(event, now, null)
 	return result
@@ -267,6 +278,7 @@ func _handle(event: Dictionary, now: float, player) -> void:
 			volley_marks.clear()
 			phase_changed.emit(int(event.phase))
 		"defeated":
+			defeated_at = now
 			rocks.clear()
 			wave = null
 			charge = null
@@ -392,6 +404,8 @@ func _draw() -> void:
 			var lx: float = float(x) + origin.x
 			_draw_ellipse(Vector2(lx, -40), Vector2(35, 36), Color(0.55, 0.57, 0.54, 0.45))
 			_draw_ellipse(Vector2(lx, -32), Vector2(20, 23), Color(0.91, 0.96, 0.95, 0.6))
+	if brain.mode == "defeated" and defeated_at >= 0.0:
+		_draw_fall()
 	# 門心：亮著的核心；有夜殼時外面一圈殼
 	if active():
 		var heart := Vector2(0, -look_height * HEART_RATIO)
@@ -426,3 +440,28 @@ func _draw_ellipse(center: Vector2, radii: Vector2, color: Color) -> void:
 		var a := TAU * i / 24.0
 		points.append(center + Vector2(cos(a) * radii.x, sin(a) * radii.y))
 	draw_colored_polygon(points, color)
+
+
+## 崩落：門心的光熄掉、石塊從身上剝落、腳邊揚起灰塵
+func _draw_fall() -> void:
+	var since := _now - defeated_at
+	var fall := EnemyFx.boss_fall(since)
+	var heart := Vector2(0, -look_height * HEART_RATIO)
+	var fade := clampf(1.0 - since / 500.0, 0.0, 1.0)
+	if fade > 0.0:
+		draw_circle(heart, 14.0 + 50.0 * (1.0 - fade), Color(1.0, 0.8, 0.5, 0.6 * fade))
+	if since > 200.0:
+		for bit in EnemyFx.debris(7, 14, since - 200.0, box_w * 0.9, look_height, EnemyFx.BOSS_FALL_MS):
+			var p: Vector2 = bit.pos
+			var r := 7.0 + float(int(p.x * 7.0) % 6)
+			var a := float(bit.rot)
+			var pts := PackedVector2Array()
+			for k in 5:
+				var ang := a + TAU * k / 5.0
+				pts.append(p + Vector2(cos(ang), sin(ang)) * r * (0.7 + 0.3 * float(k % 2)))
+			draw_colored_polygon(pts, Color(0.55, 0.57, 0.53, float(bit.alpha)))
+	var dust := float(fall.dust)
+	if dust > 0.0:
+		var a := 0.35 * sin(dust * PI)
+		for side: float in [-1.0, 1.0]:
+			_draw_ellipse(Vector2(side * (box_w * 0.35 + 90.0 * dust), -18.0 - 10.0 * dust), Vector2(60.0 + 60.0 * dust, 18.0 + 12.0 * dust), Color(0.62, 0.62, 0.58, a))
