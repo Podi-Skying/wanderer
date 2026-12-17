@@ -1506,6 +1506,10 @@ func _test_flash_and_subtitle_backing() -> void:
 	check(lerpf(light, HitFlash.FLASH_COLOR.b, HitFlash.PEAK) < 0.82 and lerpf(0.4, 1.0, HitFlash.PEAK) > 0.55, "淺色不洗白、深色還看得出閃")
 	check(Hud.SUBTITLE_BACKING_NIGHTS.has(7), "第七夜字幕有底")
 	check(ResourceLoader.exists("res://assets/ui/panels/dialogue_panel.png"), "底用對話框面板圖")
+	# 石板約 0.245 亮、透明度 0.87；疊在第七夜淺色欄杆（約 0.67）上要明顯壓暗（第一版只有 0.6 透明度、不壓暗，截圖看不出來）
+	var a := Hud.BACKING_ALPHA * 0.87
+	var over_light := lerpf(0.67, 0.245 * Hud.BACKING_TINT.get_luminance(), a)
+	check(over_light < 0.35, "淺色欄杆上的底夠暗（%s）" % over_light)
 	var meta: Dictionary = DialogueBox.panel_meta().get("dialogue_panel", {})
 	var slate := Rect2(150, 104, 1400, 262)
 	if meta.has("text_area"):

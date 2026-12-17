@@ -64,7 +64,10 @@ const SUBTITLE_BACKING_NIGHTS := [7]
 const BACKING_SRC := Rect2(170, 150, 1360, 180)
 const BACKING_H := 44.0
 const BACKING_PAD := 44.0
-const BACKING_ALPHA := 0.6
+## 石板本身約 (62, 64, 62)、透明度 0.87，和第七夜偏暗的地面差不多，直接疊看不出來；
+## 再壓暗成約 (31, 32, 34)、透明度 0.7，淺色欄杆上（約 170）會壓到 80 左右，字看得清楚
+const BACKING_ALPHA := 0.8
+const BACKING_TINT := Color(0.5, 0.5, 0.55)
 ## 淡邊：左右各 BACKING_FADE_COLS 條、上下各 BACKING_FADE_ROWS 條
 const BACKING_FADE_COLS := 6
 const BACKING_FADE_ROWS := 3
@@ -351,7 +354,7 @@ func _draw_backings() -> void:
 		var w := minf(font.get_string_size(label.text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x, 1120.0)
 		var dest := subtitle_backing_rect(w, label.position.y, font_size)
 		for cell in backing_cells(dest, subtitle_backing_src(dest)):
-			_backing.draw_texture_rect_region(tex, cell.dest, cell.src, Color(1, 1, 1, BACKING_ALPHA * float(cell.a)))
+			_backing.draw_texture_rect_region(tex, cell.dest, cell.src, Color(BACKING_TINT, BACKING_ALPHA * float(cell.a)))
 
 
 ## 頭目名字字的上下範圍（_draw_boss_bar 畫在血條上方，基線 BOSS_BAR_Y − 34）
