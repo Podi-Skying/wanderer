@@ -327,8 +327,13 @@ func _physics_process(delta: float) -> void:
 	hud.dialogue_top = dialogue_box.top
 	if smoke_frames >= 0:
 		smoke_frames -= 1
+		# 上一格遊戲世界裡（主角爪擊、星火、舉燈）夜殼有沒有長出來或碎掉
+		_trace_shell(smoke_total - smoke_frames - 1, "遊戲")
 		_autopilot(smoke_total - smoke_frames)
+		_trace_shell(smoke_total - smoke_frames, "自動試玩")
 		if smoke_frames <= 0:
+			if not shell_trace.is_empty():
+				print("SHELL_TRACE ", " | ".join(shell_trace))
 			var killed := enemies.filter(func(d): return not d.alive()).size()
 			print("SMOKE_OK player at ", player.global_position, " health ", player.health,
 				" max_x ", smoke_stats.max_x, " downs ", smoke_stats.downs, " dolls_down ", killed,
@@ -813,8 +818,13 @@ func _autopilot(frame: int) -> void:
 		if boss.brain.shell_intact:
 			Input.action_press("raise_lantern")
 		if frame % 30 == 0 and boss.brain.mode != "awakening":
-			for i in 13:
-				boss.expose(true, 100.0, now)
+			# 截圖那一輪：夜殼長出來還沒拍到 nightshell 前先不強制照碎，不然夜殼剛好在
+			# 自動試玩出手前幾格長出來時，150 毫秒還沒到就被照碎，拍不到（#28，第一夜）
+			if hold_shell_for_shot(shot_dir != "", boss.brain.shell_intact, nightshell_shot_done, now - shell_grown_at):
+				shell_trace.append("等拍照不照碎 f%d（長出後 %d 毫秒）" % [frame, int(now - shell_grown_at)])
+			else:
+				for i in 13:
+					boss.expose(true, 100.0, now)
 			boss.take_hit(40.0, now)
 			smoke_stats["boss_hits"] += 1
 
@@ -823,6 +833,12 @@ func _process(_delta: float) -> void:
 	if shot_dir == "" or smoke_total <= 0:
 		return
 	var frame := smoke_total - smoke_frames
+	# 夜殼藍光：頭目的夜殼長出來一下子（150 毫秒）後另外存一張 nightshell.png，檢查頭目條的藍光看得到、沒過曝（驗收 P3）
+	if _nightshell_in_view():
+		shell_trace.append("拍 nightshell f%d（長出後 %d 毫秒）" % [frame, int(now - shell_grown_at)])
+		var shell_image := get_viewport().get_texture().get_image()
+		if shell_image != null:
+			shell_image.save_png("%s/nightshell.png" % shot_dir)
 	if frame in SHOT_FRAMES or _doll_in_view() or _fx_in_view():
 		if shots_taken.has(frame):
 			return
@@ -834,6 +850,53 @@ func _process(_delta: float) -> void:
 
 ## 截圖用：第一次有稻草傀儡走進鏡頭時多截一張，確認它的圖有載入
 var doll_shot_done := false
+## 截圖用：夜殼這次長出來的時間（-1 = 現在沒有夜殼）、拍過了沒
+var shell_seen_at := -1.0
+var nightshell_shot_done := false
+
+
+## 自動試玩記下夜殼長出、碎掉的時間，結束時印成 SHELL_TRACE 一行（查 #28 用）
+var shell_trace: Array = []
+var shell_grown_at := -1.0
+var _shell_was := false
+
+
+func _trace_shell(frame: int, by: String) -> void:
+	var intact: bool = boss.brain.shell_intact
+	if intact == _shell_was:
+		return
+	_shell_was = intact
+	if intact:
+		shell_grown_at = now
+		shell_trace.append("長出 f%d（%s，第 %d 階段 hp %d）" % [frame, by, boss.brain.phase, boss.brain.health])
+	else:
+		shell_trace.append("碎了 f%d（%s，長出後 %d 毫秒）" % [frame, by, int(now - shell_grown_at)])
+
+
+## 截圖那一輪的自動試玩要不要先別強制照碎夜殼：夜殼在、還沒拍到 nightshell、長出來還不到 1 秒。
+## 拍照要等夜殼長出 150 毫秒（_nightshell_in_view）；過了 1 秒還沒拍到（例如被對話擋住）就照常照碎，免得頭目戰拖住
+const SHELL_SHOT_HOLD_MS := 1000.0
+## 夜殼長出來多久才拍 nightshell（等藍光亮起來）
+const NIGHTSHELL_SHOT_DELAY_MS := 150.0
+
+
+static func hold_shell_for_shot(shot_mode: bool, shell_intact: bool, shot_done: bool, shell_age_ms: float) -> bool:
+	return shot_mode and shell_intact and not shot_done and shell_age_ms < SHELL_SHOT_HOLD_MS
+
+
+func _nightshell_in_view() -> bool:
+	if nightshell_shot_done or not boss.active() or not hud.boss_shell or dialogue_box.is_open():
+		shell_seen_at = -1.0
+		return false
+	if shell_seen_at < 0.0:
+		shell_seen_at = now
+		return false
+	if now - shell_seen_at < NIGHTSHELL_SHOT_DELAY_MS:
+		return false
+	nightshell_shot_done = true
+	return true
+
+
 ## 截圖用：草偶倒地到一半、頭目崩落到一半各截一張
 var fx_shots := {}
 

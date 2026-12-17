@@ -63,7 +63,7 @@ jobs:
           timeout 300 xvfb-run -a -s "-screen 0 1280x720x24" godot --path godot --rendering-driver opengl3 --fixed-fps 60 -- --smoke-frames=900 "--shot-dir=$PWD/shots" 2>&1 | tail -3
           ls shots
           python3 -m pip install --quiet pillow
-          python3 .github/scripts/shots_montage.py shots
+          python3 .github/scripts/shots_montage.py shots "" hud
           # 讀檔接結尾：拍角落的 Backspace 小字和對話框位置
           mkdir -p "$PWD/shots_r"
           timeout 300 xvfb-run -a -s "-screen 0 1280x720x24" godot --path godot --rendering-driver opengl3 --fixed-fps 60 -- --smoke-frames=300 --resume-outro "--shot-dir=$PWD/shots_r" 2>&1 | tail -3
@@ -72,7 +72,7 @@ jobs:
           mkdir -p "$PWD/shots7"
           timeout 300 xvfb-run -a -s "-screen 0 1280x720x24" godot --path godot --rendering-driver opengl3 --fixed-fps 60 -- --smoke-frames=900 --night=7 "--shot-dir=$PWD/shots7" 2>&1 | tee shot7.log | tail -3
           grep -iE "shader|error" shot7.log | head -20 || true
-          python3 .github/scripts/shots_montage.py shots7 n7- band
+          python3 .github/scripts/shots_montage.py shots7 n7- band hud
           for n in 2 3 4 5 6; do
             mkdir -p "$PWD/shots$n"
             timeout 300 xvfb-run -a -s "-screen 0 1280x720x24" godot --path godot --rendering-driver opengl3 --fixed-fps 60 -- --smoke-frames=900 --night=$n "--shot-dir=$PWD/shots$n" 2>&1 | tail -3

@@ -35,17 +35,74 @@ var corner_from := 0.0
 var corner_until := 0.0
 
 var _bars: Control
-## ChatGPT 畫的介面框、技能圖示、能力圖示（沒有就照舊用程式畫）
+## ChatGPT 畫的介面框、技能圖示、能力圖示（沒有圖就不畫，不再用程式畫幾何圖形）
 const UI_DIR := "res://assets/ui/"
 const SKILL_ICONS := {"claw": 1, "star": 2, "dash": 3, "lantern": 4}
 const ABILITY_ICONS := {"mistStep": 1, "paperKite": 2, "sandWalk": 3, "inkLine": 4}
+## 影偶、星潛還沒有專用圖示（ability_5 燈籠、ability_6 書都不是這兩個）。**暫代**：同一套能力圓章的外環
+## （ability_RING_BASE 那張的外環，中間遮掉）＋石板底＋遊戲裡已有的美術縮小放進圓心，等美術部的新圖。
+## art 圖、region 原圖像素範圍（正方形）、tint 染色。有新圖後加進 ABILITY_ICONS、從這裡拿掉就好
+const ABILITY_RING_BASE := 4
+const ABILITY_STAND_INS := {
+	"puppetThrust": {"art": "res://assets/enemies/shadow-puppet-side.png", "region": Rect2(40, 0, 119, 119), "tint": Color(1, 1, 1)},
+	"starDive": {"art": "res://assets/fx/star_spark.png", "region": Rect2(248, 72, 130, 130), "tint": Color(0.9, 0.88, 0.85)},
+}
+## 能力圓章：26×26，從燈火條左端 +10 起每 30 一個，中心 y（燈火框下緣以下）
+const ABILITY_SIZE := 26.0
+const ABILITY_STEP := 30.0
+const ABILITY_Y := 116.0
+## 暫代圓章的比例（以圓章寬為 1）：外環內緣半徑 0.40（ability 圖 96 像素裡約 38.5）、
+## 圓心美術的正方形半寬 0.42（比內緣大一點，四角由圓形遮掉，不會看到方形的邊）
+const STAND_IN_INNER_R := 0.40
+const STAND_IN_ART_HALF := 0.42
+const STAND_IN_SLATE_TINT := Color(1.25, 1.3, 1.45)
+## 外環用 ability 圖本身（TEXTURE），圓心換成石板底＋美術。美術縮小時一個畫面像素取 4×4 點平均（圖沒有 mipmap 也不會鋸齒）
+const STAND_IN_SHADER := """
+shader_type canvas_item;
+uniform sampler2D art_tex : filter_linear;
+uniform vec4 art_region;
+uniform vec4 art_tint = vec4(1.0);
+uniform sampler2D slate_tex : filter_linear;
+uniform vec4 slate_region;
+uniform vec4 slate_tint = vec4(1.0);
+uniform float inner_r = 0.4;
+uniform float art_half = 0.42;
+void fragment() {
+	vec4 ring = texture(TEXTURE, UV);
+	float d = distance(UV, vec2(0.5));
+	float inside = 1.0 - smoothstep(inner_r - 0.02, inner_r, d);
+	vec3 back = texture(slate_tex, slate_region.xy + UV * slate_region.zw).rgb * slate_tint.rgb;
+	vec2 t = (UV - vec2(0.5 - art_half)) / (2.0 * art_half);
+	vec2 au = art_region.xy + clamp(t, 0.0, 1.0) * art_region.zw;
+	vec2 duv = vec2(dFdx(au.x), dFdy(au.y));
+	vec3 acc = vec3(0.0);
+	float a = 0.0;
+	for (int i = 0; i < 4; i++) {
+		for (int j = 0; j < 4; j++) {
+			vec4 c = texture(art_tex, au + (vec2(float(i), float(j)) - 1.5) / 4.0 * duv);
+			acc += c.rgb * c.a;
+			a += c.a;
+		}
+	}
+	vec3 art = acc / max(a, 0.0001) * art_tint.rgb;
+	a = a / 16.0;
+	vec3 inner = mix(back, art, a);
+	COLOR = vec4(mix(ring.rgb, inner, inside), mix(ring.a, 1.0, inside));
+}
+"""
 var ui := {}
 var ui_meta := {}
 var _hint: Label
+## 暫代圓章的節點（id → TextureRect，套 STAND_IN_SHADER）
+var _stand_ins := {}
 const STAR_CHARM := "res://assets/ui/panels/star_charm.png"
 const STAR_CHARM_K := 0.14
 const STAR_CHARM_CENTER := Vector2(128, 129)
 const STAR_CHARM_SIZE := Vector2(256, 260)
+## 圓章中心離燈火條右端多遠：燈火框右端菱形到條外 32，圓章看得到的部分從中心往左約 14，留一點空
+const STAR_CHARM_GAP := 50.0
+## 圓章往下 4：上緣才不會碰到生命條框的下橫桿（圓章已經移到生命條右端底下）
+const STAR_CHARM_DY := 4.0
 ## 畫面上主角腳底最低到 y 576：鏡頭 y 夾在 300–420、拉近 1.2 倍，地面 600 → 360 + (600 − 420) × 1.2
 const HERO_FEET_SCREEN_MAX := 576.0
 ## 字型行高（約 1.3 倍字級）
@@ -114,6 +171,89 @@ func _ready() -> void:
 	_corner.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_corner.autowrap_mode = TextServer.AUTOWRAP_OFF
 	_corner.visible = false
+	_make_stand_ins()
+
+
+## 影偶、星潛的暫代圓章：同一套圓章的外環＋石板底＋已有的美術（見 ABILITY_STAND_INS）
+func _make_stand_ins() -> void:
+	var ring_path := UI_DIR + "ability_%d.png" % ABILITY_RING_BASE
+	if not ResourceLoader.exists(ring_path) or not ui.has("panel"):
+		return
+	var ring: Texture2D = load(ring_path)
+	var slate: Texture2D = ui.panel
+	var shader := Shader.new()
+	shader.code = STAND_IN_SHADER
+	for id in ABILITY_STAND_INS:
+		var def: Dictionary = ABILITY_STAND_INS[id]
+		if not ResourceLoader.exists(String(def.art)):
+			continue
+		var art: Texture2D = load(String(def.art))
+		var mat := ShaderMaterial.new()
+		mat.shader = shader
+		mat.set_shader_parameter("art_tex", art)
+		mat.set_shader_parameter("art_region", stand_in_uv(def.region, art.get_size()))
+		var tint: Color = def.tint
+		mat.set_shader_parameter("art_tint", Vector4(tint.r, tint.g, tint.b, 1.0))
+		mat.set_shader_parameter("slate_tex", slate)
+		mat.set_shader_parameter("slate_region", stand_in_uv(SLOT_BACK_SRC, slate.get_size()))
+		mat.set_shader_parameter("slate_tint", Vector4(STAND_IN_SLATE_TINT.r, STAND_IN_SLATE_TINT.g, STAND_IN_SLATE_TINT.b, 1.0))
+		mat.set_shader_parameter("inner_r", STAND_IN_INNER_R)
+		mat.set_shader_parameter("art_half", STAND_IN_ART_HALF)
+		var node := TextureRect.new()
+		node.texture = ring
+		node.material = mat
+		node.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		node.stretch_mode = TextureRect.STRETCH_SCALE
+		node.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		node.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+		node.size = Vector2(ABILITY_SIZE, ABILITY_SIZE)
+		node.visible = false
+		add_child(node)
+		_stand_ins[id] = node
+
+
+## 原圖像素範圍 → 0–1 的 UV（x, y, w, h）
+static func stand_in_uv(region: Rect2, tex_size: Vector2) -> Vector4:
+	return Vector4(region.position.x / tex_size.x, region.position.y / tex_size.y, region.size.x / tex_size.x, region.size.y / tex_size.y)
+
+
+## 能力圓章：拿到幾個就排幾個，依序、中間不留空位。每個 {"id", "dest", "kind"}：
+## kind "icon" 用 ability_N 圖示、"stand_in" 用暫代圓章、"none" 沒有圖（測試會抓）（純計算，畫圖和測試共用）
+static func ability_badges_for(ids: Array) -> Array:
+	var out: Array = []
+	for i in ids.size():
+		var id := String(ids[i])
+		var at := Vector2(ENERGY_BAR.position.x + 10.0 + i * ABILITY_STEP, ABILITY_Y)
+		var kind := "none"
+		if ABILITY_ICONS.has(id):
+			kind = "icon"
+		elif ABILITY_STAND_INS.has(id):
+			kind = "stand_in"
+		out.append({"id": id, "dest": Rect2(at - Vector2(ABILITY_SIZE, ABILITY_SIZE) / 2.0, Vector2(ABILITY_SIZE, ABILITY_SIZE)), "kind": kind})
+	return out
+
+
+## 這一格 HUD 要畫的能力圓章（照 abilities，main.gd 每格設成 Journey.abilities）
+func ability_badges() -> Array:
+	return ability_badges_for(abilities)
+
+
+## 左上（生命、燈火、能力）這一格有沒有顯示：對話框在上方時收起來
+func vitals_shown() -> bool:
+	return not (dialogue_open and dialogue_top)
+
+
+func _place_stand_ins() -> void:
+	var shown := {}
+	if vitals_shown():
+		for badge in ability_badges():
+			if badge.kind == "stand_in" and _stand_ins.has(badge.id):
+				var node: TextureRect = _stand_ins[badge.id]
+				node.position = badge.dest.position
+				node.size = badge.dest.size
+				shown[badge.id] = true
+	for id in _stand_ins:
+		_stand_ins[id].visible = shown.has(id)
 
 
 func _make_label(at: Vector2, size: int, color: Color) -> Label:
@@ -239,6 +379,7 @@ func tick(now: float) -> void:
 		_corner.position = cr.position
 		_corner.size = cr.size
 		_corner.modulate.a = ca
+	_place_stand_ins()
 	_bars.queue_redraw()
 
 
@@ -250,7 +391,7 @@ func _draw_bars() -> void:
 	# 第七夜地面帶的字底：最先畫，壓在技能欄、血條和字的下面（_bars 在所有 Label 之前）
 	_draw_backings(c)
 	# 對話框在上方時面板會經過左上角，生命和燈火先收起來（對話時世界暫停，血量不會變）
-	if not (dialogue_open and dialogue_top):
+	if vitals_shown():
 		_draw_vitals(c)
 	if not dialogue_open:
 		_draw_skills(c, font)
@@ -359,18 +500,95 @@ static func boss_name_band() -> Vector2:
 	return Vector2(baseline - BOSS_NAME_SIZE, baseline + BOSS_NAME_SIZE * 0.3)
 
 
-## 技能欄的範圍（左下四格）
+## 技能欄：格子 52、間隔 16（驗收 P3：外框 slot.png 縮到高 66 時寬約 67.6，左右菱形尖端各凸出格子約 7，
+## 間隔 10 時相鄰兩格的菱形疊約 6 像素）。間隔拉到 16，外框圖左右再各裁掉 SLOT_TRIM 欄（只有菱形最尖那 3 列碰得到，
+## 畫面上約 1 像素），相鄰兩格的菱形尖端之間留約 2.5 像素；最右一格外框到 x 約 287，不碰頭目條框（約 290 起）
+const SKILL_SIZE := 52.0
+const SKILL_GAP := 16.0
+const SKILL_FRAME_H := 66.0
+const SLOT_TEX_SIZE := Vector2(128, 125)
+const SLOT_TRIM := 2.0
+## 按鍵字（X、C、Shift、V）：放在外框下面置中，不壓在圖示上（驗收 P4）
+const SKILL_KEY_SIZE := 12
+const SKILL_KEY_DY := 13.0
+
+
+## 技能欄的範圍（左下四格）：左右到外框兩端，上面含技能名稱（格子上方 12–25），下面含按鍵字
 static func skill_bar_rect(count: int = 4) -> Rect2:
-	var size := 52.0
-	var gap := 10.0
-	# 格子外框圖往外 7、按鍵名稱字在格子上方 12–25
-	return Rect2(24.0 - 7.0, 720.0 - size - 22.0 - 25.0, count * size + (count - 1) * gap + 14.0, size + 25.0 + 7.0)
+	var first := skill_frame_rect(0)
+	var last := skill_frame_rect(count - 1)
+	var top := skill_slot_rect(0).position.y - 25.0
+	var bottom := minf(720.0, skill_key_baseline(0) + 2.0)
+	return Rect2(first.position.x, top, last.end.x - first.position.x, bottom - top)
 
 
-## 左上：燈籠徽章＋生命條＋燈火條，有外框、延遲白條，燈火滿時發光
+## 外框圖取哪一塊：左右各裁 SLOT_TRIM 欄
+static func skill_frame_src(tex_size: Vector2 = SLOT_TEX_SIZE) -> Rect2:
+	return Rect2(SLOT_TRIM, 0.0, tex_size.x - SLOT_TRIM * 2.0, tex_size.y)
+
+
+## 第 i 格外框圖畫在哪：高 SKILL_FRAME_H，等比例縮小（不壓扁），中心和格子一樣
+static func skill_frame_rect(i: int, tex_size: Vector2 = SLOT_TEX_SIZE) -> Rect2:
+	var r := skill_slot_rect(i)
+	var ss := skill_frame_src(tex_size).size * (SKILL_FRAME_H / tex_size.y)
+	return Rect2(r.get_center() - ss / 2.0, ss)
+
+
+## 第 i 格按鍵字的基線 y（外框下緣再往下 SKILL_KEY_DY）
+static func skill_key_baseline(i: int) -> float:
+	return skill_frame_rect(i).end.y + SKILL_KEY_DY
+
+
+## 左上：燈籠徽章＋生命條＋燈火條。全部用美術圖（Issue #19：不再用程式畫的方塊、線、圓）
+## 生命條 280×16、燈火條 220×9（燈火框 bar_short 的空隙高 13，條高 9＋上下各 2 剛好 1 倍，不放大）
+## 燈火條 (112, 62) → (132, 75)（驗收 P3：兩個框貼住約 1px）：往下 13、往右 20，燈火框左端的菱形移到生命框左端菱形的右邊，
+## 兩個框不透明的部分每一欄上下至少隔 4 像素（測試用圖的透明度逐欄量）
+const HEALTH_BAR := Rect2(112, 30, 280, 16)
+const ENERGY_BAR := Rect2(132, 75, 220, 9)
+## 框之間至少隔幾像素（不透明度 > FRAME_ALPHA_MIN 才算框）
+const FRAME_CLEARANCE := 4.0
+const FRAME_ALPHA_MIN := 0.24
+## 燈火每 20 一格（星火要 20）：填色在這些位置斷開一道細縫，代替以前畫的刻度線
+const ENERGY_TICKS := [0.2, 0.4, 0.6, 0.8]
+## 頭目血條 640×12，換階段的位置（60%、30%）同樣用填色斷開的細縫表示
+const BOSS_BAR_W := 640.0
+const BOSS_BAR_H := 12.0
+const BOSS_TICKS := [0.3, 0.6]
+const TICK_GAP := 2.0
+## 長條框圖的切法（原圖像素，見 assets/ui/frames.json 的 gap／inner）：
+## ends 左右收尾切在哪（收尾那一段原樣縮小）、straight 中段可以一段段接起來的直桿、deco 正中間的裝飾、
+## rail 填色取用的上橫桿（y 起點、高度；只取全不透明的那幾列）
+const BAR_ART := {
+	"bar_long": {"ends": [60.0, 465.0], "straight": [60.0, 465.0], "deco": [], "rail": [9.0, 8.0]},
+	"bar_short": {"ends": [40.0, 355.0], "straight": [40.0, 355.0], "deco": [], "rail": [6.0, 5.0]},
+	"boss_frame": {"ends": [160.0, 666.0], "straight": [160.0, 310.0], "deco": [310.0, 516.0], "rail": [43.0, 9.0]},
+}
+## 條的染色：底（深）、延遲白條、填色上半（亮）、填色下半（深）
+const TROUGH_TINT := Color(0.2, 0.19, 0.2, 0.9)
+## 燈火條空的那一段：低亮度的赭黃底，刻度一樣斷開細縫（露出下面的深底），沒填色的地方也看得到每 20 一格（驗收 P3）
+const ENERGY_EMPTY_TINT := Color(0.5, 0.42, 0.3, 0.9)
+const TRAIL_TINT := Color(1.0, 0.97, 0.92, 0.85)
+const HEALTH_TINTS := [Color(1.2, 0.62, 0.52), Color(1.1, 0.46, 0.42)]
+const ENERGY_TINTS := [Color(1.15, 0.95, 0.6), Color(1.1, 0.8, 0.42)]
+const BOSS_TINTS := [Color(1.1, 0.78, 0.58), Color(0.98, 0.6, 0.45)]
+## 夜殼藍光：橫桿原本偏暖（藍色頻道只有紅色的六成）。第一輪 (0.7, 0.95, 1.4)、透明度 0.6–0.75 疊在赭紅填色上，
+## CI 截圖量出來是偏灰的淡紫（頭目條平均約 128, 106, 100），看不出是藍。改成紅壓到 0.45、藍 1.3，透明度 0.85–0.95：
+## 橫桿最亮那兩列約 (108, 167, 211)、其他列約 (43, 67, 83)，只有零星高光像素的藍色頻道碰到上限
+const SHELL_TINT := Color(0.45, 0.85, 1.3)
+const SHELL_ALPHA := 0.9
+const SHELL_PULSE := 0.05
+## 徽章裡燈籠的光：用特效圖 star_spark 的星芒中心那一塊（120×120 縮成 30×30）
+const GLOW_FX := "star_spark"
+const GLOW_SRC_HALF := 60.0
+const GLOW_SIZE := 30.0
+## 技能格的暗底：對話框面板圖中間的石板（和第七夜字幕底同一塊），160×160 縮成格子大小
+const SLOT_BACK_SRC := Rect2(770, 160, 160, 160)
+const SLOT_BACK_TINT := Color(0.5, 0.5, 0.55, 0.85)
+## 冷卻中的技能圖示：整個調暗，從下往上恢復原色
+const SKILL_DIM := Color(0.45, 0.45, 0.45, 0.85)
+
+
 func _draw_vitals(c: Control) -> void:
-	var gold := Color(0.93, 0.78, 0.46)
-	var frame := Color(0.62, 0.5, 0.32)
 	var center := Vector2(58, 52)
 	var flicker := 0.9 + 0.1 * sin(_now / 130.0)
 	if ui.has("medallion"):
@@ -379,40 +597,36 @@ func _draw_vitals(c: Control) -> void:
 		var k := 0.5
 		var lit := 0.55 + 0.45 * energy_ratio
 		c.draw_texture_rect(tex, Rect2(center - Vector2(100.0, 80.0) * k, tex.get_size() * k), false, Color(lit, lit, lit))
-		c.draw_circle(center + Vector2(0, 4), 6.0 + 9.0 * energy_ratio, Color(1.0, 0.75, 0.35, 0.22 * flicker * energy_ratio))
-	else:
-		# 徽章：燈籠的圓框，裡面的火光跟著燈火量變亮
-		c.draw_circle(center, 31.0, Color(0.06, 0.07, 0.08, 0.8))
-		c.draw_arc(center, 30.0, 0.0, TAU, 40, frame, 2.5, true)
-		c.draw_arc(center, 25.0, 0.0, TAU, 40, Color(frame, 0.5), 1.0, true)
-		c.draw_circle(center + Vector2(0, 2), 9.0 + 8.0 * energy_ratio, Color(1.0, 0.75, 0.35, 0.25 * flicker))
-		_lantern_icon(c, center, 1.0, Color(1.0, 0.86, 0.55, 0.45 + 0.55 * energy_ratio))
-	# 生命條（框的左端收尾不要壓到徽章）
-	var x := 112.0 if ui.has("bar_long") else 96.0
-	_bar(c, Rect2(x, 30, 280, 16), health_ratio, _health_trail, Color(0.82, 0.32, 0.3), Color(0.95, 0.5, 0.42), frame, "bar_long")
-	# 燈火條：滿了會亮一圈
-	var e := Rect2(x, 56, 220, 10)
-	_bar(c, e, energy_ratio, energy_ratio, Color(0.88, 0.66, 0.3), gold, frame, "bar_short")
+		# 燈籠的光：星芒圖，跟著燈火量變亮
+		var glow := medallion_glow(center + Vector2(0, 4))
+		var fx := FxArt.texture(GLOW_FX)
+		if fx != null and energy_ratio > 0.0:
+			c.draw_texture_rect_region(fx, glow.dest, glow.src, Color(1.0, 0.85, 0.6, 0.35 * flicker * energy_ratio))
+	var layers := vitals_layers()
+	# 生命條
+	_draw_layers(c, "bar_long", HEALTH_BAR, layers.health, HEALTH_TINTS)
+	# 燈火條：滿了框會微微亮起來（框圖調亮，不另外畫外框）
+	var frame_tint := Color.WHITE
 	if energy_ratio >= 0.999:
-		var glow := 0.35 + 0.25 * sin(_now / 220.0)
-		c.draw_rect(e.grow(3.0), Color(1.0, 0.85, 0.5, glow * 0.5), false, 2.0)
-	# 燈火刻度：每 20 一格（星火要 20）
-	for i in range(1, 5):
-		var tx := e.position.x + e.size.x * i / 5.0
-		c.draw_line(Vector2(tx, e.position.y), Vector2(tx, e.end.y), Color(0, 0, 0, 0.45), 1.0)
+		var glow_k := 0.5 + 0.5 * sin(_now / 220.0)
+		frame_tint = Color.WHITE.lerp(Color(1.2, 1.1, 0.85), glow_k)
+	_draw_layers(c, "bar_short", ENERGY_BAR, layers.energy, ENERGY_TINTS, frame_tint)
+	var e := ENERGY_BAR
 	# 星辰被動：燈火條右邊的小圓章（美術部 star_charm.png）。底是暗的整顆，集氣時由下往上亮起來，發動時整顆亮、微微閃
 	if star_ratio >= 0.0 and ui.has("star_charm"):
-		_draw_star_charm(c, Vector2(e.end.x + 24.0, e.get_center().y))
-	# 拿到的旅程能力：小圓章
-	for i in abilities.size():
-		var at := Vector2(x + 10.0 + i * 30.0, 98 if ui.has("bar_short") else 88)
-		var badge := "ability_" + String(abilities[i])
-		if ui.has(badge):
-			c.draw_texture_rect(ui[badge], Rect2(at - Vector2(13, 13), Vector2(26, 26)), false)
-			continue
-		c.draw_circle(at, 10.0, Color(0.06, 0.07, 0.08, 0.75))
-		c.draw_arc(at, 10.0, 0.0, TAU, 24, frame, 1.5, true)
-		c.draw_circle(at, 3.5, Color(0.95, 0.85, 0.6, 0.9))
+		_draw_star_charm(c, Vector2(e.end.x + STAR_CHARM_GAP, e.get_center().y + STAR_CHARM_DY))
+	# 拿到的旅程能力：有幾個畫幾個，依序排。有圖示的在這裡畫；影偶、星潛是暫代圓章（_stand_ins 節點，tick 時擺好位置）
+	for badge in ability_badges():
+		var key := "ability_" + String(badge.id)
+		if badge.kind == "icon" and ui.has(key):
+			c.draw_texture_rect(ui[key], badge.dest, false)
+
+
+## 徽章燈光：star_spark 星芒中心的一塊（hot_spot）縮小畫在燈籠上（純計算，測試用）
+static func medallion_glow(at: Vector2) -> Dictionary:
+	var hot := FxArt.anchor(GLOW_FX, "hot_spot")
+	return {"dest": Rect2(at - Vector2(GLOW_SIZE, GLOW_SIZE) / 2.0, Vector2(GLOW_SIZE, GLOW_SIZE)),
+		"src": Rect2(hot - Vector2(GLOW_SRC_HALF, GLOW_SRC_HALF), Vector2(GLOW_SRC_HALF, GLOW_SRC_HALF) * 2.0)}
 
 
 func _draw_star_charm(c: Control, sc: Vector2) -> void:
@@ -432,28 +646,116 @@ func _draw_star_charm(c: Control, sc: Vector2) -> void:
 		Rect2(0, STAR_CHARM_SIZE.y - src_h, STAR_CHARM_SIZE.x, src_h))
 
 
-func _bar(c: Control, r: Rect2, value: float, trail: float, dark: Color, light: Color, frame: Color, art: String = "") -> void:
-	c.draw_rect(r.grow(2.0), Color(0.04, 0.05, 0.06, 0.85))
-	if trail > value:
-		c.draw_rect(Rect2(r.position, Vector2(r.size.x * trail, r.size.y)), Color(1.0, 0.95, 0.88, 0.85))
-	var fill := Rect2(r.position, Vector2(r.size.x * clampf(value, 0.0, 1.0), r.size.y))
-	c.draw_rect(fill, dark)
-	c.draw_rect(Rect2(fill.position, Vector2(fill.size.x, r.size.y * 0.45)), light)
-	if art != "" and ui.has(art):
-		_frame_art(c, art, r.grow(2.0))
+## 一條長條要畫的各層，由下往上（純計算，畫圖和測試共用）：[{"layer", "parts"}]
+## - trough：整條深底
+## - empty（empty_ticks 時，燈火條）：value–1 那一段低亮度底，刻度斷開細縫，空的那段也看得到刻度
+## - trail：延遲白條（value–trail）
+## - fill：填色（0–value）
+## - shell（夜殼還在時）：同一段填色再疊一層藍
+## 數值先夾在 0–1，trail 不會小於 value
+static func bar_layers(key: String, r: Rect2, value: float, trail: float, ticks: Array, empty_ticks: bool = false, shell: bool = false) -> Array:
+	var v := clampf(value, 0.0, 1.0)
+	var t := clampf(trail, v, 1.0)
+	var out: Array = [{"layer": "trough", "parts": fill_parts(key, r, 0.0, 1.0, [])}]
+	if empty_ticks and v < 1.0:
+		out.append({"layer": "empty", "parts": fill_parts(key, r, v, 1.0, ticks)})
+	if t > v:
+		out.append({"layer": "trail", "parts": fill_parts(key, r, v, t, ticks)})
+	if v > 0.0:
+		var fill := fill_parts(key, r, 0.0, v, ticks)
+		out.append({"layer": "fill", "parts": fill})
+		if shell:
+			out.append({"layer": "shell", "parts": fill})
+	return out
+
+
+## 這一格左上兩條要畫的層：生命（數值 health_ratio、白條 _health_trail）、燈火（energy_ratio，空段有刻度）
+func vitals_layers() -> Dictionary:
+	return {
+		"health": bar_layers("bar_long", HEALTH_BAR, health_ratio, _health_trail, []),
+		"energy": bar_layers("bar_short", ENERGY_BAR, energy_ratio, energy_ratio, ENERGY_TICKS, true),
+	}
+
+
+## 這一格頭目條要畫的層（boss_ratio、_boss_trail、夜殼 boss_shell）
+func boss_layers() -> Array:
+	return bar_layers("boss_frame", boss_bar_rect(), boss_ratio, _boss_trail, BOSS_TICKS, false, boss_shell)
+
+
+## 一條長條：各層都取框圖上橫桿的直段染色（1 倍、不拉長，長了就一段段接），最後套上框
+func _draw_layers(c: Control, key: String, r: Rect2, layers: Array, tints: Array, frame_tint: Color = Color.WHITE) -> void:
+	if not ui.has(key) or not ui_meta.has(key):
 		return
-	c.draw_rect(r.grow(2.0), frame, false, 1.5)
-	# 兩端的小菱形收尾
-	for ex: float in [r.position.x - 2.0, r.end.x + 2.0]:
-		var cy := r.position.y + r.size.y / 2.0
-		c.draw_colored_polygon(PackedVector2Array([Vector2(ex - 5, cy), Vector2(ex, cy - 5), Vector2(ex + 5, cy), Vector2(ex, cy + 5)]), frame)
-
-
-## ChatGPT 的長條框套在條外面：上下兩條橫桿之間（gap）對齊條的高度，
-## 兩端收尾照比例畫，中段只拉一小段直桿，正中間的裝飾（頭目條的星）照比例疊上去
-func _frame_art(c: Control, key: String, inner: Rect2) -> void:
 	var tex: Texture2D = ui[key]
-	var meta: Dictionary = ui_meta[key]
+	for layer: Dictionary in layers:
+		var kind := String(layer.layer)
+		for part in layer.parts:
+			var tint := TROUGH_TINT
+			match kind:
+				"empty":
+					tint = ENERGY_EMPTY_TINT
+				"trail":
+					tint = TRAIL_TINT
+				"fill":
+					tint = tints[0] if int(part.row) == 0 else tints[1]
+				"shell":
+					tint = Color(SHELL_TINT, SHELL_ALPHA + SHELL_PULSE * sin(_now / 200.0))
+			c.draw_texture_rect_region(tex, part.dest, part.src, tint)
+	for part in frame_parts(key, ui_meta[key], r.grow(2.0)):
+		c.draw_texture_rect_region(tex, part.dest, part.src, frame_tint)
+
+
+## 填色各段（純計算，畫圖和測試用）：條的 from–to 那一段，在 ticks 的位置斷開 TICK_GAP 的細縫。
+## 取圖是框圖上橫桿（rail）的直段，1 倍：條比橫桿高就上下疊幾條（每條不比橫桿高）、比直段長就一段段接。
+## 每段 {"dest", "src", "row"}（row 0 是最上面那條）
+static func fill_parts(key: String, r: Rect2, from: float, to: float, ticks: Array) -> Array:
+	var art: Dictionary = BAR_ART[key]
+	var rail_y := float(art.rail[0])
+	var rail_h := float(art.rail[1])
+	var s0 := float(art.straight[0])
+	var seg_w := float(art.straight[1]) - s0
+	var out: Array = []
+	var a := r.position.x + r.size.x * clampf(from, 0.0, 1.0)
+	var b := r.position.x + r.size.x * clampf(to, 0.0, 1.0)
+	if b - a <= 0.01:
+		return out
+	# 在刻度的位置斷開
+	var spans: Array = [[a, b]]
+	for t: float in ticks:
+		var tx := r.position.x + r.size.x * t
+		var next: Array = []
+		for span: Array in spans:
+			var lo: float = span[0]
+			var hi: float = span[1]
+			if tx <= lo or tx >= hi:
+				next.append(span)
+				continue
+			if tx - TICK_GAP / 2.0 - lo > 0.01:
+				next.append([lo, tx - TICK_GAP / 2.0])
+			if hi - (tx + TICK_GAP / 2.0) > 0.01:
+				next.append([tx + TICK_GAP / 2.0, hi])
+		spans = next
+	var rows := int(ceil(r.size.y / rail_h - 0.001))
+	var row_h := r.size.y / rows
+	for span: Array in spans:
+		var x: float = span[0]
+		var end: float = span[1]
+		while end - x > 0.01:
+			# 取圖跟著條上的位置走（同一個位置永遠取同一段），一段最長 seg_w
+			var local := x - r.position.x
+			var tile := floorf(local / seg_w + 0.0001)
+			var w := minf(end, r.position.x + (tile + 1.0) * seg_w) - x
+			var sx := s0 + (local - tile * seg_w)
+			for i in rows:
+				out.append({"dest": Rect2(x, r.position.y + i * row_h, w, row_h), "src": Rect2(sx, rail_y, w, row_h), "row": i})
+			x += w
+	return out
+
+
+## 長條框各段（純計算，畫圖和測試用）：上下兩條橫桿之間（gap）對齊 inner 的高度，倍率 k ≤ 1。
+## 左右收尾、正中間的裝飾照 k 原樣縮小；中間空下來的地方用直桿一段段接（每段照 k，不拉長）。每段 {"dest", "src"}
+static func frame_parts(key: String, meta: Dictionary, inner: Rect2) -> Array:
+	var art: Dictionary = BAR_ART[key]
 	var g0 := float(meta.gap[0])
 	var g1 := float(meta.gap[1])
 	var x0 := float(meta.inner[0])
@@ -462,80 +764,90 @@ func _frame_art(c: Control, key: String, inner: Rect2) -> void:
 	var h := float(meta.h)
 	var k := inner.size.y / (g1 - g0)
 	var top := inner.position.y - g0 * k
-	c.draw_texture_rect_region(tex, Rect2(inner.position.x - x0 * k, top, x0 * k, h * k), Rect2(0, 0, x0, h))
-	c.draw_texture_rect_region(tex, Rect2(inner.end.x, top, (w - x1) * k, h * k), Rect2(x1, 0, w - x1, h))
-	c.draw_texture_rect_region(tex, Rect2(inner.position.x, top, inner.size.x, h * k), Rect2(x0 + 20.0, 0, 40.0, h))
-	var deco := minf(160.0, (x1 - x0) * 0.4)
-	var deco_w := minf(deco * k, inner.size.x * 0.5)
-	c.draw_texture_rect_region(tex, Rect2(inner.get_center().x - deco_w / 2.0, top, deco_w, h * k), Rect2(w / 2.0 - deco_w / k / 2.0, 0, deco_w / k, h))
+	var dh := h * k
+	var left_end := float(art.ends[0])
+	var right_end := float(art.ends[1])
+	var out: Array = []
+	var lx := inner.position.x - x0 * k
+	var rx := inner.end.x - (x1 - right_end) * k
+	out.append({"dest": Rect2(lx, top, left_end * k, dh), "src": Rect2(0, 0, left_end, h)})
+	out.append({"dest": Rect2(rx, top, (w - right_end) * k, dh), "src": Rect2(right_end, 0, w - right_end, h)})
+	var spans: Array = []
+	var a := lx + left_end * k
+	var deco: Array = art.deco
+	if deco.is_empty():
+		spans.append([a, rx])
+	else:
+		var d0 := float(deco[0])
+		var dw := (float(deco[1]) - d0) * k
+		var dx := inner.get_center().x - dw / 2.0
+		out.append({"dest": Rect2(dx, top, dw, dh), "src": Rect2(d0, 0, float(deco[1]) - d0, h)})
+		spans.append([a, dx])
+		spans.append([dx + dw, rx])
+	var s0 := float(art.straight[0])
+	var seg := (float(art.straight[1]) - s0) * k
+	for span: Array in spans:
+		var x: float = span[0]
+		var end: float = span[1]
+		while end - x > 0.01:
+			var tw := minf(seg, end - x)
+			out.append({"dest": Rect2(x, top, tw, dh), "src": Rect2(s0, 0, tw / k, h)})
+			x += tw
+	return out
+
+
+## 技能格的位置（第 i 格）
+static func skill_slot_rect(i: int) -> Rect2:
+	return Rect2(24.0 + i * (SKILL_SIZE + SKILL_GAP), 720.0 - SKILL_SIZE - 22.0, SKILL_SIZE, SKILL_SIZE)
+
+
+## 技能圖示：冷卻中整個調暗，再把下面 (1 − cd) 那一段用原色畫回去（從下往上恢復）。
+## 回傳 {"dim": 是否先畫暗的整張, "bright": {"dest", "src"} 或空}（純計算，測試用）
+static func skill_icon_parts(icon_rect: Rect2, tex_size: Vector2, cd: float, usable: bool) -> Dictionary:
+	var lit := 0.0 if not usable else 1.0 - clampf(cd, 0.0, 1.0)
+	var out := {"dim": lit < 1.0, "bright": {}}
+	if lit > 0.0:
+		out["bright"] = {"dest": Rect2(icon_rect.position.x, icon_rect.end.y - icon_rect.size.y * lit, icon_rect.size.x, icon_rect.size.y * lit),
+			"src": Rect2(0, tex_size.y * (1.0 - lit), tex_size.x, tex_size.y * lit)}
+	return out
 
 
 ## 左下：技能欄，顯示按鍵、冷卻和燈火夠不夠
 func _draw_skills(c: Control, font: Font) -> void:
-	var size := 52.0
-	var gap := 10.0
-	var y := 720.0 - size - 22.0
+	var size := SKILL_SIZE
 	for i in skills.size():
 		var skill: Dictionary = skills[i]
-		var r := Rect2(24.0 + i * (size + gap), y, size, size)
+		var r := skill_slot_rect(i)
 		var usable: bool = skill.get("usable", true)
 		var cd: float = clampf(float(skill.get("cd", 0.0)), 0.0, 1.0)
-		c.draw_rect(r, Color(0.05, 0.06, 0.07, 0.78))
-		var col := Color(0.98, 0.88, 0.62) if usable and cd <= 0.0 else Color(0.55, 0.55, 0.55)
+		# 暗底：石板圖
+		if ui.has("panel"):
+			c.draw_texture_rect_region(ui.panel, r, SLOT_BACK_SRC, SLOT_BACK_TINT)
 		var icon_key := "skill_" + String(skill.get("icon", ""))
 		if ui.has(icon_key):
-			var is_ready := usable and cd <= 0.0
-			c.draw_texture_rect(ui[icon_key], r.grow(-2.0), false, Color.WHITE if is_ready else Color(0.45, 0.45, 0.45, 0.85))
-		else:
-			_skill_icon(c, String(skill.get("icon", "")), r.get_center() + Vector2(0, -3), col)
-		if cd > 0.0:
-			c.draw_rect(Rect2(r.position, Vector2(size, size * cd)), Color(0, 0, 0, 0.55))
+			var tex: Texture2D = ui[icon_key]
+			var ir := r.grow(-2.0)
+			var parts := skill_icon_parts(ir, tex.get_size(), cd, usable)
+			if parts.dim:
+				c.draw_texture_rect(tex, ir, false, SKILL_DIM)
+			if not parts.bright.is_empty():
+				c.draw_texture_rect_region(tex, parts.bright.dest, parts.bright.src)
 		if ui.has("slot"):
-			c.draw_texture_rect(ui.slot, r.grow(7.0), false, Color.WHITE if usable else Color(0.6, 0.55, 0.5))
-		else:
-			var edge := Color(0.62, 0.5, 0.32) if usable else Color(0.4, 0.36, 0.3)
-			c.draw_rect(r, edge, false, 2.0)
-		c.draw_string(font, Vector2(r.position.x + 4, r.end.y - 4), String(skill.get("key", "")), HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(0.95, 0.9, 0.8))
-		c.draw_string(font, Vector2(r.position.x, r.position.y - (12 if ui.has("slot") else 5)), String(skill.get("name", "")), HORIZONTAL_ALIGNMENT_CENTER, size, 13, Color(0.92, 0.86, 0.72, 0.9))
+			var slot: Texture2D = ui.slot
+			# 外框等比例縮小（高對齊格子往外 7），不壓扁
+			c.draw_texture_rect_region(slot, skill_frame_rect(i, slot.get_size()), skill_frame_src(slot.get_size()), Color.WHITE if usable else Color(0.6, 0.55, 0.5))
+		# 按鍵字在外框下面置中，不蓋圖示
+		c.draw_string(font, Vector2(r.position.x - 8.0, skill_key_baseline(i)), String(skill.get("key", "")), HORIZONTAL_ALIGNMENT_CENTER, size + 16.0, SKILL_KEY_SIZE, Color(0.95, 0.9, 0.8))
+		c.draw_string(font, Vector2(r.position.x, r.position.y - 12), String(skill.get("name", "")), HORIZONTAL_ALIGNMENT_CENTER, size, 13, Color(0.92, 0.86, 0.72, 0.9))
 
 
-func _skill_icon(c: Control, icon: String, at: Vector2, col: Color) -> void:
-	match icon:
-		"claw":
-			for k in 3:
-				var dx := -9.0 + k * 9.0
-				c.draw_arc(at + Vector2(dx - 6, 8), 16.0, -1.25, -0.35, 10, col, 2.5, true)
-		"star":
-			var pts := PackedVector2Array()
-			for k in 10:
-				var rad := 13.0 if k % 2 == 0 else 5.5
-				var a := -PI / 2.0 + k * PI / 5.0
-				pts.append(at + Vector2(cos(a), sin(a)) * rad)
-			c.draw_colored_polygon(pts, col)
-		"dash":
-			for k in 2:
-				var ox := -8.0 + k * 10.0
-				c.draw_polyline(PackedVector2Array([at + Vector2(ox, -9), at + Vector2(ox + 9, 0), at + Vector2(ox, 9)]), col, 3.0, true)
-		"lantern":
-			_lantern_icon(c, at, 0.8, col)
+## 頭目血條的位置（底部中間）
+static func boss_bar_rect() -> Rect2:
+	return Rect2((1280.0 - BOSS_BAR_W) / 2.0, BOSS_BAR_Y, BOSS_BAR_W, BOSS_BAR_H)
 
 
-func _lantern_icon(c: Control, at: Vector2, k: float, col: Color) -> void:
-	c.draw_line(at + Vector2(0, -16) * k, at + Vector2(0, -11) * k, col, 2.0)
-	c.draw_colored_polygon(PackedVector2Array([at + Vector2(-8, -11) * k, at + Vector2(8, -11) * k, at + Vector2(6, 10) * k, at + Vector2(-6, 10) * k]), Color(col, col.a * 0.35))
-	c.draw_polyline(PackedVector2Array([at + Vector2(-8, -11) * k, at + Vector2(8, -11) * k, at + Vector2(6, 10) * k, at + Vector2(-6, 10) * k, at + Vector2(-8, -11) * k]), col, 2.0, true)
-	c.draw_circle(at + Vector2(0, 1) * k, 4.0 * k, col)
-
-
-## 底部中間：頭目名字和血條，有外框、延遲白條、夜殼的藍光
+## 底部中間：頭目名字和血條，有外框、延遲白條、夜殼的藍光（藍光也是同一段橫桿染藍）
 func _draw_boss_bar(c: Control, font: Font) -> void:
-	var w := 640.0
-	var r := Rect2((1280.0 - w) / 2.0, BOSS_BAR_Y, w, 12)
-	var frame := Color(0.62, 0.5, 0.32)
-	_bar(c, r, boss_ratio, _boss_trail, Color(0.66, 0.42, 0.3), Color(0.86, 0.62, 0.42), frame, "boss_frame")
-	if boss_shell:
-		c.draw_rect(Rect2(r.position, Vector2(w * boss_ratio, r.size.y)), Color(0.7, 0.85, 0.95, 0.45 + 0.15 * sin(_now / 200.0)))
-	for k: float in [0.6, 0.3]:
-		var tx := r.position.x + w * k
-		c.draw_line(Vector2(tx, r.position.y - 3), Vector2(tx, r.end.y + 3), Color(1, 0.95, 0.85, 0.6), 1.5)
-	c.draw_string(font, Vector2(r.position.x, r.position.y - (34 if ui.has("boss_frame") else 10)), boss_name, HORIZONTAL_ALIGNMENT_CENTER, w, 20, Color(0.97, 0.92, 0.82))
+	var r := boss_bar_rect()
+	_draw_layers(c, "boss_frame", r, boss_layers(), BOSS_TINTS)
+	c.draw_string(font, Vector2(r.position.x, r.position.y - 34), boss_name, HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 20, Color(0.97, 0.92, 0.82))

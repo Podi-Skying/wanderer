@@ -67,6 +67,9 @@ func _init() -> void:
 	_run("第七夜通關：最終畫面那一刻就清空、從第一夜重來，和按 Space 一樣（QA 複驗 P2）", _test_final_night_reset)
 	_run("受擊閃光降到 0.35、第七夜字幕淡深色底用面板圖（QA 複驗 P3）", _test_flash_and_subtitle_backing)
 	_run("稻草人血條用 bar_short 圖，不用 draw_rect（QA 複驗 P2）", _test_doll_health_bar)
+	_run("HUD 不用程式幾何：條的底和填色取框圖橫桿、刻度是細縫、冷卻是調暗＋從下往上恢復（#19）", _test_hud_art_only)
+	_run("HUD 每一夜顯示的能力數量等於擁有的能力數量，影偶、星潛用暫代圓章（驗收 P2）", _test_hud_abilities_each_night)
+	_run("截圖那一輪夜殼拍到前不被自動試玩照碎（#28 第一夜沒有 nightshell）", _test_nightshell_shot_hold)
 	print("")
 	print("通過 %d 項，失敗 %d 項" % [passes, failures])
 	quit(1 if failures > 0 else 0)
@@ -1579,3 +1582,391 @@ func _test_doll_health_bar() -> void:
 		else:
 			check(fills.is_empty(), "沒血不畫填色")
 		check(frame_h > 0.0 and frame_h < 24.0, "框高度小（%s）" % frame_h)
+
+
+## Issue #19：HUD 的生命條、燈火條、頭目血條、刻度、徽章光、冷卻遮罩原本是程式畫的幾何圖形，全部改成美術圖
+func _test_hud_art_only() -> void:
+	# 介面腳本裡沒有畫幾何圖形的呼叫
+	var banned := ["draw_rect(", "draw_line(", "draw_circle(", "draw_polygon(", "draw_colored_polygon(", "draw_arc(", "draw_polyline(", "draw_multiline("]
+	var files := DirAccess.get_files_at("res://scripts/ui")
+	check(files.has("hud.gd") and files.has("dialogue_box.gd"), "介面腳本都在")
+	for f in files:
+		if not f.ends_with(".gd"):
+			continue
+		var code := FileAccess.get_file_as_string("res://scripts/ui/" + f)
+		for word: String in banned:
+			check(code.find(word) < 0, "%s 沒有 %s" % [f, word])
+	var frames: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(Hud.UI_DIR + "frames.json"))
+	var boss := Hud.boss_bar_rect()
+	var bars := [["bar_long", Hud.HEALTH_BAR, []], ["bar_short", Hud.ENERGY_BAR, Hud.ENERGY_TICKS], ["boss_frame", boss, Hud.BOSS_TICKS]]
+	var extents := {}
+	for bar: Array in bars:
+		var key: String = bar[0]
+		var r: Rect2 = bar[1]
+		var ticks: Array = bar[2]
+		var meta: Dictionary = frames[key]
+		var img := Rect2(0, 0, float(meta.w), float(meta.h))
+		var art: Dictionary = Hud.BAR_ART[key]
+		var rail := Rect2(float(art.straight[0]), float(art.rail[0]), float(art.straight[1]) - float(art.straight[0]), float(art.rail[1]))
+		# 填色長度照數值，每段 1 倍取圖（不放大），只取橫桿直段
+		for value in [1.0, 0.73, 0.5, 0.21, 0.05, 0.0]:
+			var parts := Hud.fill_parts(key, r, 0.0, value, ticks)
+			if value <= 0.0:
+				check(parts.is_empty(), "%s 數值 0 不畫填色" % key)
+				continue
+			var row0 := 0.0
+			var lo := INF
+			var hi := -INF
+			var col_h := 0.0
+			for part in parts:
+				var d: Rect2 = part.dest
+				var sr: Rect2 = part.src
+				check(rail.grow(0.01).encloses(sr), "%s 填色取圖在橫桿直段裡（%s）" % [key, sr])
+				check(absf(d.size.x - sr.size.x) < 0.01 and absf(d.size.y - sr.size.y) < 0.01, "%s 填色 1 倍不放大（%s ← %s）" % [key, d, sr])
+				check(r.grow(0.01).encloses(d), "%s 填色在條裡" % key)
+				for t: float in ticks:
+					var tx := r.position.x + r.size.x * t
+					check(not (d.position.x < tx - 0.5 and d.end.x > tx + 0.5), "%s 刻度 %s 那裡斷開" % [key, t])
+				if int(part.row) == 0:
+					row0 += d.size.x
+				if is_equal_approx(d.position.x, r.position.x):
+					col_h += d.size.y
+				lo = minf(lo, d.position.x)
+				hi = maxf(hi, d.end.x)
+			var gaps := 0.0
+			for t: float in ticks:
+				if t < value:
+					gaps += Hud.TICK_GAP
+			near(lo, r.position.x, "%s 填色從左端開始" % key)
+			near(hi, r.position.x + r.size.x * value, "%s 填色右端照數值 %s" % [key, value], 0.05)
+			near(row0, r.size.x * value - gaps, "%s 填色長度照數值 %s" % [key, value], 0.05)
+			near(col_h, r.size.y, "%s 填色上下疊滿條高" % key)
+		# 延遲白條只畫 value 到 trail 那一段
+		var trail := Hud.fill_parts(key, r, 0.4, 0.55, [])
+		var t_lo := INF
+		var t_hi := -INF
+		for part in trail:
+			t_lo = minf(t_lo, part.dest.position.x)
+			t_hi = maxf(t_hi, part.dest.end.x)
+		near(t_lo, r.position.x + r.size.x * 0.4, "%s 白條起點" % key, 0.05)
+		near(t_hi, r.position.x + r.size.x * 0.55, "%s 白條終點" % key, 0.05)
+		# 框：倍率 ≤ 1、等比例、取圖在圖裡、各段接起來沒有空隙
+		var fparts := Hud.frame_parts(key, meta, r.grow(2.0))
+		var box := Rect2()
+		var xs: Array = []
+		for part in fparts:
+			var d: Rect2 = part.dest
+			var sr: Rect2 = part.src
+			check(img.grow(0.01).encloses(sr), "%s 框取圖在圖裡（%s）" % [key, sr])
+			check(d.size.x <= sr.size.x + 0.01 and d.size.y <= sr.size.y + 0.01, "%s 框不放大（%s ← %s）" % [key, d, sr])
+			near(d.size.x / sr.size.x, d.size.y / sr.size.y, "%s 框不變形" % key, 0.001)
+			box = d if box.size == Vector2.ZERO else box.merge(d)
+			xs.append([d.position.x, d.end.x])
+		xs.sort_custom(func(a, b): return a[0] < b[0])
+		for i in range(1, xs.size()):
+			check(float(xs[i][0]) <= float(xs[i - 1][1]) + 0.01, "%s 框各段接起來沒有空隙" % key)
+		check(box.grow(0.01).encloses(r), "%s 框包住條" % key)
+		check(Rect2(0, 0, 1280, 720).encloses(box), "%s 框在畫面裡" % key)
+		extents[key] = box
+	# 左上：生命和燈火的框整組在左上一角（440×130，生命條框右端的菱形到 x 433）
+	check(Rect2(0, 0, 440, 130).encloses(extents.bar_long) and Rect2(0, 0, 440, 130).encloses(extents.bar_short), "生命和燈火在左上一角")
+	# 星辰小圓章在燈火框右端菱形的右邊，不疊在一起
+	var charm_left := Hud.ENERGY_BAR.end.x + Hud.STAR_CHARM_GAP - Hud.STAR_CHARM_CENTER.x * Hud.STAR_CHARM_K + 25.0 * Hud.STAR_CHARM_K
+	check(charm_left >= extents.bar_short.end.x, "星辰圓章不疊在燈火框上（%s ≥ %s）" % [charm_left, extents.bar_short.end.x])
+	# 圓章看得到的上緣（原圖 y 24）在生命條框下橫桿（原圖 bar_long 最後一列不透明 y 47）下面
+	var charm_top := Hud.ENERGY_BAR.get_center().y + Hud.STAR_CHARM_DY - (Hud.STAR_CHARM_CENTER.y - 24.0) * Hud.STAR_CHARM_K
+	var health_k: float = extents.bar_long.size.y / float(frames.bar_long.h)
+	var rail_bottom: float = extents.bar_long.position.y + 48.0 * health_k
+	check(charm_top >= rail_bottom, "星辰圓章不碰生命條框（%s ≥ %s）" % [charm_top, rail_bottom])
+	check(Hud.HEALTH_BAR.end.y + 2.0 < Hud.ENERGY_BAR.position.y - 2.0, "生命條和燈火條分開")
+	# 頭目條框不蓋名字、不蓋技能欄
+	var band := Hud.boss_name_band()
+	check(extents.boss_frame.position.y >= band.y - 0.5, "頭目條框在名字下面（%s ≥ %s）" % [extents.boss_frame.position.y, band.y])
+	check(not extents.boss_frame.intersects(Hud.skill_bar_rect()), "頭目條框不蓋技能欄")
+	# 冷卻：調暗＋從下往上恢復原色，取圖和畫面同比例
+	var ir := Hud.skill_slot_rect(0).grow(-2.0)
+	var ts := Vector2(128, 128)
+	var done_cd := Hud.skill_icon_parts(ir, ts, 0.0, true)
+	check(not done_cd.dim and done_cd.bright.dest == ir, "好了：整張原色")
+	var just := Hud.skill_icon_parts(ir, ts, 1.0, true)
+	check(just.dim and just.bright.is_empty(), "剛用掉：整張調暗")
+	var mid := Hud.skill_icon_parts(ir, ts, 0.25, true)
+	check(mid.dim and not mid.bright.is_empty(), "冷卻中：調暗＋恢復一段")
+	near(mid.bright.dest.size.y, ir.size.y * 0.75, "恢復 75%")
+	near(mid.bright.dest.end.y, ir.end.y, "從下往上恢復")
+	near(mid.bright.src.end.y, ts.y, "取圖示下面那一段")
+	near(mid.bright.dest.size.y / mid.bright.src.size.y, ir.size.x / ts.x, "恢復那段不變形")
+	var no_energy := Hud.skill_icon_parts(ir, ts, 0.0, false)
+	check(no_energy.dim and no_energy.bright.is_empty(), "燈火不夠：整張調暗")
+	check(ir.size.x <= ts.x, "技能圖示不放大")
+	# 技能格暗底取石板中間、縮小；徽章燈光取 star_spark 星芒中心、縮小
+	check(Hud.BACKING_SRC.encloses(Hud.SLOT_BACK_SRC) and Hud.SLOT_BACK_SRC.size.x >= 52.0, "技能格暗底取石板、不放大")
+	check(FxArt.has(Hud.GLOW_FX), "徽章燈光圖在")
+	var glow := Hud.medallion_glow(Vector2(58, 56))
+	var fx_size := Vector2(float(FxArt.meta(Hud.GLOW_FX).w), float(FxArt.meta(Hud.GLOW_FX).h))
+	check(Rect2(Vector2.ZERO, fx_size).encloses(glow.src), "徽章燈光取圖在圖裡")
+	check(glow.dest.size.x <= glow.src.size.x and glow.dest.size.y <= glow.src.size.y, "徽章燈光不放大")
+	_test_hud_round2(frames, extents)
+
+
+## Sprint 2 HUD 驗收第二輪（P3、P4）：數值接錯會抓到、框不重疊、空的燈火段看得到刻度、按鍵字不壓圖示
+func _test_hud_round2(frames: Dictionary, extents: Dictionary) -> void:
+	# 1. 用 Hud 實例（不加進場景樹）設不同的數值，畫圖用的層要照各自的數值；接錯欄位、傳錯數值長度就會錯
+	var hud := Hud.new()
+	var hb := Hud.HEALTH_BAR
+	var eb := Hud.ENERGY_BAR
+	var cases := [[0.73, 0.9, 0.41], [0.2, 0.2, 0.95], [1.4, 1.4, -0.3], [0.5, 0.3, 1.0]]
+	for cs: Array in cases:
+		hud.health_ratio = float(cs[0])
+		hud._health_trail = float(cs[1])
+		hud.energy_ratio = float(cs[2])
+		var h := clampf(float(cs[0]), 0.0, 1.0)
+		var tr := clampf(float(cs[1]), h, 1.0)
+		var en := clampf(float(cs[2]), 0.0, 1.0)
+		var vl: Dictionary = hud.vitals_layers()
+		var tag := "生命 %s、白條 %s、燈火 %s" % cs
+		_check_layer(vl.health, "fill", hb.position.x, hb.position.x + hb.size.x * h, "生命填色（%s）" % tag)
+		_check_layer(vl.health, "trail", hb.position.x + hb.size.x * h, hb.position.x + hb.size.x * tr, "生命白條（%s）" % tag)
+		check(_layer(vl.health, "empty").is_empty(), "生命條沒有空段底（%s）" % tag)
+		_check_layer(vl.energy, "fill", eb.position.x, eb.position.x + eb.size.x * en, "燈火填色（%s）" % tag)
+		_check_layer(vl.energy, "empty", eb.position.x + eb.size.x * en, eb.end.x, "燈火空段（%s）" % tag)
+		check(_layer(vl.energy, "trail").is_empty(), "燈火條沒有白條（%s）" % tag)
+		check(_layer_names(vl.health)[0] == "trough" and _layer_names(vl.energy)[0] == "trough", "深底最先畫（%s）" % tag)
+	# 頭目條：數值、白條、夜殼藍光（藍光和填色同一段）
+	var br := Hud.boss_bar_rect()
+	hud.boss_ratio = 0.45
+	hud._boss_trail = 0.6
+	hud.boss_shell = true
+	var bl: Array = hud.boss_layers()
+	_check_layer(bl, "fill", br.position.x, br.position.x + br.size.x * 0.45, "頭目填色 0.45")
+	_check_layer(bl, "trail", br.position.x + br.size.x * 0.45, br.position.x + br.size.x * 0.6, "頭目白條 0.45–0.6")
+	var shell := _layer(bl, "shell")
+	var fill := _layer(bl, "fill")
+	check(shell.size() == fill.size() and not shell.is_empty(), "夜殼藍光蓋在整段填色上")
+	check(_layer_names(bl).find("shell") > _layer_names(bl).find("fill"), "夜殼藍光畫在填色上面")
+	hud.boss_shell = false
+	check(_layer(hud.boss_layers(), "shell").is_empty(), "夜殼破了就沒有藍光")
+	hud.free()
+	# 2. 燈火條每一個刻度：不管燈火多少，細縫那裡只有深底，兩邊都有填色或空段底（空段也看得到刻度）
+	for value in [0.0, 0.1, 0.3, 0.5, 0.79, 1.0]:
+		var layers := Hud.bar_layers("bar_short", eb, value, value, Hud.ENERGY_TICKS, true)
+		for t: float in Hud.ENERGY_TICKS:
+			var tx := eb.position.x + eb.size.x * t
+			var in_slit := false
+			var left_lit := false
+			var right_lit := false
+			for layer: Dictionary in layers:
+				if String(layer.layer) == "trough":
+					continue
+				for part in layer.parts:
+					var d: Rect2 = part.dest
+					if d.position.x < tx + Hud.TICK_GAP / 2.0 - 0.05 and d.end.x > tx - Hud.TICK_GAP / 2.0 + 0.05:
+						in_slit = true
+					if d.position.x <= tx - Hud.TICK_GAP / 2.0 - 0.5 and d.end.x >= tx - Hud.TICK_GAP / 2.0 - 0.05:
+						left_lit = true
+					if d.position.x <= tx + Hud.TICK_GAP / 2.0 + 0.05 and d.end.x >= tx + Hud.TICK_GAP / 2.0 + 0.5:
+						right_lit = true
+			check(not in_slit and left_lit and right_lit, "燈火 %s 時刻度 %s 看得到（細縫露出深底，兩邊有底色）" % [value, t])
+	# 3. 生命框和燈火框：用圖的透明度逐欄量，不透明的部分上下至少隔 FRAME_CLEARANCE
+	var hc := _frame_alpha_columns("bar_long", frames.bar_long, hb.grow(2.0))
+	var ec := _frame_alpha_columns("bar_short", frames.bar_short, eb.grow(2.0))
+	var min_gap := INF
+	var shared := 0
+	for x in hc:
+		if ec.has(x):
+			shared += 1
+			var hv: Vector2 = hc[x]
+			var ev: Vector2 = ec[x]
+			min_gap = minf(min_gap, ev.x - hv.y)
+	check(shared > 100, "生命框和燈火框有上下重疊的欄（量到 %d 欄）" % shared)
+	check(min_gap >= Hud.FRAME_CLEARANCE, "生命框和燈火框不重疊、至少隔 %s 像素（最近 %s）" % [Hud.FRAME_CLEARANCE, min_gap])
+	# 能力圓章在燈火框下面，至少隔 2 像素
+	for badge in Hud.ability_badges_for(Journey.ABILITIES.keys()):
+		var d: Rect2 = badge.dest
+		for x in range(int(floor(d.position.x)), int(ceil(d.end.x))):
+			if ec.has(x):
+				var ev: Vector2 = ec[x]
+				check(ev.y + 2.0 <= d.position.y, "能力圓章 %s 不碰燈火框（%s ≤ %s）" % [badge.id, ev.y + 2.0, d.position.y])
+				break
+	# 4. 技能欄外框：等比例縮小、不放大；用圖的透明度逐列量，相鄰兩格的外框不重疊
+	var slot_img := Image.load_from_file(ProjectSettings.globalize_path(Hud.UI_DIR + "slot.png"))
+	check(slot_img != null and not slot_img.is_empty(), "讀得到 slot.png 的圖素")
+	var slot_size := Vector2(float(frames.slot.w), float(frames.slot.h))
+	var src := Hud.skill_frame_src(slot_size)
+	var rows: Array = []
+	for i in 4:
+		var fr := Hud.skill_frame_rect(i, slot_size)
+		check(fr.size.x <= src.size.x and fr.size.y <= src.size.y, "技能外框不放大")
+		near(fr.size.x / src.size.x, fr.size.y / src.size.y, "技能外框不變形", 0.001)
+		check(Rect2(Vector2.ZERO, slot_size).encloses(src), "技能外框取圖在圖裡")
+		check(fr.encloses(Hud.skill_slot_rect(i)), "外框包住第 %d 格" % i)
+		if slot_img != null and not slot_img.is_empty():
+			rows.append(_slot_alpha_rows(slot_img, src, fr))
+		# 按鍵字在外框下面、不壓圖示，也不出畫面
+		var base := Hud.skill_key_baseline(i)
+		check(base - Hud.SKILL_KEY_SIZE >= fr.end.y - 0.01, "第 %d 格按鍵字在外框下面（字頂 %s ≥ %s）" % [i, base - Hud.SKILL_KEY_SIZE, fr.end.y])
+		check(base <= 720.0, "第 %d 格按鍵字在畫面裡" % i)
+		check(Hud.skill_bar_rect().has_point(Vector2(fr.get_center().x, base - 1.0)), "按鍵字在技能欄範圍裡")
+	for i in range(1, rows.size()):
+		var left: Dictionary = rows[i - 1]
+		var right: Dictionary = rows[i]
+		var gap := INF
+		for y in left:
+			if right.has(y):
+				var lv: Vector2 = left[y]
+				var rv: Vector2 = right[y]
+				gap = minf(gap, rv.x - lv.y)
+		check(gap >= 1.0, "第 %d、%d 格外框不重疊（最近 %s）" % [i - 1, i, gap])
+	check(not extents.boss_frame.intersects(Hud.skill_bar_rect()), "技能欄拉開後還是不碰頭目條框")
+
+
+func _layer(layers: Array, name: String) -> Array:
+	for layer: Dictionary in layers:
+		if String(layer.layer) == name:
+			return layer.parts
+	return []
+
+
+func _layer_names(layers: Array) -> Array:
+	return layers.map(func(l): return String(l.layer))
+
+
+## 這一層的各段從 lo 開始、到 hi 結束（hi ≤ lo 時這一層不該有）
+func _check_layer(layers: Array, name: String, lo: float, hi: float, message: String) -> void:
+	var parts := _layer(layers, name)
+	if hi - lo <= 0.01:
+		check(parts.is_empty(), "%s：不畫" % message)
+		return
+	check(not parts.is_empty(), "%s：有畫" % message)
+	var a := INF
+	var b := -INF
+	for part in parts:
+		var d: Rect2 = part.dest
+		a = minf(a, d.position.x)
+		b = maxf(b, d.end.x)
+	near(a, lo, "%s：起點" % message, 0.05)
+	near(b, hi, "%s：終點" % message, 0.05)
+
+
+## 框圖不透明的部分（透明度 > Hud.FRAME_ALPHA_MIN）在畫面上每一欄的上下範圍：{欄 x: Vector2(上, 下)}
+func _frame_alpha_columns(key: String, meta: Dictionary, inner: Rect2) -> Dictionary:
+	var out := {}
+	var img := Image.load_from_file(ProjectSettings.globalize_path(Hud.UI_DIR + key + ".png"))
+	check(img != null and not img.is_empty(), "讀得到 %s 的圖素" % key)
+	if img == null or img.is_empty():
+		return out
+	var cache := {}
+	for part in Hud.frame_parts(key, meta, inner):
+		var d: Rect2 = part.dest
+		var s: Rect2 = part.src
+		var k := d.size.x / s.size.x
+		for x in range(int(ceil(d.position.x)), int(floor(d.end.x))):
+			var sx := clampi(int(s.position.x + (x + 0.5 - d.position.x) / k), 0, img.get_width() - 1)
+			if not cache.has(sx):
+				var first := -1
+				var last := -1
+				for y in img.get_height():
+					if img.get_pixel(sx, y).a > Hud.FRAME_ALPHA_MIN:
+						if first < 0:
+							first = y
+						last = y
+				cache[sx] = Vector2(first, last + 1)
+			var span: Vector2 = cache[sx]
+			if span.x < 0.0:
+				continue
+			var top := d.position.y + span.x * k
+			var bottom := d.position.y + span.y * k
+			if out.has(x):
+				var old: Vector2 = out[x]
+				out[x] = Vector2(minf(old.x, top), maxf(old.y, bottom))
+			else:
+				out[x] = Vector2(top, bottom)
+	return out
+
+
+## 技能外框不透明的部分在畫面上每一列的左右範圍：{列 y: Vector2(左, 右)}
+func _slot_alpha_rows(img: Image, src: Rect2, dest: Rect2) -> Dictionary:
+	var out := {}
+	var k := dest.size.y / src.size.y
+	for y in range(int(ceil(dest.position.y)), int(floor(dest.end.y))):
+		var sy := clampi(int(src.position.y + (y + 0.5 - dest.position.y) / k), 0, img.get_height() - 1)
+		var first := -1
+		var last := -1
+		for sx in range(int(src.position.x), int(src.end.x)):
+			if img.get_pixel(sx, sy).a > Hud.FRAME_ALPHA_MIN:
+				if first < 0:
+					first = sx
+				last = sx
+		if first >= 0:
+			out[y] = Vector2(dest.position.x + (first - src.position.x) * k, dest.position.x + (last + 1 - src.position.x) * k)
+	return out
+
+
+## 驗收 P2：第七夜能力圓章 6 → 4（影偶、星潛沒有圖示就被跳過）。每一夜開始時擁有幾個能力，HUD 就要顯示幾個
+func _test_hud_abilities_each_night() -> void:
+	var hud := Hud.new()
+	var all_ids: Array = Journey.ABILITIES.keys()
+	for n in Night.count() + 1:
+		var owned := Journey.abilities_before(n)
+		hud.abilities = owned
+		var badges: Array = hud.ability_badges()
+		var label := "第 %d 夜開始" % (n + 1) if n < Night.count() else "第七夜通關後"
+		check(badges.size() == owned.size(), "%s：擁有 %d 個能力，HUD 顯示 %d 個" % [label, owned.size(), badges.size()])
+		for i in badges.size():
+			var badge: Dictionary = badges[i]
+			check(String(badge.id) == String(owned[i]), "%s：第 %d 個圓章是 %s" % [label, i + 1, owned[i]])
+			check(badge.kind != "none", "%s：%s 有圖可以畫" % [label, badge.id])
+			check(Rect2(0, 0, 440, 130).encloses(badge.dest), "%s：%s 在左上一角" % [label, badge.id])
+			if i > 0:
+				check(not badges[i - 1].dest.intersects(badge.dest), "%s：圓章不互疊" % label)
+	check(Journey.abilities_before(6).size() == 6, "第七夜開始時有六個能力")
+	# 每一個能力都有圖：專用圖示，或暫代圓章（外環圖、圓心美術都在，不放大）
+	var ring_path := Hud.UI_DIR + "ability_%d.png" % Hud.ABILITY_RING_BASE
+	check(ResourceLoader.exists(ring_path), "暫代圓章的外環圖在")
+	for id in all_ids:
+		check(Hud.ABILITY_ICONS.has(id) or Hud.ABILITY_STAND_INS.has(id), "%s 有圖示或暫代圓章" % id)
+		if Hud.ABILITY_ICONS.has(id):
+			check(ResourceLoader.exists(Hud.UI_DIR + "ability_%d.png" % Hud.ABILITY_ICONS[id]), "%s 的圖示在" % id)
+		if Hud.ABILITY_STAND_INS.has(id):
+			var def: Dictionary = Hud.ABILITY_STAND_INS[id]
+			check(not Hud.ABILITY_ICONS.has(id), "%s 有正式圖示就不用暫代" % id)
+			check(ResourceLoader.exists(String(def.art)), "%s 暫代用的美術在" % id)
+			if not ResourceLoader.exists(String(def.art)):
+				continue
+			var tex: Texture2D = load(String(def.art))
+			var region: Rect2 = def.region
+			check(Rect2(Vector2.ZERO, tex.get_size()).encloses(region), "%s 暫代取圖在圖裡（%s）" % [id, region])
+			near(region.size.x, region.size.y, "%s 暫代取正方形" % id)
+			var shown := Hud.ABILITY_SIZE * Hud.STAND_IN_ART_HALF * 2.0
+			check(shown <= region.size.x, "%s 暫代美術縮小、不放大（%s ≤ %s）" % [id, shown, region.size.x])
+			var uv := Hud.stand_in_uv(region, tex.get_size())
+			check(uv.x >= 0.0 and uv.y >= 0.0 and uv.x + uv.z <= 1.0001 and uv.y + uv.w <= 1.0001, "%s 暫代 UV 在 0–1" % id)
+	check(Hud.STAND_IN_ART_HALF >= Hud.STAND_IN_INNER_R, "暫代美術比圓心大，四角由圓形遮掉")
+	hud.free()
+
+
+## #28：第一夜截圖那一輪，主角爪擊把守像打進第二階段、夜殼長出來後幾格，自動試玩每 30 格一次的
+## 「舉燈照 13 下」就把夜殼照碎，150 毫秒的拍照等待還沒到，nightshell 沒拍到。
+## 這裡檢查：照 13 下真的會當場照碎（所以要擋）；截圖那一輪拍到前會擋、一般試玩和拍到之後不擋、最多擋 1 秒
+func _test_nightshell_shot_hold() -> void:
+	var main_script: GDScript = load("res://scripts/main.gd")
+	var consts := main_script.get_script_constant_map()
+	var hold_ms: float = consts.SHELL_SHOT_HOLD_MS
+	var delay_ms: float = consts.NIGHTSHELL_SHOT_DELAY_MS
+	Night.load_night(0)
+	var boss := _awake_boss()
+	var two := roundi(boss.boss_def.max_health * boss.boss_def.phase_two_at)
+	boss.damage(boss.health - two, 3000.0)
+	check(boss.phase == 2 and boss.shell_intact, "第一夜守像打到 60% 進第二階段長夜殼")
+	var broke := false
+	for i in 13:
+		broke = boss.expose_shell(true, 100.0, 3020.0).broke or broke
+	check(broke and not boss.shell_intact, "自動試玩照 13 下（1300 毫秒）會當場照碎夜殼")
+	# 夜殼長出 20 毫秒（約一格）時自動試玩出手：截圖那一輪要先擋下
+	check(main_script.call("hold_shell_for_shot", true, true, false, 20.0), "截圖那一輪、夜殼剛長出、還沒拍到：先不照碎")
+	check(main_script.call("hold_shell_for_shot", true, true, false, delay_ms + 50.0), "等拍照的時間內都不照碎")
+	check(not main_script.call("hold_shell_for_shot", false, true, false, 20.0), "一般自動試玩（不截圖）照常照碎，七夜試玩流程不變")
+	check(not main_script.call("hold_shell_for_shot", true, true, true, 20.0), "nightshell 拍到之後照常照碎")
+	check(not main_script.call("hold_shell_for_shot", true, false, false, 20.0), "沒有夜殼時不用擋")
+	check(not main_script.call("hold_shell_for_shot", true, true, false, hold_ms), "擋超過 1 秒還沒拍到就照常照碎，頭目戰不會卡住")
+	check(hold_ms >= delay_ms + 500.0, "最多擋的時間比拍照等待長得多（%d > %d 毫秒）" % [int(hold_ms), int(delay_ms)])
