@@ -69,6 +69,7 @@ func _init() -> void:
 	_run("稻草人血條用 bar_short 圖，不用 draw_rect（QA 複驗 P2）", _test_doll_health_bar)
 	_run("HUD 不用程式幾何：條的底和填色取框圖橫桿、刻度是細縫、冷卻是調暗＋從下往上恢復（#19）", _test_hud_art_only)
 	_run("HUD 每一夜顯示的能力數量等於擁有的能力數量，影偶、星潛用暫代圓章（驗收 P2）", _test_hud_abilities_each_night)
+	_run("截圖那一輪夜殼拍到前不被自動試玩照碎（#28 第一夜沒有 nightshell）", _test_nightshell_shot_hold)
 	print("")
 	print("通過 %d 項，失敗 %d 項" % [passes, failures])
 	quit(1 if failures > 0 else 0)
@@ -1943,3 +1944,29 @@ func _test_hud_abilities_each_night() -> void:
 	check(Hud.STAND_IN_ART_HALF >= Hud.STAND_IN_INNER_R, "暫代美術比圓心大，四角由圓形遮掉")
 	hud.free()
 
+
+## #28：第一夜截圖那一輪，主角爪擊把守像打進第二階段、夜殼長出來後幾格，自動試玩每 30 格一次的
+## 「舉燈照 13 下」就把夜殼照碎，150 毫秒的拍照等待還沒到，nightshell 沒拍到。
+## 這裡檢查：照 13 下真的會當場照碎（所以要擋）；截圖那一輪拍到前會擋、一般試玩和拍到之後不擋、最多擋 1 秒
+func _test_nightshell_shot_hold() -> void:
+	var main_script: GDScript = load("res://scripts/main.gd")
+	var consts := main_script.get_script_constant_map()
+	var hold_ms: float = consts.SHELL_SHOT_HOLD_MS
+	var delay_ms: float = consts.NIGHTSHELL_SHOT_DELAY_MS
+	Night.load_night(0)
+	var boss := _awake_boss()
+	var two := roundi(boss.boss_def.max_health * boss.boss_def.phase_two_at)
+	boss.damage(boss.health - two, 3000.0)
+	check(boss.phase == 2 and boss.shell_intact, "第一夜守像打到 60% 進第二階段長夜殼")
+	var broke := false
+	for i in 13:
+		broke = boss.expose_shell(true, 100.0, 3020.0).broke or broke
+	check(broke and not boss.shell_intact, "自動試玩照 13 下（1300 毫秒）會當場照碎夜殼")
+	# 夜殼長出 20 毫秒（約一格）時自動試玩出手：截圖那一輪要先擋下
+	check(main_script.call("hold_shell_for_shot", true, true, false, 20.0), "截圖那一輪、夜殼剛長出、還沒拍到：先不照碎")
+	check(main_script.call("hold_shell_for_shot", true, true, false, delay_ms + 50.0), "等拍照的時間內都不照碎")
+	check(not main_script.call("hold_shell_for_shot", false, true, false, 20.0), "一般自動試玩（不截圖）照常照碎，七夜試玩流程不變")
+	check(not main_script.call("hold_shell_for_shot", true, true, true, 20.0), "nightshell 拍到之後照常照碎")
+	check(not main_script.call("hold_shell_for_shot", true, false, false, 20.0), "沒有夜殼時不用擋")
+	check(not main_script.call("hold_shell_for_shot", true, true, false, hold_ms), "擋超過 1 秒還沒拍到就照常照碎，頭目戰不會卡住")
+	check(hold_ms >= delay_ms + 500.0, "最多擋的時間比拍照等待長得多（%d > %d 毫秒）" % [int(hold_ms), int(delay_ms)])
