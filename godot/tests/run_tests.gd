@@ -477,10 +477,10 @@ func _test_prop_scatter() -> void:
 		var dir := NightLevel.ground_set_dir(i)
 		var set_name: String = NightLevel.GROUND_SETS[i]
 		var meta = JSON.parse_string(FileAccess.get_file_as_string(dir + set_name + ".json")) if dir != "" else null
-		var ok := meta is Dictionary
+		var set_ok := meta is Dictionary
 		for key in ["stone_left", "stone_mid", "stone_right", "plank_mid", "lamp_unlit", "lamp_lit"]:
-			ok = ok and meta.has(key) and ResourceLoader.exists(dir + key + ".png")
-		check(ok and meta.lamp_lit.has("glow") and meta.lamp_lit.has("base_x"), "第%d夜有自己的平台和燈柱：%s" % [i + 1, set_name])
+			set_ok = set_ok and meta.has(key) and ResourceLoader.exists(dir + key + ".png")
+		check(set_ok and meta.lamp_lit.has("glow") and meta.lamp_lit.has("base_x"), "第%d夜有自己的平台和燈柱：%s" % [i + 1, set_name])
 		check(ResourceLoader.exists("res://assets/environment/far/night%d.jpg" % (i + 1)), "第%d夜有自己的遠景" % (i + 1))
 	for set_name in ["caravan", "market", "well", "library"]:
 		check(PropScatter.read_set("res://assets/environment/props/" + set_name, "prop").size() >= 4, "中景零件組 %s" % set_name)
