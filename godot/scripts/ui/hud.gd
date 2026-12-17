@@ -76,8 +76,7 @@ var _dialogue: Label
 var _banner: Label
 var _center: Label
 var _corner: Label
-## 字幕、提示、橫幅的淡深色底（畫在字的後面），只有落在地面帶時才畫
-var _backing: Control
+var _backing_logged := false
 var _banner_size := BANNER_SIZE
 
 
@@ -107,12 +106,6 @@ func _ready() -> void:
 	# 字幕的淡深色底（第七夜）：畫在字的後面
 	if ResourceLoader.exists(DialogueBox.PANEL_DIR + "dialogue_panel.png"):
 		ui["panel"] = load(DialogueBox.PANEL_DIR + "dialogue_panel.png")
-	_backing = Control.new()
-	_backing.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_backing.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_backing.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
-	_backing.draw.connect(_draw_backings)
-	add_child(_backing)
 	var rows := text_rows(false)
 	_hint = _make_label(Vector2(0, rows.hint), HINT_SIZE, Color(0.95, 0.9, 0.78))
 	_dialogue = _make_label(Vector2(0, rows.dialogue), DIALOGUE_SIZE, Color(1, 0.96, 0.86))
@@ -248,7 +241,6 @@ func tick(now: float) -> void:
 		_corner.size = cr.size
 		_corner.modulate.a = ca
 	_bars.queue_redraw()
-	_backing.queue_redraw()
 
 
 func _draw_bars() -> void:
@@ -256,6 +248,8 @@ func _draw_bars() -> void:
 	var font: Font = c.get_theme_default_font()
 	if font == null:
 		font = ThemeDB.fallback_font
+	# 第七夜地面帶的字底：最先畫，壓在技能欄、血條和字的下面（_bars 在所有 Label 之前）
+	_draw_backings(c)
 	# 對話框在上方時面板會經過左上角，生命和燈火先收起來（對話時世界暫停，血量不會變）
 	if not (dialogue_open and dialogue_top):
 		_draw_vitals(c)
@@ -339,7 +333,7 @@ static func backing_cells(dest: Rect2, src: Rect2) -> Array:
 
 
 ## 字幕、提示、橫幅：只在這一夜要加底、那行字看得到、而且落在地面帶（主角腳底以下）時畫
-func _draw_backings() -> void:
+func _draw_backings(c: Control) -> void:
 	if not subtitle_backing or not ui.has("panel"):
 		return
 	var tex: Texture2D = ui.panel
@@ -354,7 +348,10 @@ func _draw_backings() -> void:
 		var w := minf(font.get_string_size(label.text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x, 1120.0)
 		var dest := subtitle_backing_rect(w, label.position.y, font_size)
 		for cell in backing_cells(dest, subtitle_backing_src(dest)):
-			_backing.draw_texture_rect_region(tex, cell.dest, cell.src, Color(BACKING_TINT, BACKING_ALPHA * float(cell.a)))
+			c.draw_texture_rect_region(tex, cell.dest, cell.src, Color(BACKING_TINT, BACKING_ALPHA * float(cell.a)))
+		if not _backing_logged:
+			_backing_logged = true
+			print("DEBUG_BACKING ", label.text.left(6), " ", dest)
 
 
 ## 頭目名字字的上下範圍（_draw_boss_bar 畫在血條上方，基線 BOSS_BAR_Y − 34）

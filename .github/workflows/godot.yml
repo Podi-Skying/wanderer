@@ -71,7 +71,7 @@ jobs:
           # 第七夜有流沙、水池、石牆和墨鉤，也拍一組
           mkdir -p "$PWD/shots7"
           timeout 300 xvfb-run -a -s "-screen 0 1280x720x24" godot --path godot --rendering-driver opengl3 --fixed-fps 60 -- --smoke-frames=900 --night=7 "--shot-dir=$PWD/shots7" 2>&1 | tee shot7.log | tail -3
-          grep -iE "shader|error" shot7.log | head -20 || true
+          grep -iE "shader|error|DEBUG_BACKING" shot7.log | head -20 || true
           python3 .github/scripts/shots_montage.py shots7 n7- band
           for n in 2 3 4 5 6; do
             mkdir -p "$PWD/shots$n"
