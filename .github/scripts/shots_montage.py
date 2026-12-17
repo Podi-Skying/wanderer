@@ -46,6 +46,20 @@ if "hud" in flags:
         hud.paste(f.crop(tl), (0, i * row_h))
         hud.paste(f.crop(bottom), (tl[2], i * row_h))
     outputs.append(("hud", hud))
+# 夜殼藍光（main.gd 在夜殼長出來 150 毫秒後另外存 nightshell.png）：原尺寸整張，
+# 另外印出頭目條那一帶（x 320–960、y 660–690）的平均顏色和碰到上限（≥ 250）的像素比例，檢查看得到藍、沒有過曝
+shell_path = Path(sys.argv[1]) / "nightshell.png"
+if shell_path.exists():
+    shell = Image.open(shell_path).convert("RGB")
+    outputs.append(("nightshell", shell))
+    band = shell.crop((320, 660, 960, 690))
+    px = list(band.getdata())
+    n = len(px)
+    mean = [round(sum(p[i] for p in px) / n, 1) for i in range(3)]
+    hot = sum(1 for p in px if max(p) >= 250) / n
+    print(f"NIGHTSHELL_STATS {prefix}nightshell mean_rgb={mean} clipped={hot:.4f}")
+else:
+    print(f"NIGHTSHELL_STATS {prefix}nightshell 沒有拍到")
 for name, img in outputs:
     buf = io.BytesIO()
     img.save(buf, "JPEG", quality=72)

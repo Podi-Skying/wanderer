@@ -823,6 +823,11 @@ func _process(_delta: float) -> void:
 	if shot_dir == "" or smoke_total <= 0:
 		return
 	var frame := smoke_total - smoke_frames
+	# 夜殼藍光：頭目的夜殼長出來一下子（150 毫秒）後另外存一張 nightshell.png，檢查頭目條的藍光看得到、沒過曝（驗收 P3）
+	if _nightshell_in_view():
+		var shell_image := get_viewport().get_texture().get_image()
+		if shell_image != null:
+			shell_image.save_png("%s/nightshell.png" % shot_dir)
 	if frame in SHOT_FRAMES or _doll_in_view() or _fx_in_view():
 		if shots_taken.has(frame):
 			return
@@ -834,6 +839,24 @@ func _process(_delta: float) -> void:
 
 ## 截圖用：第一次有稻草傀儡走進鏡頭時多截一張，確認它的圖有載入
 var doll_shot_done := false
+## 截圖用：夜殼這次長出來的時間（-1 = 現在沒有夜殼）、拍過了沒
+var shell_seen_at := -1.0
+var nightshell_shot_done := false
+
+
+func _nightshell_in_view() -> bool:
+	if nightshell_shot_done or not boss.active() or not hud.boss_shell or dialogue_box.is_open():
+		shell_seen_at = -1.0
+		return false
+	if shell_seen_at < 0.0:
+		shell_seen_at = now
+		return false
+	if now - shell_seen_at < 150.0:
+		return false
+	nightshell_shot_done = true
+	return true
+
+
 ## 截圖用：草偶倒地到一半、頭目崩落到一半各截一張
 var fx_shots := {}
 
