@@ -1,0 +1,396 @@
+{
+ "night": 1,
+ "title": "被偷走的夢",
+ "talks": {
+  "village": {
+   "x": 330,
+   "portrait": "badger",
+   "start": "a0",
+   "nodes": {
+    "a0": {
+     "speaker": "老斑",
+     "text": "旅人？這麼晚還在走。別擔心，我們村子現在睡得可好了。",
+     "next": "a1",
+     "portrait": "badger"
+    },
+    "a1": {
+     "speaker": "老斑",
+     "text": "多虧守夜人莫倫。以前大家整夜做噩夢，現在只剩幾個倒楣的還睡不著。",
+     "next": "",
+     "portrait": "badger",
+     "choices": [
+      {
+       "text": "「為什麼只有那幾個人睡不著？」",
+       "next": "a2",
+       "set": {
+        "night_01_asked_badger": true
+       },
+       "personality": {
+        "ei": 1,
+        "sn": 1
+       }
+      },
+      {
+       "text": "（不多問，記下他避開的眼神）",
+       "next": "a3",
+       "set": {
+        "night_01_noticed_badger": true
+       },
+       "personality": {
+        "ei": -1,
+        "sn": -1
+       }
+      }
+     ]
+    },
+    "a2": {
+     "speaker": "老斑",
+     "text": "誰知道呢，也許他們心裡有事吧。……往林子裡走吧。",
+     "next": "a4",
+     "portrait": "badger"
+    },
+    "a3": {
+     "speaker": "白貓",
+     "text": "（他說「倒楣的」時，笑得有點太快了。）",
+     "next": "a4",
+     "portrait": "cat_surprised"
+    },
+    "a4": {
+     "speaker": "老斑",
+     "text": "莫倫的燈臺就在林子路上，跟著燈走就不會迷路。",
+     "next": "",
+     "portrait": "badger"
+    }
+   }
+  },
+  "arong": {
+   "x": 1120,
+   "portrait": "rabbit",
+   "start": "b0",
+   "nodes": {
+    "b0": {
+     "speaker": "阿絨",
+     "text": "你也睡不著嗎？……我已經好多天不敢閉眼了。",
+     "next": "b1",
+     "portrait": "rabbit"
+    },
+    "b1": {
+     "speaker": "阿絨",
+     "text": "我夢到我沒去過的地方。燒起來的麵包店、掉進井裡的鈴鐺……那些都不是我的夢。",
+     "next": "",
+     "portrait": "rabbit",
+     "choices": [
+      {
+       "text": "把燈借她照一會兒，陪她坐著",
+       "next": "b2",
+       "set": {
+        "night_01_comforted_arong": true
+       },
+       "personality": {
+        "tf": -1,
+        "ei": 1
+       }
+      },
+      {
+       "text": "請她把夢一個一個說清楚",
+       "next": "b3",
+       "set": {
+        "night_01_dream_evidence": true
+       },
+       "personality": {
+        "tf": 1,
+        "sn": 1
+       }
+      },
+      {
+       "text": "答應她天亮前找出原因",
+       "next": "b5",
+       "set": {
+        "night_01_promised_arong": true
+       },
+       "personality": {
+        "jp": 1,
+        "tf": -1
+       }
+      }
+     ]
+    },
+    "b2": {
+     "speaker": "阿絨",
+     "text": "……好暖。燈亮著的時候，那些夢好像離遠了一點。",
+     "next": "b6",
+     "portrait": "rabbit_happy"
+    },
+    "b3": {
+     "speaker": "阿絨",
+     "text": "麵包店是老斑家的。井裡的鈴鐺，是烏婆說她小時候弄丟的。",
+     "next": "b4",
+     "portrait": "rabbit"
+    },
+    "b4": {
+     "speaker": "白貓",
+     "text": "（她夢到的，全是別人的噩夢。）",
+     "next": "b6",
+     "portrait": "cat"
+    },
+    "b5": {
+     "speaker": "阿絨",
+     "text": "真的嗎？那我……再撐一晚。",
+     "next": "b6",
+     "portrait": "rabbit_happy"
+    },
+    "b6": {
+     "speaker": "阿絨",
+     "text": "莫倫爺爺每晚都會來看我，帶著一個會發光的瓶子。",
+     "next": "",
+     "portrait": "rabbit"
+    }
+   }
+  },
+  "moren": {
+   "x": 3330,
+   "portrait": "moren",
+   "start": "c0",
+   "nodes": {
+    "c0": {
+     "speaker": "莫倫",
+     "text": "白貓，你也是從沙城那邊被夜吹過來的吧。",
+     "next": "c1",
+     "portrait": "moren"
+    },
+    "c1": {
+     "speaker": "莫倫",
+     "text": "我守這片林子很多年了。後來林子安靜了，村子卻開始做噩夢，我就改守夜。",
+     "next": "c2",
+     "portrait": "moren"
+    },
+    "c2": {
+     "speaker": "白貓",
+     "text": "（他腰間的玻璃瓶裡，黑色的霧在慢慢打轉。）",
+     "next": "",
+     "portrait": "cat_surprised",
+     "choices": [
+      {
+       "text": "「阿絨夢到的，是老斑和烏婆的噩夢。」",
+       "next": "c5",
+       "requires": [
+        "night_01_dream_evidence"
+       ],
+       "set": {
+        "night_01_confronted_moren": true
+       },
+       "personality": {
+        "tf": 1,
+        "sn": 1
+       }
+      },
+      {
+       "text": "「瓶子裡裝的是什麼？」",
+       "next": "c3",
+       "set": {
+        "night_01_asked_moren": true
+       },
+       "personality": {
+        "ei": 1,
+        "tf": 1
+       }
+      },
+      {
+       "text": "（不說破，先往前走）",
+       "next": "c4",
+       "personality": {
+        "ei": -1,
+        "jp": -1
+       }
+      }
+     ]
+    },
+    "c3": {
+     "speaker": "莫倫",
+     "text": "……是大家睡不下的東西。總得有人收著。",
+     "next": "c6",
+     "portrait": "moren"
+    },
+    "c4": {
+     "speaker": "莫倫",
+     "text": "（他看著你，沒有說話。）",
+     "next": "c6",
+     "portrait": "moren_pained"
+    },
+    "c5": {
+     "speaker": "莫倫",
+     "text": "……石門後面有你要的答案。如果你過得了它。",
+     "next": "c6",
+     "portrait": "moren"
+    },
+    "c6": {
+     "speaker": "莫倫",
+     "text": "燈臺會記住你走到哪。倒下了，燈會帶你回來。",
+     "next": "",
+     "portrait": "moren"
+    }
+   }
+  },
+  "finale": {
+   "trigger": "boss_defeated",
+   "portrait": "moren",
+   "start": "e0",
+   "nodes": {
+    "e0": {
+     "speaker": "白貓",
+     "text": "（石門倒下，後面是一條噩夢織成的河，流向村子最邊上那幾扇窗。）",
+     "next": "e1",
+     "portrait": "cat"
+    },
+    "e1": {
+     "speaker": "莫倫",
+     "text": "你都看到了。我把噩夢從大家身上取下來，倒進最安靜的人的夢裡。",
+     "next": "e2",
+     "portrait": "moren"
+    },
+    "e2": {
+     "speaker": "莫倫",
+     "text": "我一個人扛了十年，扛不動了。這樣至少大部分人能睡。白貓，你要怎麼做？",
+     "next": "",
+     "portrait": "moren_pained",
+     "choices": [
+      {
+       "text": "打碎瓶子，讓噩夢回到各自的主人",
+       "next": "f1",
+       "set": {
+        "night_01_nightmare_transfer_stopped": true,
+        "night_01_keeper_spared": true
+       },
+       "personality": {
+        "tf": 1,
+        "jp": 1
+       }
+      },
+      {
+       "text": "帶莫倫回村，把真相告訴大家，讓村民自己決定",
+       "next": "f3",
+       "requires": [
+        "night_01_dream_evidence",
+        "night_01_asked_badger",
+        "night_01_confronted_moren"
+       ],
+       "set": {
+        "night_01_truth_revealed": true,
+        "night_01_keeper_spared": true
+       },
+       "personality": {
+        "ei": 1,
+        "tf": -1
+       }
+      },
+      {
+       "text": "改寫瓶子的規則，把噩夢平分給每個人，也分一份給自己",
+       "next": "f4",
+       "set": {
+        "night_01_nightmare_shared": true,
+        "night_01_traveler_carries_nightmare": true,
+        "night_01_keeper_spared": true
+       },
+       "personality": {
+        "sn": -1,
+        "jp": -1
+       }
+      },
+      {
+       "text": "什麼都不改變，讓村子繼續睡",
+       "next": "f6",
+       "set": {
+        "night_01_transfer_continues": true,
+        "night_01_keeper_spared": true
+       },
+       "personality": {
+        "ei": -1,
+        "sn": 1
+       }
+      }
+     ]
+    },
+    "f1": {
+     "speaker": "白貓",
+     "text": "（瓶子碎了。噩夢像鳥群一樣飛回村子，今晚每個人都會做自己的夢。）",
+     "next": "f2",
+     "portrait": "cat"
+    },
+    "f2": {
+     "speaker": "莫倫",
+     "text": "……他們會恨我吧。",
+     "next": "",
+     "portrait": "moren_pained"
+    },
+    "f3": {
+     "speaker": "白貓",
+     "text": "（你帶莫倫回到村口。烏婆聽完，沉默了很久。）",
+     "next": "f3b",
+     "portrait": "cat"
+    },
+    "f3b": {
+     "speaker": "烏婆",
+     "text": "那就每家分一點吧。阿絨不該替我們做夢。",
+     "next": "",
+     "portrait": "owl"
+    },
+    "f4": {
+     "speaker": "白貓",
+     "text": "（瓶子裡的霧散成細絲，落進每一扇窗，也落進你的燈裡。燈火暗了一點。）",
+     "next": "f5",
+     "portrait": "cat"
+    },
+    "f5": {
+     "speaker": "莫倫",
+     "text": "你明明可以不用扛的。……謝謝。",
+     "next": "",
+     "portrait": "moren"
+    },
+    "f6": {
+     "speaker": "莫倫",
+     "text": "（他低下頭。）謝謝你。",
+     "next": "f7",
+     "portrait": "moren_pained"
+    },
+    "f7": {
+     "speaker": "白貓",
+     "text": "（遠處，阿絨的窗還亮著。）",
+     "next": "",
+     "portrait": "cat"
+    }
+   }
+  }
+ },
+ "summary": [
+  {
+   "flag": "night_01_nightmare_transfer_stopped",
+   "text": "噩夢回到各自的主人。村子又開始怕黑，但阿絨今晚睡著了。"
+  },
+  {
+   "flag": "night_01_truth_revealed",
+   "text": "村民知道了真相，決定每家分擔一點噩夢。"
+  },
+  {
+   "flag": "night_01_nightmare_shared",
+   "text": "噩夢平分給每個人，也落進你的燈裡：之後的燈光照得近一點。"
+  },
+  {
+   "flag": "night_01_transfer_continues",
+   "text": "村子繼續安睡，阿絨的窗還亮著。這件事之後還會再出現。"
+  },
+  {
+   "flag": "night_01_comforted_arong",
+   "text": "阿絨記得你借她的燈。"
+  },
+  {
+   "flag": "night_01_promised_arong",
+   "unless": "night_01_transfer_continues",
+   "text": "你守住了對阿絨的承諾。"
+  },
+  {
+   "flag": "night_01_promised_arong",
+   "and": "night_01_transfer_continues",
+   "text": "你答應阿絨的事，沒有做到。"
+  }
+ ]
+}

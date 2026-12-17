@@ -10,7 +10,7 @@ root = os.path.join(os.path.dirname(__file__), "..")
 source = sys.argv[1] if len(sys.argv) > 1 else "/usr/share/fonts/truetype/wqy/wqy-zenhei.ttc"
 chars = set(chr(c) for c in range(0x20, 0x7F)) | set("　・「」《》（）…，。：！？、")
 sources = glob.glob(os.path.join(root, "**", "*.gd"), recursive=True)
-sources += glob.glob(os.path.join(root, "data", "*.json"))
+sources += glob.glob(os.path.join(root, "data", "**", "*.json"), recursive=True)
 for path in sources:
     with open(path, encoding="utf-8") as f:
         chars |= set(f.read())

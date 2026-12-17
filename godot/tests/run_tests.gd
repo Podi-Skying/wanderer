@@ -36,6 +36,12 @@ func _init() -> void:
 	_run("旅程：從第幾夜開始就有前面幾夜的能力", _test_journey)
 	_run("背景零件散放：固定種子、不出界、不連續重複", _test_prop_scatter)
 	_run("敵人走路和頭目施法有動作", _test_poses)
+	_run("故事旗標：設定、讀寫、壞資料", _test_story_flags)
+	_run("星辰人格：累積、穩定門檻、群組", _test_personality)
+	_run("存檔：存了再讀回來一樣", _test_save_game)
+	_run("第一夜劇情：節點都接得上、選擇寫旗標", _test_night1_story)
+	_run("星辰被動：集氣、發動、四個群組的效果", _test_star_passive)
+	_run("第一夜村莊、村民、頭像圖都在", _test_night1_art)
 	print("")
 	print("通過 %d 項，失敗 %d 項" % [passes, failures])
 	quit(1 if failures > 0 else 0)
@@ -316,13 +322,13 @@ func _test_font_covers_text() -> void:
 	check(font is FontFile, "讀得到字型")
 	if not font is FontFile:
 		return
-	var text := FileAccess.get_file_as_string("res://data/nights.json")
+	var text := FileAccess.get_file_as_string("res://data/nights.json") + FileAccess.get_file_as_string("res://data/story/night1.json")
 	var missing := {}
 	for i in text.length():
 		var code := text.unicode_at(i)
 		if code > 0x7F and not font.has_char(code):
 			missing[text[i]] = true
-	check(missing.is_empty(), "nights.json 的字字型都有：缺 %s" % "".join(missing.keys()))
+	check(missing.is_empty(), "nights.json 和劇情的字字型都有：缺 %s" % "".join(missing.keys()))
 
 
 func _test_hit_stop() -> void:
@@ -531,3 +537,165 @@ func _test_poses() -> void:
 	check(float(charge.lean) > 0.1, "衝撞前前傾")
 	var hit := StoneGate.cast_pose("active", "", 0.0, 100.0, "slam", 0.0)
 	check(float(hit.lean) > 0.0 and float(hit.sx) > 1.0, "出手時往前撲、壓扁")
+
+
+func _test_story_flags() -> void:
+	Story.reset()
+	check(not Story.has("night_01_truth_revealed"), "一開始沒有旗標")
+	Story.set_flag("night_01_truth_revealed")
+	check(Story.has("night_01_truth_revealed"), "設了就有")
+	Story.set_flag("night_01_truth_revealed", false)
+	check(not Story.has("night_01_truth_revealed"), "設成 false 等於沒有")
+	Story.from_dict({"a": true, "": true, "b": 3})
+	check(Story.has("a") and int(Story.flag("b")) == 3 and not Story.flags.has(""), "讀回來、空名字丟掉")
+	Story.from_dict("壞掉")
+	check(Story.flags.is_empty(), "壞資料變成空的")
+	Story.reset()
+
+
+func _test_personality() -> void:
+	Personality.reset()
+	Personality.apply({"ei": -2, "sn": -2, "tf": 2, "jp": 2})
+	check(Personality.current == "INTJ", "第一次選擇就有類型：%s" % Personality.current)
+	check(Personality.group() == "analyst", "INTJ 是解析之星")
+	var r := Personality.apply({"tf": -5})
+	check(Personality.current == "INTJ" and not r.changed, "一次相反的選擇不會換類型")
+	r = Personality.apply({"tf": -1})
+	check(Personality.current == "INFJ" and r.changed and r.group_changed, "連續兩次才換，INFJ 換到共鳴之星")
+	Personality.apply({"ei": 0.5})
+	check(Personality.current == "INFJ", "靠近 0 的軸維持原本字母")
+	check(Personality.group_of("ESTP") == "explorer" and Personality.group_of("ISFJ") == "sentinel", "守序和本能的分法")
+	check(Personality.apply({}).changed == false and Personality.apply({"xx": 3}).changed == false, "沒有影響的選擇不算")
+	Personality.from_dict({"scores": {"ei": 3, "sn": 3, "tf": 3, "jp": -3}, "current": "壞掉", "events": 4})
+	check(Personality.current == "ESTP", "存檔的類型壞掉時從分數重算：%s" % Personality.current)
+	check(not Personality.unlocked(), "第三夜前看不到人格")
+	Personality.reset()
+
+
+func _test_save_game() -> void:
+	var path := "user://test_save.json"
+	Story.reset()
+	Personality.reset()
+	Journey.abilities = ["mistStep"]
+	Story.set_flag("night_01_keeper_spared")
+	Personality.apply({"ei": 2, "sn": -2, "tf": -2, "jp": -2})
+	check(SaveGame.save(1, path), "寫得進去")
+	Story.reset()
+	Personality.reset()
+	Journey.abilities = []
+	check(SaveGame.load_save(path) == 1, "讀回第二夜")
+	check(Journey.has("mistStep") and Story.has("night_01_keeper_spared"), "能力和旗標都回來了")
+	check(Personality.current == "ENFP" and is_equal_approx(float(Personality.scores.ei), 2.0), "人格分數和類型都回來了")
+	check(SaveGame.apply({"version": 99}) == -1, "版本不對不讀")
+	SaveGame.erase(path)
+	check(not SaveGame.exists(path), "刪得掉")
+	Story.reset()
+	Personality.reset()
+	Journey.abilities = []
+
+
+func _test_night1_story() -> void:
+	var story := Dialogue.story_for(0)
+	check(story.get("title", "") == "被偷走的夢", "第一夜劇情讀得到")
+	var talks: Dictionary = story.get("talks", {})
+	check(talks.has("village") and talks.has("arong") and talks.has("moren") and talks.has("finale"), "四段對話都在")
+	for tid in talks:
+		var nodes: Dictionary = talks[tid].nodes
+		check(nodes.has(talks[tid].start), "%s 的開頭節點存在" % tid)
+		for nid in nodes:
+			var n: Dictionary = nodes[nid]
+			var nexts := [String(n.get("next", ""))]
+			for c in n.get("choices", []):
+				nexts.append(String(c.next))
+			for nx in nexts:
+				check(nx == "" or nodes.has(nx), "%s/%s 接到不存在的 %s" % [tid, nid, nx])
+	Story.reset()
+	Personality.reset()
+	var finale := Dialogue.new("finale", talks.finale)
+	finale.start()
+	while finale.choices().is_empty() and not finale.is_done():
+		finale.advance()
+	check(finale.choices().size() == 3, "沒有證據時不能揭露真相，只剩三個選項")
+	var arong := Dialogue.new("arong", talks.arong)
+	arong.start()
+	arong.advance()
+	arong.choose(1)
+	check(Story.has("night_01_dream_evidence"), "問清楚夢就拿到證據")
+	check(Personality.current != "", "選擇有累積人格")
+	var moren := Dialogue.new("moren", talks.moren)
+	moren.start()
+	moren.advance()
+	moren.advance()
+	check(moren.choices().size() == 3 and String(moren.choices()[0].text).contains("阿絨"), "有證據時可以當面問莫倫")
+	finale.start()
+	while finale.choices().is_empty() and not finale.is_done():
+		finale.advance()
+	check(finale.choices().size() == 4, "有證據時四個結局都能選")
+	finale.choose(2)
+	check(Story.has("night_01_nightmare_shared") and Story.has("night_01_traveler_carries_nightmare"), "平分噩夢寫進旗標")
+	while not finale.is_done():
+		finale.advance()
+	var lines := Dialogue.summary_lines(story)
+	check(lines.size() == 1 and String(lines[0]).contains("燈"), "結算列出平分噩夢的後果：%s" % [lines])
+	Story.reset()
+	Personality.reset()
+
+
+
+func _test_star_passive() -> void:
+	var p := StarPassive.new()
+	check(not p.feed("hit", 0.0) and p.ratio() == 0.0, "還沒有群組時不集氣")
+	p.set_group("analyst")
+	p.dodge(100.0, 0.0)
+	check(absf(p.charge - 34.0) < 0.01, "閃避集氣")
+	check(not p.dodge(100.0, 10.0) and absf(p.charge - 34.0) < 0.01, "同一次閃避只算一次")
+	p.dodge(200.0, 20.0)
+	var fired := p.dodge(300.0, 30.0)
+	check(fired and p.strike_mult() > 1.5, "解析集滿：下一擊加倍")
+	p.consume_strike()
+	check(p.strike_mult() == 1.0, "打中後用掉")
+	p.set_group("diplomat")
+	check(p.ratio() == 0.0, "換群組時集氣歸零")
+	p.feed("lamp", 0.0)
+	check(p.feed("lamp", 0.0) and p.energy_on_trigger() > 0.0, "共鳴：點兩盞燈就發動、回燈火")
+	var t := p.incoming(20, 0.0)
+	check(t.absorbed and t.amount == 0, "共鳴擋下一次傷害")
+	check(not p.incoming(20, 0.0).absorbed, "護盾只擋一次")
+	p.set_group("sentinel")
+	p.feed("hurt", 0.0)
+	p.feed("finisher", 1000.0)
+	check(absf(p.charge) < 0.01, "剛受傷不久的收尾不算穩定")
+	p.feed("finisher", 3000.0)
+	p.feed("finisher", 3100.0)
+	p.feed("finisher", 3200.0)
+	p.feed("finisher", 3250.0)
+	var hit := p.incoming(20, 3300.0)
+	check(p.is_active(3300.0) and hit.amount == 10 and not hit.knockback, "守序：減半、不被打退")
+	check(p.incoming(20, 9000.0).amount == 20, "守序時間過了就恢復")
+	p.set_group("explorer")
+	p.action("attack", 0.0)
+	p.action("dash", 300.0)
+	check(absf(p.charge - 16.0) < 0.01, "本能：換招集氣")
+	p.action("dash", 400.0)
+	check(absf(p.charge - 16.0) < 0.01, "同一招連用不算")
+	p.action("attack", 5000.0)
+	check(absf(p.charge - 16.0) < 0.01, "隔太久不算")
+	for i in 6:
+		p.action("dash" if i % 2 == 0 else "attack", 5100.0 + i * 100.0)
+	check(p.speed_mult(5700.0) > 1.0 and p.cooldown_mult(5700.0) < 1.0, "本能發動：跑快、冷卻短")
+	check(p.speed_mult(20000.0) == 1.0, "本能時間過了就恢復")
+
+
+func _test_night1_art() -> void:
+	for key in ["cat", "cat_surprised", "moren", "moren_pained", "rabbit", "rabbit_happy", "badger", "owl", "fox"]:
+		check(ResourceLoader.exists("res://assets/portraits/%s.png" % key), "頭像 %s" % key)
+	for key in ["badger", "rabbit", "moren", "owl", "fox"]:
+		check(ResourceLoader.exists("res://assets/npc/%s.png" % key), "村民圖 %s" % key)
+	check(PropScatter.read_set("res://assets/environment/props/village", "prop").size() == 9, "村莊零件 9 個")
+	check(ResourceLoader.exists("res://assets/environment/far/night1-village.jpg"), "村莊遠景")
+	var story := Dialogue.story_for(0)
+	for talk in story.talks.values():
+		for node in talk.nodes.values():
+			var key := String(node.get("portrait", "cat"))
+			var base := key.get_slice("_", 0)
+			check(ResourceLoader.exists("res://assets/portraits/%s.png" % key) or ResourceLoader.exists("res://assets/portraits/%s.png" % base), "對話用到的頭像都有圖：%s" % key)
