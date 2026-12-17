@@ -1286,6 +1286,15 @@ func _test_dialogue_layout() -> void:
 					check(cell.dest.size.x <= cell.src.size.x, "可拉欄不放大（%s → %s）" % [cell.src.size.x, cell.dest.size.x])
 			near(right, lay.panel.end.x, "五段式寬度剛好", 0.01)
 			near(bottom, lay.panel.end.y, "五段式高度剛好", 0.01)
+	# 台詞兩三行時選項往下讓、面板往上長，台詞最後一行不壓到第一個選項（之前第二行壓到選項）
+	for n in [1, 2, 3, 4]:
+		for lines in [1, 2, 3]:
+			var lay := DialogueBox.layout(n, lines)
+			var last_line_bottom: float = lay.line.y + (lines - 1) * DialogueBox.LINE_H + 8.0
+			check(float(lay.rows[0]) - 14.0 >= last_line_bottom, "%d 個選項、台詞 %d 行：選項不壓台詞" % [n, lines])
+			check(float(lay.rows[n - 1]) + 17.0 <= lay.text.end.y, "%d 個選項、台詞 %d 行：最後一列在文字區" % [n, lines])
+			near(lay.panel.end.y, DialogueBox.PANEL_BASE.end.y, "面板底邊不動", 0.01)
+			check(lay.frame.position.y >= 130.0, "面板不頂到左上 HUD")
 	# 技能欄在面板範圍裡，所以對話時隱藏（Hud.dialogue_open），面板不往上移（往上會蓋到主角）
 	check(skills.intersects(DialogueBox.layout(0).frame), "（對照）技能欄和面板同一區，對話時要隱藏")
 	# 字幕不壓主角、頭目名字不壓提示（美術總監 P2）

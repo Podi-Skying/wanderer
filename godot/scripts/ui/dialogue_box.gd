@@ -31,6 +31,10 @@ const LINE_DY := 128.0
 const CHOICE_DY := 165.0
 const TEXT_W := 640.0
 const CHOICE_TEXT_W := 480.0
+## 台詞字級和行高（draw_multiline_string 用字型高度當行距；實際值在畫的時候用 font.get_height 量）
+const LINE_SIZE := 23
+const LINE_H := 30.0
+const MAX_LINES := 3
 const CONTINUE_DX := 820.0
 const CONTINUE_DY := 213.0
 ## 選中的選項：亮金色條上用深墨色字（交接單第 4 節）；沒選中的照舊淺色
@@ -103,8 +107,10 @@ static func panel_meta() -> Dictionary:
 
 ## 對話框各部分在 1280×720 畫面上的位置（純計算，給畫圖和測試用）。
 ## panel 是整張面板圖（含透明邊），frame 是看得到的框，text 是文字區（石板裡沒有藤葉的地方）。
-static func layout(choice_count: int) -> Dictionary:
-	var extra := maxf(0.0, float(choice_count) - 2.0) * ROW_H
+## 有選項時，台詞每多一行，選項列往下讓一行、面板往上長一行（底邊不動），台詞不會壓到選項
+static func layout(choice_count: int, text_lines: int = 1, line_h: float = LINE_H) -> Dictionary:
+	var push := float(clampi(text_lines, 1, MAX_LINES) - 1) * line_h if choice_count > 0 else 0.0
+	var extra := maxf(0.0, float(choice_count) - 2.0) * ROW_H + push
 	var panel := Rect2(PANEL_BASE.position.x, PANEL_BASE.position.y - extra, PANEL_BASE.size.x, PANEL_BASE.size.y + extra)
 	var k := PANEL_K
 	# 面板圖四邊 24 px 透明（panels.json visible）
@@ -115,7 +121,7 @@ static func layout(choice_count: int) -> Dictionary:
 	var hole := ring.position + Vector2(240, 247) * RING_K
 	var rows: Array = []
 	for i in choice_count:
-		rows.append(panel.position.y + CHOICE_DY + i * ROW_H)
+		rows.append(panel.position.y + CHOICE_DY + push + i * ROW_H)
 	return {
 		"panel": panel, "frame": frame, "text": text, "ring": ring,
 		"hole_center": hole, "portrait": Rect2(hole - Vector2(150, 150) * RING_K, Vector2(300, 300) * RING_K),
@@ -239,16 +245,28 @@ func _update_portrait() -> void:
 	_portrait_rect.visible = tex != null
 	if tex == null:
 		return
-	var r: Rect2 = layout(dialogue.choices().size()).portrait
+	var r: Rect2 = _layout_now().portrait
 	_portrait_rect.texture = tex
 	_portrait_rect.position = r.position
 	_portrait_rect.size = r.size
 
 
+## 目前這句台詞要幾行（用實際字型量），算出版面
+func _layout_now() -> Dictionary:
+	var font := _font()
+	var text := String(dialogue.node().get("text", ""))
+	var line_h := font.get_height(LINE_SIZE)
+	var lines := 1
+	if line_h > 0.0 and text != "":
+		var size := font.get_multiline_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, TEXT_W, LINE_SIZE, MAX_LINES)
+		lines = clampi(roundi(size.y / line_h), 1, MAX_LINES)
+	return layout(dialogue.choices().size(), lines, line_h)
+
+
 func _draw_panel() -> void:
 	if not is_open() or not _art.has("dialogue_panel"):
 		return
-	var lay := layout(dialogue.choices().size())
+	var lay := _layout_now()
 	draw_five_slice(_panel, _art.dialogue_panel, _meta.dialogue_panel, lay.panel, PANEL_K)
 
 
@@ -297,7 +315,7 @@ func _draw_front() -> void:
 	var font := _font()
 	var n := dialogue.node()
 	var list := dialogue.choices()
-	var lay := layout(list.size())
+	var lay := _layout_now()
 	var key := String(n.get("portrait", "cat"))
 	if _art.has("portrait_ring"):
 		c.draw_texture_rect(_art.portrait_ring, lay.ring, false)
@@ -307,7 +325,7 @@ func _draw_front() -> void:
 		var initial := String(n.get("speaker", "?")).left(1)
 		c.draw_string(font, lay.hole_center + Vector2(-22, 16), initial, HORIZONTAL_ALIGNMENT_LEFT, -1, 44, col)
 	c.draw_string(font, lay.name, String(n.get("speaker", "")), HORIZONTAL_ALIGNMENT_LEFT, -1, 26, Color(1.0, 0.85, 0.55))
-	c.draw_multiline_string(font, lay.line, String(n.get("text", "")), HORIZONTAL_ALIGNMENT_LEFT, TEXT_W, 23, 3, Color(1, 0.96, 0.88))
+	c.draw_multiline_string(font, lay.line, String(n.get("text", "")), HORIZONTAL_ALIGNMENT_LEFT, TEXT_W, LINE_SIZE, MAX_LINES, Color(1, 0.96, 0.88))
 	if list.is_empty():
 		c.draw_string(font, lay.more, "E 繼續 ▶", HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color(0.85, 0.8, 0.7, 0.8))
 		return
