@@ -72,8 +72,8 @@ func _ready() -> void:
 		var light := PointLight2D.new()
 		light.texture = LightTexture.radial()
 		light.position = lamp_glow_point(stand.x)
-		light.texture_scale = 2.2
-		light.energy = 1.1
+		light.texture_scale = 2.0
+		light.energy = Lighting.LAMP_ENERGY
 		light.color = Color(1.0, 0.82, 0.55)
 		light.enabled = false
 		add_child(light)
@@ -135,27 +135,16 @@ func tick(now: float, veiled_solid_alpha: float) -> void:
 
 func _draw() -> void:
 	for seg in Night.GROUND_SEGMENTS:
-		var w: float = seg.to - seg.from
-		draw_rect(Rect2(seg.from, G, w, 160.0), GROUND_COLOR)
+		# 地面底下不再用一整塊黑色方塊：往下再鋪兩排壓暗的石塊，坑邊照石塊的形狀收邊
+		_draw_ground_fill(seg.from, seg.to)
 		_draw_ground_art(seg.from, seg.to)
-		draw_rect(Rect2(seg.from, G + 80.0, w, 80.0), Color(0, 0, 0, 0.35))
 	for ledge in Night.LEDGES:
 		_draw_piece("plank_mid", Vector2(ledge.x, ledge.y), LEDGE_ART_SCALE, ledge.width)
-	# 沙文平台：舉燈時亮起
+	# 霧中平台：用同一套木棧板的圖，平時只剩淡淡的影子，舉燈時浮現成泛金光的棧板
 	for platform in Night.VEILED_PLATFORMS:
 		var a := veiled_alpha
-		var rect := Rect2(platform.x, platform.y, platform.width, 16.0)
-		draw_rect(rect, Color(0.95, 0.78, 0.43, 0.28 * a))
-		draw_rect(rect, Color(1.0, 0.89, 0.63, 0.9 * a), false, 2.0)
-		var i := 0.0
-		while i < platform.width - 20.0:
-			draw_line(Vector2(platform.x + 10.0 + i, platform.y + 8.0), Vector2(platform.x + 16.0 + i, platform.y + 5.0), Color(1, 0.94, 0.78, 0.8 * a), 1.5)
-			i += 18.0
-	# 斷路底下的沙文刻痕：提示這裡有東西
-	if not Night.VEILED_PLATFORMS.is_empty():
-		var vx := (float(Night.VEILED_PLATFORMS[0].x) + float(Night.VEILED_PLATFORMS[-1].x) + float(Night.VEILED_PLATFORMS[-1].width)) / 2.0
-		for r in 6:
-			draw_arc(Vector2(vx, G + 40.0), 30.0 + r * 14.0, 0.0, TAU, 48, Color(0.78, 0.65, 0.41, 0.25), 1.0)
+		var tint := Color(0.75, 0.8, 0.85, 0.16).lerp(Color(1.0, 0.92, 0.75, 0.95), a)
+		_draw_piece("plank_mid", Vector2(platform.x, platform.y), LEDGE_ART_SCALE, platform.width, tint)
 	_draw_terrain_features()
 	# 荊棘
 	var out := Night.thorns_out(thorns_now)
@@ -218,6 +207,15 @@ func _draw_stone_gate() -> void:
 				draw_line(Vector2(cx, y), Vector2(cx + side * 7.0, y - 5.0 + (c % 2) * 9.0), color, 1.5)
 
 
+## 點亮的燈臺燈頭位置（提燈曝光補償用）
+func lit_lamp_points() -> Array:
+	var out: Array = []
+	for stand in Night.LAMP_STANDS:
+		if lit_lamps.has(stand.id):
+			out.append(lamp_glow_point(stand.x))
+	return out
+
+
 ## 燈籠在世界上的位置（燈光和點燈都用它）
 func lamp_glow_point(x: float) -> Vector2:
 	var meta: Dictionary = art_meta["lamp_lit"]
@@ -226,13 +224,33 @@ func lamp_glow_point(x: float) -> Vector2:
 
 
 ## 畫一片平台圖：top_left.y 是可以站的表面；width > 0 時橫向拉到這個寬度
-func _draw_piece(key: String, surface_left: Vector2, scale_k: float, width: float = -1.0) -> float:
+func _draw_piece(key: String, surface_left: Vector2, scale_k: float, width: float = -1.0, tint: Color = Color.WHITE) -> float:
 	var meta: Dictionary = art_meta[key]
 	var w := float(meta.w) * scale_k if width <= 0.0 else width
 	var h := float(meta.h) * scale_k
 	var top := surface_left.y - float(meta.surface_y) * scale_k
-	draw_texture_rect(art[key], Rect2(surface_left.x, top, w, h), false)
+	draw_texture_rect(art[key], Rect2(surface_left.x, top, w, h), false, tint)
 	return w
+
+
+## 地面上緣以下：兩排壓暗的中段石塊，左右各縮進一點，坑邊看起來是岩壁不是方塊
+func _draw_ground_fill(from_x: float, to_x: float) -> void:
+	var k := GROUND_ART_SCALE
+	var meta: Dictionary = art_meta.stone_mid
+	var mid_w := float(meta.w) * k
+	var h := float(meta.h) * k
+	var inset_l := 26.0 if from_x > 0.0 else -20.0
+	var inset_r := 26.0 if to_x < Night.WIDTH else -20.0
+	for row in 2:
+		var y := G + h * 0.55 + row * (h - 14.0)
+		var shade := 0.55 - row * 0.18
+		var x := from_x + inset_l + (row * mid_w * 0.5)
+		var stop := to_x - inset_r
+		x -= mid_w * 0.5 * row
+		while x < stop:
+			var w := minf(mid_w, stop - x)
+			draw_texture_rect_region(art.stone_mid, Rect2(x, y, w, h), Rect2(0, 0, w / k, float(meta.h)), Color(shade, shade, shade * 1.05))
+			x += mid_w - 10.0
 
 
 ## 地面上緣鋪石塊：坑邊用左右兩端的石塊，中間重複中段（每片疊 10px 蓋住接縫）
@@ -264,20 +282,10 @@ func _draw_ground_art(from_x: float, to_x: float) -> void:
 
 ## 燈臺的光：地上一片暖色光斑（畫在燈柱後面），燈頭一圈會呼吸的光暈（畫在燈柱前面）。
 ## 存檔燈臺都會呼吸，讓它和背景裡的裝飾燈分得出來；點亮後更亮。
-func _draw_lamp_light(x: float, lit: bool, behind: bool) -> void:
-	var breath := 0.5 + 0.5 * sin(thorns_now / 700.0 + x * 0.01)
-	var warm := Color(1.0, 0.78, 0.42)
-	if behind:
-		var strength := (0.16 if lit else 0.05) + 0.04 * breath
-		for i in 4:
-			var r := 1.0 - i * 0.22
-			_ellipse(Vector2(x, G + 3.0), Vector2(150.0 * r, 16.0 * r), Color(warm, strength * (0.35 + i * 0.22)))
-		return
-	var head := lamp_glow_point(x)
-	var halo := (0.10 if lit else 0.035) + (0.07 if lit else 0.03) * breath
-	for i in 5:
-		var radius := (64.0 if lit else 40.0) * (1.0 - i * 0.17)
-		draw_circle(head, radius, Color(warm, halo * (0.4 + i * 0.15)))
+func _draw_lamp_light(_x: float, _lit: bool, _behind: bool) -> void:
+	# 以前在燈頭和地上畫一圈圈半透明圓當光暈，跟 PointLight2D 疊在一起太亮，也是幾何圖形；
+	# 現在光只交給 PointLight2D（見 _ready 和 tick_lights），燈柱本身的亮圖就是發光的樣子
+	pass
 
 
 func _ellipse(center: Vector2, radii: Vector2, color: Color) -> void:

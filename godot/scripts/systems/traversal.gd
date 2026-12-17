@@ -60,3 +60,40 @@ static func ink_line_launch(from: Vector2, hook) -> Vector2:
 	var length := maxf(1.0, d.length())
 	var speed := 720.0
 	return Vector2(d.x / length * speed, minf(-380.0, d.y / length * speed))
+
+
+## 掉坑或倒下後回來的位置：離 x 最近、確定站得住的地面。
+## 地面段兩端各留 margin、避開擋路的石塊和深流沙；浮空平台（霧中平台會消失）不算。
+## 之前直接回到「最後站過的 x」，站過霧中平台的話會被放回坑上，一直摔死。
+static func safe_ground_x(x: float, ground: Array, blocks: Array, sands: Array, margin: float = 70.0) -> float:
+	var spans: Array = []
+	for seg in ground:
+		var a := float(seg.from) + margin
+		var b := float(seg.to) - margin
+		if b > a:
+			spans.append([a, b])
+	var cuts: Array = []
+	for block in blocks:
+		cuts.append([float(block.x) - margin, float(block.x) + float(block.width) + margin])
+	for sand in sands:
+		if sand.get("deep", false):
+			cuts.append([float(sand.from) - margin, float(sand.to) + margin])
+	for cut in cuts:
+		var next: Array = []
+		for span in spans:
+			if cut[1] <= span[0] or cut[0] >= span[1]:
+				next.append(span)
+				continue
+			if cut[0] > span[0]:
+				next.append([span[0], cut[0]])
+			if cut[1] < span[1]:
+				next.append([cut[1], span[1]])
+		spans = next
+	var best := x
+	var best_d := INF
+	for span in spans:
+		var c := clampf(x, span[0], span[1])
+		if absf(c - x) < best_d:
+			best_d = absf(c - x)
+			best = c
+	return best

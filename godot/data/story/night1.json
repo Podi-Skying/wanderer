@@ -64,7 +64,7 @@
    }
   },
   "arong": {
-   "x": 1120,
+   "x": 1220,
    "portrait": "rabbit",
    "start": "b0",
    "nodes": {
@@ -148,7 +148,7 @@
    }
   },
   "moren": {
-   "x": 3330,
+   "x": 3230,
    "portrait": "moren",
    "start": "c0",
    "nodes": {

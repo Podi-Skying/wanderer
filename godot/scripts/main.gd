@@ -34,6 +34,8 @@ var arena_locked := false
 var finished := false
 var finished_at := 0.0
 var dead_until := 0.0
+## 提燈的光（和 CanvasModulate 的暗度搭配：單盞光最多把畫面拉回原本亮度，不過曝）
+const LANTERN_ENERGY := 0.9
 ## 頭目崩落動畫播完的時間；播完才接這一夜的結尾對話
 var boss_fall_done_at := -1.0
 var smoke_frames := -1
@@ -106,7 +108,7 @@ func _ready() -> void:
 	lantern_light = PointLight2D.new()
 	lantern_light.texture = LightTexture.radial()
 	lantern_light.color = Color(1.0, 0.85, 0.6)
-	lantern_light.energy = 1.25
+	lantern_light.energy = LANTERN_ENERGY
 	add_child(lantern_light)
 	var dark := CanvasModulate.new()
 	dark.color = Color(0.46, 0.5, 0.54) * Night.darkness_scale()
@@ -136,7 +138,7 @@ func _ready() -> void:
 	for id in talks:
 		if talks[id].has("x"):
 			var npc := Npc.new()
-			npc.setup(String(talks[id].get("portrait", "")), float(talks[id].x) + 70.0, G)
+			npc.setup(String(talks[id].get("portrait", "")), float(talks[id].x) + Village.NPC_OFFSET, G)
 			add_child(npc)
 			npcs[id] = npc
 
@@ -196,10 +198,6 @@ func _build_foreground() -> void:
 const VILLAGE_FAR := "res://assets/environment/far/night1-village.jpg"
 const VILLAGE_DIR := "res://assets/environment/props/village"
 ## 第一夜開頭的村莊：ChatGPT 畫的房子、水井、曬衣繩…照位置擺在地面上（x, 零件, 畫出來的高度）
-const VILLAGE_LAYOUT := [
-	[110.0, "prop_1", 280.0], [380.0, "prop_6", 62.0], [520.0, "prop_3", 84.0], [740.0, "prop_4", 140.0],
-	[1120.0, "prop_5", 128.0], [1330.0, "prop_2", 270.0], [1660.0, "prop_9", 140.0], [1760.0, "prop_8", 74.0],
-]
 
 
 func _build_village() -> void:
@@ -208,7 +206,7 @@ func _build_village() -> void:
 		return
 	var root := Node2D.new()
 	root.z_index = -4
-	for spot in VILLAGE_LAYOUT:
+	for spot in Village.LAYOUT:
 		if not pieces.has(spot[1]):
 			continue
 		var tex: Texture2D = pieces[spot[1]]
@@ -318,7 +316,7 @@ func _update_world(delta_ms: float) -> void:
 	var p := player.global_position
 	# 掉進坑：扣血，回到最後站穩的地方
 	if p.y > 720.0 + 120.0:
-		player.global_position = Vector2(player.last_safe_x - player.facing * 40.0, G - 4.0)
+		player.global_position = Vector2(_safe_x(player.last_safe_x), G - 4.0)
 		player.velocity = Vector2.ZERO
 		_hurt_player(Tuning.ACTION.fall_damage, player.global_position.x, true)
 	_check_hints(p.x)
@@ -350,6 +348,8 @@ func _update_presentation() -> void:
 		camera.limit_left = int(Night.ARENA_LEFT)
 	lantern_light.position = player.lantern_point()
 	lantern_light.texture_scale = player.light_radius() / 128.0 * 1.25
+	# 曝光補償：靠近點亮的燈臺時，提燈的光自動收小，兩盞光疊在一起不會爆白
+	lantern_light.energy = LANTERN_ENERGY * Lighting.lantern_exposure(player.lantern_point(), level.lit_lamp_points())
 	var solid := Night.veiled_platform_solid(player.raised, player.last_raised_at, now)
 	var alpha := 1.0 if player.raised else (clampf(1.0 - (now - player.last_raised_at) / Tuning.FEEL.veiled_platform_linger_ms, 0.0, 1.0) * 0.65 + 0.35 if solid else 0.0)
 	level.tick(now, alpha)
@@ -419,6 +419,11 @@ func _unhandled_input(event: InputEvent) -> void:
 		Night.load_night(0)
 		_new_journey()
 		get_tree().reload_current_scene()
+
+
+## 回到站得住的地面（不會回到坑上、石塊裡或深流沙）
+func _safe_x(x: float) -> float:
+	return Traversal.safe_ground_x(x, Night.GROUND_SEGMENTS, Night.BLOCKS, Night.QUICKSAND)
 
 
 func _check_lamps(x: float) -> void:
@@ -674,7 +679,7 @@ func _on_player_down() -> void:
 		arena_locked = false
 		level.lock_arena(false)
 		camera.limit_left = 0
-	player.respawn(checkpoint_x, now)
+	player.respawn(_safe_x(checkpoint_x), now)
 
 
 ## 自動測試用：沒有人玩的時候，假裝按鍵走完第一夜，讓每條程式路徑都真的跑過一次。

@@ -5,10 +5,10 @@ extends Node2D
 const TEXTURE_PATH := "res://assets/enemies/straw-doll-side.png"
 ## 腳底中心在圖寬的 43%（鐮刀往右伸出去）
 const PIVOT_X := 0.43
-## ChatGPT 畫的八格走路（朝右），霧林草偶這一家用它；腳底中心在每格寬的 45%
+## ChatGPT 畫的八格走路（朝右），霧林草偶這一家用它；腳底中心在每格寬的 39%（每格留夠寬，鐮刀不會被切掉）
 const WALK_PATH := "res://assets/enemies/straw-doll-walk.png"
 const WALK_FRAMES := 8
-const WALK_FOOT_X := 0.45
+const WALK_FOOT_X := 0.392
 const LOOK_HEIGHT := 150.0
 
 var brain: EnemyBrain

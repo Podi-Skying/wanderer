@@ -43,6 +43,9 @@ func _init() -> void:
 	_run("星辰被動：集氣、發動、四個群組的效果", _test_star_passive)
 	_run("第一夜村莊、村民、頭像圖都在", _test_night1_art)
 	_run("敵人受擊、倒地、頭目崩落動作", _test_enemy_fx)
+	_run("掉坑後回到站得住的地面", _test_safe_ground)
+	_run("燈光疊加不會爆白", _test_lighting)
+	_run("第一夜擺設不重疊", _test_night1_layout)
 	print("")
 	print("通過 %d 項，失敗 %d 項" % [passes, failures])
 	quit(1 if failures > 0 else 0)
@@ -723,3 +726,69 @@ func _test_enemy_fx() -> void:
 	check(bits.size() == 8, "碎屑數量對")
 	for bit in bits:
 		check(float(bit.pos.y) <= 0.0, "碎屑不會掉到地面以下")
+
+
+func _test_safe_ground() -> void:
+	var ground := [{"from": 0, "to": 900}, {"from": 1040, "to": 2620}, {"from": 3220, "to": 6400}]
+	var blocks := [{"x": 1600, "width": 60}]
+	var sands := [{"from": 4600, "to": 4950, "deep": true}]
+	# 站過霧中平台（坑上）再掉下去，要回到坑邊的地面，不是坑上
+	var x := Traversal.safe_ground_x(2750.0, ground, blocks, sands)
+	check(x <= 2550.0 or x >= 3290.0, "霧中平台上掉下去不會被放回坑上：%s" % x)
+	check(Traversal.safe_ground_x(880.0, ground, blocks, sands) <= 830.0, "坑邊往裡退")
+	check(Traversal.safe_ground_x(500.0, ground, blocks, sands) == 500.0, "安全的地方不動")
+	var b := Traversal.safe_ground_x(1630.0, ground, blocks, sands)
+	check(b <= 1530.0 or b >= 1730.0, "不會放進石塊裡")
+	var q := Traversal.safe_ground_x(4700.0, ground, blocks, sands)
+	check(q <= 4530.0 or q >= 5020.0, "不會放進深流沙")
+	# 七夜的燈臺和起點都站得住
+	for i in Night.count():
+		Night.load_night(i)
+		for stand in Night.LAMP_STANDS:
+			var sx := Traversal.safe_ground_x(float(stand.x), Night.GROUND_SEGMENTS, Night.BLOCKS, Night.QUICKSAND)
+			check(absf(sx - float(stand.x)) < 400.0, "第 %d 夜燈臺附近有地面" % (i + 1))
+	Night.load_night(0)
+
+
+func _test_lighting() -> void:
+	check(Lighting.lantern_exposure(Vector2.ZERO, []) == 1.0, "沒有點亮的燈臺時提燈全亮")
+	check(is_equal_approx(Lighting.lantern_exposure(Vector2.ZERO, [Vector2.ZERO]), Lighting.MIN_LANTERN), "站在燈臺下提燈收到最小")
+	check(Lighting.lantern_exposure(Vector2.ZERO, [Vector2(1000, 0)]) == 1.0, "離燈臺很遠不受影響")
+	check(Lighting.LAMP_ENERGY + 0.9 * Lighting.MIN_LANTERN <= 1.2, "燈臺加提燈在燈下不超過 1.2 倍")
+
+
+## 第一夜地面上的東西（村莊零件、村民、燈臺、荊棘）彼此不重疊，也不掛在坑上
+func _test_night1_layout() -> void:
+	Night.load_night(0)
+	var items: Array = []  # [名字, 左, 右]
+	var pieces := PropScatter.read_set("res://assets/environment/props/village", "prop")
+	for spot in Village.LAYOUT:
+		var tex: Texture2D = pieces[spot[1]]
+		var w := float(tex.get_width()) * float(spot[2]) / float(tex.get_height())
+		items.append([String(spot[1]), float(spot[0]) - w / 2.0, float(spot[0]) + w / 2.0])
+	var story := Dialogue.story_for(0)
+	for id in story.talks:
+		var talk: Dictionary = story.talks[id]
+		if not talk.has("x"):
+			continue
+		var key := String(talk.get("portrait", ""))
+		var tex: Texture2D = load("res://assets/npc/%s.png" % key)
+		var w := float(tex.get_width()) * float(Npc.HEIGHTS.get(key, 120.0)) / float(tex.get_height())
+		var cx := float(talk.x) + Village.NPC_OFFSET
+		items.append(["村民 " + key, cx - w / 2.0, cx + w / 2.0])
+	var meta: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://assets/environment/forest/forest.json")).lamp_lit
+	for stand in Night.LAMP_STANDS:
+		var k := 0.45
+		items.append(["燈臺 " + String(stand.id), float(stand.x) - float(meta.base_x) * k, float(stand.x) + (float(meta.w) - float(meta.base_x)) * k])
+	for row in Night.THORN_ROWS:
+		items.append(["荊棘", float(row.x), float(row.x) + float(row.width)])
+	for i in items.size():
+		var a: Array = items[i]
+		var on_ground := false
+		for seg in Night.GROUND_SEGMENTS:
+			if a[1] >= float(seg.from) - 25.0 and a[2] <= float(seg.to) + 25.0:
+				on_ground = true
+		check(on_ground, "%s 站在地面上，不掛在坑上" % a[0])
+		for j in range(i + 1, items.size()):
+			var b: Array = items[j]
+			check(a[2] + 6.0 <= b[1] or b[2] + 6.0 <= a[1], "%s 和 %s 不重疊" % [a[0], b[0]])
