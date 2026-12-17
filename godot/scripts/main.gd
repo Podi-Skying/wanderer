@@ -1211,6 +1211,11 @@ var death_stage_frame := 0
 func _death_autopilot(frame: int) -> void:
 	Input.action_release("move_right")
 	Input.action_release("raise_lantern")
+	# 村民對話：每 6 格按一下確認鍵走完（對話開著時世界和死亡時間表都不走）
+	if dialogue_box.is_open():
+		if frame % 6 == 0:
+			Input.action_press("interact")
+		return
 	match death_stage:
 		0:
 			if frame >= 40:
