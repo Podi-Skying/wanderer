@@ -1673,8 +1673,8 @@ func _test_hud_art_only() -> void:
 	check(charm_left >= extents.bar_short.end.x, "星辰圓章不疊在燈火框上（%s ≥ %s）" % [charm_left, extents.bar_short.end.x])
 	# 圓章看得到的上緣（原圖 y 24）在生命條框下橫桿（原圖 bar_long 最後一列不透明 y 47）下面
 	var charm_top := Hud.ENERGY_BAR.get_center().y + Hud.STAR_CHARM_DY - (Hud.STAR_CHARM_CENTER.y - 24.0) * Hud.STAR_CHARM_K
-	var health_k := extents.bar_long.size.y / float(frames.bar_long.h)
-	var rail_bottom := extents.bar_long.position.y + 48.0 * health_k
+	var health_k: float = extents.bar_long.size.y / float(frames.bar_long.h)
+	var rail_bottom: float = extents.bar_long.position.y + 48.0 * health_k
 	check(charm_top >= rail_bottom, "星辰圓章不碰生命條框（%s ≥ %s）" % [charm_top, rail_bottom])
 	check(Hud.HEALTH_BAR.end.y + 2.0 < Hud.ENERGY_BAR.position.y - 2.0, "生命條和燈火條分開")
 	# 頭目條框不蓋名字、不蓋技能欄
