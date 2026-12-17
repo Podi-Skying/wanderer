@@ -13,6 +13,11 @@ signal defeated
 
 const TEXTURE_PATH := "res://assets/enemies/stone-gate-front.png"
 const LOOK_HEIGHT := 400.0
+## 第一夜石門守像的五個施法姿勢（ChatGPT 畫）：待機、舉拳、砸地、浮石、跪地
+const CAST_DIR := "res://assets/bosses/night1-cast/"
+var poses := {}
+var pose_meta := {}
+var pose_name := ""
 ## 這一夜頭目畫出來的高度：借石門守像時固定 400，有自己的圖就照 nights.json 的 look.height
 var look_height := LOOK_HEIGHT
 ## 胸口花形門心在身高的 49% 處（ChatGPT 三視圖正面）
@@ -64,7 +69,43 @@ func _ready() -> void:
 	sprite.offset = Vector2(-texture.get_width() / 2.0, -texture.get_height())
 	if has_own:
 		box_w = clampf(texture.get_width() * base_scale * 0.85, 120.0, 240.0)
+	if Night.index == 0 and FileAccess.file_exists(CAST_DIR + "poses.json"):
+		pose_meta = JSON.parse_string(FileAccess.get_file_as_string(CAST_DIR + "poses.json"))
+		for key in pose_meta:
+			poses[key] = load(CAST_DIR + key + ".png")
+		# 待機姿勢的高度對齊原本的 400，其他姿勢照同一個比例（舉手的會比較高）
+		base_scale = look_height / float(pose_meta.pose_1.base_y)
+		_set_pose("pose_1")
 	add_child(sprite)
+
+
+func _set_pose(key: String) -> void:
+	if not poses.has(key):
+		return
+	pose_name = key
+	var meta: Dictionary = pose_meta[key]
+	sprite.texture = poses[key]
+	# 腳底中心對齊站位；翻面時圖左右顛倒，腳的位置要跟著鏡射
+	var bx := float(meta.base_x)
+	if sprite.flip_h:
+		bx = float(sprite.texture.get_width()) - bx
+	sprite.offset = Vector2(-bx, -float(meta.base_y))
+
+
+## 依狀態挑姿勢：硬直、跪地、倒下用跪地；砸地和衝撞蓄力舉拳；落石、彈幕、霧浪蓄力時石頭浮起；
+## 砸地和霧浪出手後半秒是砸地；吼叫也舉拳；其他時候待機
+static func cast_frame(mode: String, attack: String, since_strike: float, struck: String) -> String:
+	if mode == "stagger" or mode == "kneel" or mode == "defeated":
+		return "pose_5"
+	if attack == "slam" or attack == "charge":
+		return "pose_2"
+	if attack == "rockfall" or attack == "volley" or attack == "mist_wave":
+		return "pose_4"
+	if since_strike < 500.0 and (struck == "slam" or struck == "mist_wave"):
+		return "pose_3"
+	if mode == "roar":
+		return "pose_2"
+	return "pose_1"
 
 
 static func own_art_path(night_index: int) -> String:
@@ -111,8 +152,13 @@ func tick(now: float, delta_ms: float, player: Player) -> void:
 	if telegraph_attack != "":
 		progress = clampf((now - telegraph_start) / maxf(1.0, telegraph_until - telegraph_start), 0.0, 1.0)
 	var pz := cast_pose(brain.mode, telegraph_attack, progress, now - strike_at, strike_attack, now)
-	sprite.position = Vector2(float(pz.shake) * face, -float(pz.lift))
-	sprite.rotation = float(pz.lean) * face
+	var motion := 1.0
+	if not poses.is_empty():
+		# 有姿勢圖時動作由圖表現，程式的上抬和傾斜只留三成
+		_set_pose(cast_frame(brain.mode, telegraph_attack, now - strike_at, strike_attack))
+		motion = 0.3
+	sprite.position = Vector2(float(pz.shake) * face, -float(pz.lift) * motion)
+	sprite.rotation = float(pz.lean) * face * motion
 	sprite.scale = Vector2(base_scale * float(pz.sx), base_scale * float(pz.sy))
 	if brain.mode == "defeated":
 		sprite.rotation = -0.12 * face

@@ -482,10 +482,20 @@ func _test_prop_scatter() -> void:
 			set_ok = set_ok and meta.has(key) and ResourceLoader.exists(dir + key + ".png")
 		check(set_ok and meta.lamp_lit.has("glow") and meta.lamp_lit.has("base_x"), "第%d夜有自己的平台和燈柱：%s" % [i + 1, set_name])
 		check(ResourceLoader.exists("res://assets/environment/far/night%d.jpg" % (i + 1)), "第%d夜有自己的遠景" % (i + 1))
-	for set_name in ["caravan", "market", "well", "library"]:
+	for set_name in ["caravan", "sandgate", "market", "well", "library", "palace"]:
 		check(PropScatter.read_set("res://assets/environment/props/" + set_name, "prop").size() >= 4, "中景零件組 %s" % set_name)
 	for key in ["quicksand", "crack_wall", "pool", "hook", "lotus_block"]:
 		check(ResourceLoader.exists(NightLevel.MECH_DIR + key + ".png"), "機關圖 %s" % key)
+	check(StoneGate.cast_frame("idle", "", 9999.0, "") == "pose_1", "石門守像平常待機")
+	check(StoneGate.cast_frame("idle", "slam", 9999.0, "") == "pose_2", "砸地蓄力舉拳")
+	check(StoneGate.cast_frame("idle", "rockfall", 9999.0, "") == "pose_4", "落石蓄力石頭浮起")
+	check(StoneGate.cast_frame("idle", "", 200.0, "slam") == "pose_3", "砸地出手")
+	check(StoneGate.cast_frame("kneel", "", 9999.0, "") == "pose_5", "跪地")
+	var cast_meta = JSON.parse_string(FileAccess.get_file_as_string(StoneGate.CAST_DIR + "poses.json"))
+	var cast_ok := cast_meta is Dictionary
+	for k in range(1, 6):
+		cast_ok = cast_ok and cast_meta.has("pose_%d" % k) and ResourceLoader.exists(StoneGate.CAST_DIR + "pose_%d.png" % k)
+	check(cast_ok, "石門守像五個施法姿勢都有圖")
 	var walk: Texture2D = load(StrawDoll.WALK_PATH)
 	check(walk != null and walk.get_width() % StrawDoll.WALK_FRAMES == 0, "草偶走路八格等寬")
 	var flap: Texture2D = load(LanternMoth.FLAP_PATH)

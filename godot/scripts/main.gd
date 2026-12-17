@@ -100,8 +100,8 @@ func _ready() -> void:
 
 
 const PROPS_DIR := "res://assets/environment/forest/props"
-## 第二夜起的中景零件（ChatGPT 畫的），沒有的夜晚照用霧林樹幹
-const MID_SETS := {1: "caravan", 2: "caravan", 3: "market", 4: "well", 5: "library"}
+## 第二夜起的中景零件（ChatGPT 畫的），第一夜用霧林樹幹
+const MID_SETS := {1: "caravan", 2: "sandgate", 3: "market", 4: "well", 5: "library", 6: "palace"}
 
 
 func _build_background() -> void:
