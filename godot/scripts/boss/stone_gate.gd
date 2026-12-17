@@ -37,6 +37,8 @@ var shell_progress := 0.0
 var flash_until := 0.0
 var _now := 0.0
 var base_tint := Color.WHITE
+## 受擊框的寬度：石門守像 240；自己的圖照畫面寬度算，人形頭目比較窄
+var box_w := 240.0
 
 
 func _ready() -> void:
@@ -57,6 +59,8 @@ func _ready() -> void:
 	base_scale = look_height / float(texture.get_height())
 	sprite.scale = Vector2(base_scale, base_scale)
 	sprite.offset = Vector2(-texture.get_width() / 2.0, -texture.get_height())
+	if has_own:
+		box_w = clampf(texture.get_width() * base_scale * 0.85, 120.0, 240.0)
 	add_child(sprite)
 
 
@@ -70,7 +74,7 @@ func heart_point() -> Vector2:
 
 
 func hurt_box() -> Rect2:
-	return Rect2(position.x - 120.0, position.y - look_height, 240.0, look_height)
+	return Rect2(position.x - box_w / 2.0, position.y - look_height, box_w, look_height)
 
 
 func active() -> bool:
