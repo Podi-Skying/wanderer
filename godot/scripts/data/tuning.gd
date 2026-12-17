@@ -41,6 +41,15 @@ const FEEL := {
 	"hurt_knockback_px": 60.0,
 	"hurt_invulnerable_ms": 800.0,
 	"minimum_telegraph_ms": 350.0,
+	# 小怪普通攻擊的三段節奏（#35，EnemyRhythm）：預備＝後仰（coil）＋停住（hold），出手，收招（settle）。
+	# 預備總長照資料的 windup_ms，停住那段盡量 enemy_hold_ms，後仰在 min–max 之間；停住一開始閃一下白
+	"enemy_hold_ms": 350.0,
+	"enemy_coil_min_ms": 120.0,
+	"enemy_coil_max_ms": 250.0,
+	"enemy_tell_flash": 0.22,
+	"enemy_tell_flash_ms": 160.0,
+	"enemy_strike_ms": 120.0,
+	"enemy_settle_ms": 300.0,
 	"starfire_cost": 20.0,
 	"starfire_damage": 14,
 	"starfire_speed": 760.0,

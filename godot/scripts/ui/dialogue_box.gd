@@ -1,7 +1,12 @@
 class_name DialogueBox
 extends CanvasLayer
 ## 對話框：畫面下方的頭像、名字、台詞和選項。打開時世界暫停（main.gd 不更新關卡）。
-## 操作：E / Space / X 下一句或確認，↑↓ 或 W/S 選選項，也可以直接按 1–4。
+## 操作：E / Space / Enter / X 下一句或確認，↑↓ 或 W/S 選選項，也可以直接按 1–4。
+## 有選項時（#31）：只有確認鍵（或數字鍵）才選定；↑↓ 只在選項間移動、到頭到底就停住，絕不自動前進；
+## 選項剛出現的 CHOICE_GUARD_MS 內確認鍵不生效，連按「下一句」的人不會一路按進第一個選項。
+## 跳躍鍵不當確認鍵：跳躍綁了 W 和 ↑，和選項往上移是同一顆鍵（之前按 ↑ 會同時移動並選定）。
+## 台詞換行（#32）：自己以字為單位換行（wrap_text），不靠字型引擎的斷詞——網頁版的文字引擎不會在中文字之間斷行，
+## 整句會衝出面板右邊。行首不放逗號句號、行尾不放開括號。行數多時面板長高（不分頁），最多 MAX_LINES 行。
 ## 美術圖（任務單 #18，交接單 sprint1-ui-art-to-eng.md）：assets/ui/panels/ 的對話框面板（五段式拉伸）、
 ## 頭像框、選項高亮條。頭像圖放在 res://assets/portraits/<key>.png，畫在頭像框底下、圓形遮罩。
 ## 對話打開時 HUD 的技能欄、提示和字幕隱藏（Hud.dialogue_open），面板不會蓋到它們。
@@ -39,16 +44,30 @@ const NAME_DY := 92.0
 const LINE_DY := 128.0
 const CHOICE_DY := 165.0
 const TEXT_W := 640.0
-const CHOICE_TEXT_W := 480.0
+const CHOICE_TEXT_W := 500.0
 ## 台詞字級和行高（draw_multiline_string 用字型高度當行距；實際值在畫的時候用 font.get_height 量）
 const LINE_SIZE := 23
 const LINE_H := 30.0
-const MAX_LINES := 3
+## 最多幾行：沒有選項時面板原本放得下 BASE_LINES 行（第三行會碰到右下的「E 繼續」），多的每行面板長高一行、「繼續」往下讓（測試保證劇本台詞都在這之內）
+const MAX_LINES := 4
+const BASE_LINES := 2
+## 行首不能放的標點（跟著前一個字）、行尾不能放的開括號（跟著後一個字）
+const NO_LINE_START := "，。、；：！？）」』》〉】…—～·,.;:!?)]}%"
+const NO_LINE_END := "（「『《〈【([{"
+## 選項文字最寬多少（TEXT_X 起算，停在高亮條右邊菱形之前）；太長就縮字，最小 CHOICE_MIN_SIZE
+const CHOICE_SIZE := 21
+const CHOICE_MIN_SIZE := 17
 const CONTINUE_DX := 820.0
 const CONTINUE_DY := 213.0
 ## 選中的選項：亮金色條上用深墨色字（交接單第 4 節）；沒選中的照舊淺色
 const CHOICE_ON_COLOR := Color(0.16, 0.1, 0.05)
 const CHOICE_OFF_COLOR := Color(0.85, 0.82, 0.76)
+## 確認鍵（#31）：E、攻擊（X/J）、ui_accept（Enter、Space），另外直接看 Space 和 Enter 實體鍵。
+## 不含 jump（W、↑、Space）：W 和 ↑ 是選項往上移的鍵
+const CONFIRM_ACTIONS := ["interact", "attack", "ui_accept"]
+const CONFIRM_KEYS := [KEY_SPACE, KEY_ENTER, KEY_KP_ENTER]
+## 選項剛出現的這段時間確認鍵、數字鍵不生效（#31，毫秒）
+const CHOICE_GUARD_MS := 250.0
 
 const CIRCLE_MASK := """
 shader_type canvas_item;
@@ -65,6 +84,11 @@ var top := false
 ## 打開時主角在畫面上的範圍（main.gd 傳進來；沒有就當成照舊放下方）
 var hero_rect := Rect2()
 var opened_at := 0.0
+## 目前這組選項是什麼時候出現的（-1 = 現在沒有選項）；哪個節點的選項
+var choices_at := -1.0
+var _choice_node := ""
+## 換行結果快取（同一句每格要量好幾次）
+var _wrap_cache := {}
 var _panel: Control
 var _portrait_rect: TextureRect
 var _front: Control
@@ -122,8 +146,10 @@ static func panel_meta() -> Dictionary:
 ## panel 是整張面板圖（含透明邊），frame 是看得到的框，text 是文字區（石板裡沒有藤葉的地方）。
 ## 有選項時，台詞每多一行，選項列往下讓一行、面板往上長一行（底邊不動），台詞不會壓到選項
 ## at_top：面板放上方，上緣固定、往下長
+## 沒有選項時台詞超過 BASE_LINES 行，面板也長高（底邊不動或上緣不動），「繼續」跟著往下
 static func layout(choice_count: int, text_lines: int = 1, line_h: float = LINE_H, at_top: bool = false) -> Dictionary:
-	var push := float(clampi(text_lines, 1, MAX_LINES) - 1) * line_h if choice_count > 0 else 0.0
+	var base := 1 if choice_count > 0 else BASE_LINES
+	var push := float(maxi(0, clampi(text_lines, 1, MAX_LINES) - base)) * line_h
 	var extra := maxf(0.0, float(choice_count) - 2.0) * ROW_H + push
 	var k := PANEL_K
 	var panel_y := TOP_FRAME_Y - 24.0 * k if at_top else PANEL_BASE.position.y - extra
@@ -143,7 +169,7 @@ static func layout(choice_count: int, text_lines: int = 1, line_h: float = LINE_
 		"name": Vector2(TEXT_X, panel.position.y + NAME_DY),
 		"line": Vector2(TEXT_X, panel.position.y + LINE_DY),
 		"rows": rows,
-		"more": Vector2(panel.position.x + CONTINUE_DX, panel.position.y + CONTINUE_DY),
+		"more": Vector2(panel.position.x + CONTINUE_DX, panel.position.y + CONTINUE_DY + push),
 	}
 
 
@@ -185,6 +211,9 @@ func open(d: Dialogue, now: float, hero: Rect2 = Rect2()) -> void:
 	dialogue.start()
 	selected = 0
 	opened_at = now
+	choices_at = -1.0
+	_choice_node = ""
+	_mark_choices(now)
 	visible = true
 	_redraw()
 
@@ -193,23 +222,69 @@ func open(d: Dialogue, now: float, hero: Rect2 = Rect2()) -> void:
 func step(now: float) -> bool:
 	if not is_open():
 		return false
+	# 每格都讀一次按鍵（記下按住的狀態），之後的防連按才不會把「一直按著」當成新按下
+	var input := {
+		"up": _pressed(["ui_up"]) or _key(KEY_W),
+		"down": _pressed(["ui_down"]) or _key(KEY_S),
+		"confirm": _confirm_pressed(),
+		"number": -1,
+	}
+	for i in 4:
+		if _key(KEY_1 + i) and input.number < 0:
+			input.number = i
+	return step_with(now, input)
+
+
+## 一格的對話邏輯（按鍵已經讀好：up、down、confirm、number＝按了第幾個數字鍵，-1 沒按）。測試直接呼叫這個
+func step_with(now: float, input: Dictionary) -> bool:
+	if not is_open():
+		return false
 	# 剛打開的 250 毫秒不吃按鍵，免得連按攻擊的人一下子跳過第一句
 	if now - opened_at < 250.0:
 		return true
 	var list := dialogue.choices()
-	if not list.is_empty():
-		if _pressed(["ui_up"]) or _key(KEY_W):
-			selected = posmod(selected - 1, list.size())
-		elif _pressed(["ui_down"]) or _key(KEY_S):
-			selected = posmod(selected + 1, list.size())
-		for i in mini(list.size(), 4):
-			if _key(KEY_1 + i):
-				selected = i
-				_confirm(now)
-				return _after(now)
-	if _pressed(["interact", "jump", "attack", "ui_accept"]):
+	if list.is_empty():
+		if input.get("confirm", false):
+			_confirm(now)
+		return _after(now)
+	_mark_choices(now)
+	var r := choice_input(selected, list.size(), input.get("up", false), input.get("down", false),
+		input.get("confirm", false), int(input.get("number", -1)), now - choices_at)
+	selected = int(r.selected)
+	if int(r.choose) >= 0:
 		_confirm(now)
 	return _after(now)
+
+
+## 有選項時這一格的按鍵怎麼處理（純邏輯，#31）。回傳 {"selected": 移動後選中第幾個, "choose": 選定第幾個（-1 不選）}
+## ↑↓ 到頭到底就停住（不循環）；選項出現未滿 CHOICE_GUARD_MS，確認鍵和數字鍵都不算
+static func choice_input(sel: int, count: int, up: bool, down: bool, confirm: bool, number: int, shown_ms: float) -> Dictionary:
+	if count <= 0:
+		return {"selected": 0, "choose": -1}
+	var s := clampi(sel, 0, count - 1)
+	if up:
+		s = maxi(0, s - 1)
+	elif down:
+		s = mini(count - 1, s + 1)
+	if shown_ms < CHOICE_GUARD_MS:
+		return {"selected": s, "choose": -1}
+	if number >= 0 and number < count:
+		return {"selected": number, "choose": number}
+	if confirm:
+		return {"selected": s, "choose": s}
+	return {"selected": s, "choose": -1}
+
+
+## 現在這個節點有選項、而且是新的一組：記下出現的時間
+func _mark_choices(now: float) -> void:
+	if dialogue == null or dialogue.is_done() or dialogue.choices().is_empty():
+		choices_at = -1.0
+		_choice_node = ""
+		return
+	if dialogue.node_id != _choice_node or choices_at < 0.0:
+		_choice_node = dialogue.node_id
+		choices_at = now
+		selected = 0
 
 
 func _confirm(now: float) -> void:
@@ -219,6 +294,8 @@ func _confirm(now: float) -> void:
 	else:
 		dialogue.choose(clampi(selected, 0, dialogue.choices().size() - 1))
 		selected = 0
+	# 下一個節點若有選項，從現在開始算防連按時間
+	_mark_choices(now)
 
 
 func _after(_now: float) -> bool:
@@ -227,18 +304,30 @@ func _after(_now: float) -> bool:
 		visible = false
 		var id := dialogue.id
 		dialogue = null
-		_portrait_rect.visible = false
+		if _portrait_rect != null:
+			_portrait_rect.visible = false
 		closed.emit(id)
 		return false
 	return true
 
 
 func _redraw() -> void:
+	# 測試裡沒有放進場景（沒跑 _ready），只走邏輯不畫
+	if _panel == null:
+		return
 	if is_open():
 		_layout_now()
 	_panel.queue_redraw()
 	_front.queue_redraw()
 	_update_portrait()
+
+
+func _confirm_pressed() -> bool:
+	var hit := _pressed(CONFIRM_ACTIONS)
+	for code in CONFIRM_KEYS:
+		# 每顆都要讀（記下按住狀態），不能短路
+		hit = _key(code) or hit
+	return hit
 
 
 func _pressed(actions: Array) -> bool:
@@ -269,11 +358,7 @@ func _portrait(key: String) -> Texture2D:
 
 
 func _font() -> Font:
-	var font: Font = ThemeDB.fallback_font
-	var theme_font: Variant = ProjectSettings.get_setting("gui/theme/custom_font", "")
-	if theme_font is String and theme_font != "" and ResourceLoader.exists(theme_font):
-		font = load(theme_font)
-	return font
+	return ui_font()
 
 
 ## 頭像：TextureRect 加圓形遮罩，放在頭像框的洞裡（框在 _front 畫在上面，頭像邊緣藏進框裡）
@@ -297,10 +382,7 @@ func _layout_now() -> Dictionary:
 	var font := _font()
 	var text := String(dialogue.node().get("text", ""))
 	var line_h := font.get_height(LINE_SIZE)
-	var lines := 1
-	if line_h > 0.0 and text != "":
-		var size := font.get_multiline_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, TEXT_W, LINE_SIZE, MAX_LINES)
-		lines = clampi(roundi(size.y / line_h), 1, MAX_LINES)
+	var lines := clampi(_wrapped(text).size(), 1, MAX_LINES)
 	var count := dialogue.choices().size()
 	top = resolve_top(hero_rect, count, lines, line_h)
 	return layout(count, lines, line_h, top)
@@ -368,7 +450,10 @@ func _draw_front() -> void:
 		var initial := String(n.get("speaker", "?")).left(1)
 		c.draw_string(font, lay.hole_center + Vector2(-22, 16), initial, HORIZONTAL_ALIGNMENT_LEFT, -1, 44, col)
 	c.draw_string(font, lay.name, String(n.get("speaker", "")), HORIZONTAL_ALIGNMENT_LEFT, -1, 26, Color(1.0, 0.85, 0.55))
-	c.draw_multiline_string(font, lay.line, String(n.get("text", "")), HORIZONTAL_ALIGNMENT_LEFT, TEXT_W, LINE_SIZE, MAX_LINES, Color(1, 0.96, 0.88))
+	var wrapped := _wrapped(String(n.get("text", "")))
+	var line_h := font.get_height(LINE_SIZE)
+	for i in mini(wrapped.size(), MAX_LINES):
+		c.draw_string(font, lay.line + Vector2(0.0, i * line_h), wrapped[i], HORIZONTAL_ALIGNMENT_LEFT, -1, LINE_SIZE, Color(1, 0.96, 0.88))
 	if list.is_empty():
 		c.draw_string(font, lay.more, "E 繼續 ▶", HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color(0.85, 0.8, 0.7, 0.8))
 		return
@@ -377,8 +462,8 @@ func _draw_front() -> void:
 		var center: float = lay.rows[i]
 		if on and _art.has("choice_highlight"):
 			_draw_choice_bar(c, choice_bar(center))
-		var line := "%d　%s" % [i + 1, String(list[i].text)]
-		c.draw_string(font, Vector2(TEXT_X, center + 8.0), line, HORIZONTAL_ALIGNMENT_LEFT, CHOICE_TEXT_W, 21,
+		var line := choice_label(i, String(list[i].text))
+		c.draw_string(font, Vector2(TEXT_X, center + 8.0), line, HORIZONTAL_ALIGNMENT_LEFT, -1, choice_font_size(font, line),
 			CHOICE_ON_COLOR if on else CHOICE_OFF_COLOR)
 
 
@@ -395,3 +480,73 @@ func _draw_choice_bar(c: CanvasItem, dest: Rect2) -> void:
 	c.draw_texture_rect_region(tex, Rect2(dest.position, Vector2(el, dest.size.y)), Rect2(0, 0, edge, h))
 	c.draw_texture_rect_region(tex, Rect2(dest.position.x + el, dest.position.y, dest.size.x - el - er, dest.size.y), Rect2(edge, 0, w - edge - edge_r, h))
 	c.draw_texture_rect_region(tex, Rect2(dest.end.x - er, dest.position.y, er, dest.size.y), Rect2(w - edge_r, 0, edge_r, h))
+
+
+## 這句台詞換好的行（快取）
+func _wrapped(text: String) -> PackedStringArray:
+	if not _wrap_cache.has(text):
+		_wrap_cache[text] = wrap_text(text, _font(), LINE_SIZE, TEXT_W)
+	return _wrap_cache[text]
+
+
+## 以字為單位換行（#32）：每行盡量塞滿但不超過 width；行首不放 NO_LINE_START 的標點、行尾不放 NO_LINE_END 的開括號
+## （往前挪一個字到下一行）；英數字的單字不從中間切；\n 強制換行；換行處的空白不帶到下一行開頭
+static func wrap_text(text: String, font: Font, size: int, width: float) -> PackedStringArray:
+	var out := PackedStringArray()
+	for para in text.split("\n"):
+		var n := para.length()
+		if n == 0:
+			out.append("")
+			continue
+		var start := 0
+		while start < n:
+			var end := start + 1
+			while end < n and _width(font, para.substr(start, end + 1 - start), size) <= width:
+				end += 1
+			if end < n:
+				var b := end
+				while b > start + 1 and (NO_LINE_START.contains(para[b]) or NO_LINE_END.contains(para[b - 1])):
+					b -= 1
+				if _is_word_char(para[b]) and _is_word_char(para[b - 1]):
+					var w := b
+					while w > start + 1 and _is_word_char(para[w - 1]):
+						w -= 1
+					if w > start + 1:
+						b = w
+				end = b
+			out.append(para.substr(start, end - start).strip_edges(false, true))
+			start = end
+			while start < n and para[start] == " ":
+				start += 1
+	return out
+
+
+static func _width(font: Font, s: String, size: int) -> float:
+	return font.get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
+
+
+static func _is_word_char(c: String) -> bool:
+	var code := c.unicode_at(0)
+	return (code >= 48 and code <= 57) or (code >= 65 and code <= 90) or (code >= 97 and code <= 122)
+
+
+## 選項那一列的字（編號＋全形空白＋選項）
+static func choice_label(i: int, text: String) -> String:
+	return "%d　%s" % [i + 1, text]
+
+
+## 選項字級：放得進 CHOICE_TEXT_W 就用 CHOICE_SIZE，太長往下縮（最小 CHOICE_MIN_SIZE）
+static func choice_font_size(font: Font, label: String) -> int:
+	var size := CHOICE_SIZE
+	while size > CHOICE_MIN_SIZE and _width(font, label, size) > CHOICE_TEXT_W:
+		size -= 1
+	return size
+
+
+## 對話框用的字型（project.godot 的 gui/theme/custom_font；測試也用這個量字寬）
+static func ui_font() -> Font:
+	var font: Font = ThemeDB.fallback_font
+	var theme_font: Variant = ProjectSettings.get_setting("gui/theme/custom_font", "")
+	if theme_font is String and theme_font != "" and ResourceLoader.exists(theme_font):
+		font = load(theme_font)
+	return font

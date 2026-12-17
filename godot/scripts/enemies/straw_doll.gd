@@ -1,6 +1,8 @@
 class_name StrawDoll
 extends Node2D
-## 霧林草偶／霧殼草偶。行為在 EnemyBrain，這裡只負責移動、畫面與預警光。
+## 霧林草偶／霧殼草偶。行為在 EnemyBrain，這裡只負責移動和畫面。
+## 普通攻擊不畫地面範圍預警（#35，總監：小怪不要 ground_warn，頭目大招才有）；
+## 改用 EnemyRhythm 的三段節奏讓玩家讀出要出手：後仰停住＋閃一下白 → 往前撲 → 慢慢收招。
 
 const TEXTURE_PATH := "res://assets/enemies/straw-doll-side.png"
 ## 腳底中心在圖寬的 43%（鐮刀往右伸出去）
@@ -10,11 +12,9 @@ const WALK_PATH := "res://assets/enemies/straw-doll-walk.png"
 const WALK_FRAMES := 8
 const WALK_FOOT_X := 0.392
 const LOOK_HEIGHT := 150.0
-## 特效圖（assets/fx）：死亡稻草、夜殼環、出手預警
+## 特效圖（assets/fx）：死亡稻草、夜殼環
 const SCRAPS_SCALE := 0.25
 const NIGHT_SHELL_RADIUS := 182.0
-const WARN_SCALE := 0.3
-var glow_layer: FxLayer
 
 var brain: EnemyBrain
 var home_left := 0.0
@@ -96,7 +96,6 @@ func _ready() -> void:
 	add_child(sprite)
 	sprite.material = HitFlash.material()
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
-	glow_layer = FxArt.add_layer(self, _draw_glow, true)
 
 
 func alive() -> bool:
@@ -135,29 +134,29 @@ func tick(now: float, delta_ms: float, player: Player) -> Array:
 	sprite.offset.x = -_frame_width() * pivot_x()
 	var base := (Color8(0x9f, 0xb0, 0xb4) if brain.shell_intact else Color.WHITE) * tint
 	sprite.modulate = base
-	# 受擊暖白閃（之前整隻染正紅）
-	HitFlash.set_amount(sprite, HitFlash.amount(now, hit_flash_until))
+	# 受擊暖白閃（之前整隻染正紅）；預備停住那一刻也閃一下白（#35），取兩個較亮的
+	HitFlash.set_amount(sprite, maxf(HitFlash.amount(now, hit_flash_until), EnemyRhythm.tell_flash(_rhythm(now))))
 	queue_redraw()
-	glow_layer.queue_redraw()
 	return result.events
 
 
-## 依狀態擺姿勢：走路（彈、傾、晃）、待機呼吸、出手前往後拉、出手時往前撲、硬直時抖
-static func pose(mode: String, now: float, phase: float, windup_p: float, since_strike: float) -> Dictionary:
+## 攻擊節奏現在在哪一段（EnemyRhythm）
+func _rhythm(now: float) -> Dictionary:
+	var since_tell := now - telegraph_start if now < telegraph_until else 99999.0
+	return EnemyRhythm.phase(brain.mode, since_tell, telegraph_until - telegraph_start, now - _strike_at)
+
+
+## 依狀態擺姿勢：走路（彈、傾、晃）、待機呼吸、硬直時抖；攻擊三段（預備、出手、收招）照 EnemyRhythm.pose。
+## rhythm 是 EnemyRhythm.phase 的結果；回傳多一個 shift（往面向那邊挪幾像素）
+static func pose(mode: String, now: float, phase: float, rhythm: Dictionary = {}) -> Dictionary:
 	var lift := 0.0
 	var lean := 0.0
 	var sx := 1.0
 	var sy := 1.0
-	if since_strike < 220.0:
-		var k := 1.0 - since_strike / 220.0
-		lean = 0.2 * k
-		sx = 1.0 + 0.1 * k
-		sy = 1.0 - 0.08 * k
-	elif mode == "windup":
-		lean = -0.14 * windup_p
-		sy = 1.0 + 0.08 * windup_p
-		sx = 1.0 - 0.05 * windup_p
-	elif mode == "stagger":
+	var attack := EnemyRhythm.pose(rhythm, now)
+	if not attack.is_empty() and mode != "stagger":
+		return {"lift": 0.0, "lean": float(attack.lean), "sx": float(attack.sx), "sy": float(attack.sy), "shift": float(attack.shift)}
+	if mode == "stagger":
 		lean = sin(now / 40.0) * 0.06
 		sy = 0.94
 	elif mode == "patrol" or mode == "chase":
@@ -168,17 +167,14 @@ static func pose(mode: String, now: float, phase: float, windup_p: float, since_
 		sx = 1.0 - 0.03 * absf(step)
 	else:
 		sy = 1.0 + 0.018 * sin(now / 380.0)
-	return {"lift": lift, "lean": lean, "sx": sx, "sy": sy}
+	return {"lift": lift, "lean": lean, "sx": sx, "sy": sy, "shift": 0.0}
 
 
 func _animate(now: float, face: float, walked: float) -> void:
 	walk_phase += walked * 0.085
-	var p := 0.0
-	if now < telegraph_until:
-		p = clampf((now - telegraph_start) / maxf(1.0, telegraph_until - telegraph_start), 0.0, 1.0)
 	var moving := walked > 0.05
 	var mode := brain.mode if moving or brain.mode != "patrol" and brain.mode != "chase" else "idle"
-	var pz := pose(mode, now, walk_phase, p, now - _strike_at)
+	var pz := pose(mode, now, walk_phase, _rhythm(now))
 	var hp := EnemyFx.hurt_pose(now - hurt_at)
 	pz.lean = float(pz.lean) + float(hp.lean)
 	pz.sx = float(pz.sx) * float(hp.sx)
@@ -188,7 +184,7 @@ func _animate(now: float, face: float, walked: float) -> void:
 		# 分格圖自己會邁腿：走路時照步伐換格，彈跳減到三成；停下來站第一格
 		sprite.frame = int(fposmod(walk_phase, TAU) / TAU * WALK_FRAMES) % WALK_FRAMES if moving else 0
 		lift *= 0.3
-	sprite.position = Vector2(float(hp.shift) * face, -lift * size_scale)
+	sprite.position = Vector2((float(hp.shift) + float(pz.shift) * size_scale) * face, -lift * size_scale)
 	sprite.rotation = float(pz.lean) * face
 	sprite.scale = Vector2(_base_scale * float(pz.sx) * face, _base_scale * float(pz.sy))
 
@@ -225,7 +221,6 @@ func tick_dead(now: float) -> bool:
 	sprite.modulate = Color(tint.r * 0.8, tint.g * 0.78, tint.b * 0.74, float(d.alpha))
 	HitFlash.set_amount(sprite, HitFlash.amount(now, hit_flash_until))
 	queue_redraw()
-	glow_layer.queue_redraw()
 	return true
 
 
@@ -288,14 +283,3 @@ static func health_bar_parts(h: float, ratio: float) -> Array:
 	out.append({"dest": Rect2(inner.position.x, top, inner.size.x, BAR_SIZE.y * k), "src": Rect2(mid_src_x, 0, mid_src_w, BAR_SIZE.y), "color": Color.WHITE})
 	out.append({"dest": Rect2(inner.end.x, top, (BAR_SIZE.x - x1) * k, BAR_SIZE.y * k), "src": Rect2(x1, 0, BAR_SIZE.x - x1, BAR_SIZE.y), "color": Color.WHITE})
 	return out
-
-
-## 相加混色：出手預備時腳下朝出手那一側亮起一道光，越接近出手越亮（不透明度 0.5 起）
-func _draw_glow(layer: CanvasItem) -> void:
-	if not alive() or _now >= telegraph_until:
-		return
-	var span := maxf(1.0, telegraph_until - telegraph_start)
-	var p := clampf((_now - telegraph_start) / span, 0.0, 1.0)
-	var reach: float = brain.arch.hit_reach
-	var dir := 1.0 if brain.facing > 0 else -1.0
-	FxArt.draw_at(layer, "ground_warn", "hot_spot", Vector2(dir * reach / 2.0, 2.0), WARN_SCALE * reach / 130.0, Color(1, 1, 1, lerpf(0.5, 1.0, p)))

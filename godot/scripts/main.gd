@@ -903,7 +903,7 @@ var fx_shots := {}
 
 func _fx_in_view() -> bool:
 	var cx := camera.position.x
-	# 荊棘伸出、存檔燈臺還沒點亮、草偶出手預備、頭目招式預備：各拍一張，確認美術圖都有出現
+	# 荊棘伸出、存檔燈臺還沒點亮、草偶出手預備（#35 起是後仰停住的姿勢，沒有地面預警）、頭目招式預備：各拍一張
 	if not fx_shots.has("thorns") and Night.thorns_out(now):
 		for row in Night.THORN_ROWS:
 			if absf(float(row.x) - cx) < 300.0:

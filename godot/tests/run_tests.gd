@@ -70,6 +70,9 @@ func _init() -> void:
 	_run("HUD 不用程式幾何：條的底和填色取框圖橫桿、刻度是細縫、冷卻是調暗＋從下往上恢復（#19）", _test_hud_art_only)
 	_run("HUD 每一夜顯示的能力數量等於擁有的能力數量，影偶、星潛用暫代圓章（驗收 P2）", _test_hud_abilities_each_night)
 	_run("截圖那一輪夜殼拍到前不被自動試玩照碎（#28 第一夜沒有 nightshell）", _test_nightshell_shot_hold)
+	_run("對話選項：只有確認鍵才選定，↑↓ 到底停住不前進，選項剛出現 0.25 秒內確認無效（#31）", _test_dialogue_choice_input)
+	_run("對話台詞以字換行，劇本每句台詞和選項都不超出面板（#32）", _test_dialogue_wrap)
+	_run("小怪攻擊三段節奏（預備停住閃白→出手→收招），不畫地面預警；頭目大招預警保留（#35）", _test_enemy_attack_rhythm)
 	print("")
 	print("通過 %d 項，失敗 %d 項" % [passes, failures])
 	quit(1 if failures > 0 else 0)
@@ -552,13 +555,13 @@ func _test_prop_scatter() -> void:
 
 
 func _test_poses() -> void:
-	var walk := StrawDoll.pose("chase", 0.0, PI / 2.0, 0.0, 9999.0)
+	var walk := StrawDoll.pose("chase", 0.0, PI / 2.0)
 	check(float(walk.lift) > 5.0 and float(walk.lean) > 0.0, "追人時身體彈起、往前傾")
-	var idle := StrawDoll.pose("idle", 0.0, 0.0, 0.0, 9999.0)
+	var idle := StrawDoll.pose("idle", 0.0, 0.0)
 	check(float(idle.lift) == 0.0, "待機時不彈")
-	var windup := StrawDoll.pose("windup", 0.0, 0.0, 1.0, 9999.0)
+	var windup := StrawDoll.pose("windup", 0.0, 0.0, EnemyRhythm.phase("windup", 400.0, 520.0, 99999.0))
 	check(float(windup.lean) < 0.0, "出手前往後拉")
-	check(float(StrawDoll.pose("chase", 0.0, 0.0, 0.0, 50.0).lean) > 0.1, "出手瞬間往前撲")
+	check(float(StrawDoll.pose("recover", 0.0, 0.0, EnemyRhythm.phase("recover", 99999.0, 520.0, 90.0)).lean) > 0.1, "出手瞬間往前撲")
 	var slam := StoneGate.cast_pose("windup", "slam", 1.0, 9999.0, "", 0.0)
 	check(float(slam.lift) > 15.0 and float(slam.lean) < 0.0, "砸地前舉高往後仰")
 	var charge := StoneGate.cast_pose("windup", "charge", 1.0, 9999.0, "", 0.0)
@@ -1970,3 +1973,205 @@ func _test_nightshell_shot_hold() -> void:
 	check(not main_script.call("hold_shell_for_shot", true, false, false, 20.0), "沒有夜殼時不用擋")
 	check(not main_script.call("hold_shell_for_shot", true, true, false, hold_ms), "擋超過 1 秒還沒拍到就照常照碎，頭目戰不會卡住")
 	check(hold_ms >= delay_ms + 500.0, "最多擋的時間比拍照等待長得多（%d > %d 毫秒）" % [int(hold_ms), int(delay_ms)])
+
+
+## #31：對話有選項時，玩家沒選、一直按往下（或連按下一句）不會自動跳到下一步
+func _test_dialogue_choice_input() -> void:
+	# 純邏輯：↑↓ 只移動，到頭到底停住
+	var r := DialogueBox.choice_input(0, 3, false, true, false, -1, 1000.0)
+	check(int(r.selected) == 1 and int(r.choose) == -1, "按下只移動、不選定")
+	r = DialogueBox.choice_input(2, 3, false, true, false, -1, 1000.0)
+	check(int(r.selected) == 2 and int(r.choose) == -1, "最後一個再按下：停住，不循環、不前進")
+	r = DialogueBox.choice_input(0, 3, true, false, false, -1, 1000.0)
+	check(int(r.selected) == 0 and int(r.choose) == -1, "第一個再按上：停住")
+	# 選項剛出現 0.25 秒內確認、數字鍵都不算
+	r = DialogueBox.choice_input(1, 3, false, false, true, -1, 100.0)
+	check(int(r.choose) == -1, "選項出現 0.1 秒就按確認：不選")
+	r = DialogueBox.choice_input(1, 3, false, false, true, -1, 249.0)
+	check(int(r.choose) == -1, "選項出現 0.249 秒按確認：不選")
+	r = DialogueBox.choice_input(1, 3, false, false, true, -1, 250.0)
+	check(int(r.choose) == 1, "0.25 秒後按確認：選定目前這個")
+	r = DialogueBox.choice_input(0, 3, false, false, false, 2, 100.0)
+	check(int(r.choose) == -1, "選項剛出現按數字鍵：不選")
+	r = DialogueBox.choice_input(0, 3, false, false, false, 2, 300.0)
+	check(int(r.choose) == 2 and int(r.selected) == 2, "之後按 3：選第三個")
+	near(DialogueBox.CHOICE_GUARD_MS, 250.0, "防連按 0.25 秒")
+	# 抓原本的 bug：確認鍵不能和選項上下移動是同一顆鍵（之前跳躍＝W、↑ 也算確認，按 ↑ 就直接選了）
+	check(not DialogueBox.CONFIRM_ACTIONS.has("jump"), "跳躍不當確認鍵")
+	var move_keys := [KEY_UP, KEY_DOWN, KEY_W, KEY_S]
+	for action in DialogueBox.CONFIRM_ACTIONS:
+		if not InputMap.has_action(action):
+			continue
+		for ev in InputMap.action_get_events(action):
+			if ev is InputEventKey:
+				var code: int = ev.physical_keycode if ev.physical_keycode != 0 else ev.keycode
+				check(not move_keys.has(code), "確認鍵 %s 不含上下移動的鍵（%s）" % [action, OS.get_keycode_string(code)])
+	for code in DialogueBox.CONFIRM_KEYS:
+		check(not move_keys.has(code), "確認實體鍵不含上下移動的鍵")
+	# 整段走一次（不放進場景，只走邏輯）：第一句 → 三個選項 → 結尾
+	var talk := {"start": "a", "nodes": {
+		"a": {"speaker": "白貓", "text": "第一句", "next": "b"},
+		"b": {"speaker": "白貓", "text": "要怎麼做？", "choices": [
+			{"text": "甲", "next": "c"}, {"text": "乙", "next": "c"}, {"text": "丙", "next": "c"}]},
+		"c": {"speaker": "白貓", "text": "好。"},
+	}}
+	var box := DialogueBox.new()
+	box.open(Dialogue.new("test", talk), 0.0)
+	var idle := {"up": false, "down": false, "confirm": false, "number": -1}
+	var down := idle.duplicate()
+	down.down = true
+	var ok := idle.duplicate()
+	ok.confirm = true
+	box.step_with(300.0, ok)
+	check(box.dialogue.node_id == "b", "按確認：第一句走到選項")
+	# 連按「下一句」的人：選項才出現 0.16 秒又按一次
+	box.step_with(460.0, ok)
+	check(box.dialogue.node_id == "b", "選項剛出現就再按確認：不會選第一個")
+	for i in 12:
+		box.step_with(500.0 + i * 40.0, down)
+	check(box.dialogue.node_id == "b", "一直按往下：停在選項，不自動前進")
+	check(box.selected == 2, "一直按往下：停在最後一個（選中 %d）" % box.selected)
+	for i in 5:
+		box.step_with(1000.0 + i * 40.0, idle)
+	check(box.dialogue.node_id == "b", "不按確認就一直等")
+	box.step_with(1300.0, ok)
+	check(box.dialogue.node_id == "c", "按確認才選定、往下走")
+	box.free()
+
+
+## #32：台詞以字為單位換行，不超出對話框；掃 data/story/*.json 每一句
+func _test_dialogue_wrap() -> void:
+	var font := DialogueBox.ui_font()
+	var size := DialogueBox.LINE_SIZE
+	var width := DialogueBox.TEXT_W
+	var line_h := font.get_height(size)
+	var screen := Rect2(0, 0, 1280, 720)
+	# 總監截圖那句（白貓旁白）
+	var cat := "（石門倒下，後面是一條噩夢織成的河，流向村子最邊上那幾扇窗。）"
+	var lines := DialogueBox.wrap_text(cat, font, size, width)
+	check(lines.size() >= 2, "白貓那句換成 %d 行（之前一行衝出去）" % lines.size())
+	check("".join(lines) == cat, "換行不吃字、不多字")
+	for i in range(1, lines.size()):
+		check(not DialogueBox.NO_LINE_START.contains(lines[i].left(1)), "第 %d 行開頭不是標點（%s）" % [i + 1, lines[i]])
+	# 沒有空白的中文長句也會斷（不靠斷詞）
+	var longline := "一".repeat(80)
+	var cut := DialogueBox.wrap_text(longline, font, size, width)
+	check(cut.size() >= 3, "八十個字斷成 %d 行" % cut.size())
+	for l in cut:
+		check(font.get_string_size(l, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x <= width, "每行不超過寬度")
+	# 文字區右邊界在面板文字區裡（藤葉以內）
+	check(DialogueBox.TEXT_X + width <= DialogueBox.layout(0).text.end.x + 0.01, "台詞寬度在面板文字區裡")
+	# 劇本每句
+	var dir := DirAccess.open("res://data/story")
+	check(dir != null, "讀得到 data/story")
+	if dir == null:
+		return
+	var count := 0
+	var longest := ""
+	for file in dir.get_files():
+		if not file.ends_with(".json"):
+			continue
+		var data: Variant = JSON.parse_string(FileAccess.get_file_as_string("res://data/story/" + file))
+		if not data is Dictionary:
+			check(false, "%s 讀不到" % file)
+			continue
+		var talks: Dictionary = data.get("talks", {})
+		for tid in talks:
+			var nodes: Dictionary = talks[tid].get("nodes", {})
+			for nid in nodes:
+				var node: Dictionary = nodes[nid]
+				var text := String(node.get("text", ""))
+				if text == "":
+					continue
+				count += 1
+				if text.length() > longest.length():
+					longest = text
+				var w := DialogueBox.wrap_text(text, font, size, width)
+				var where := "%s %s/%s" % [file, tid, nid]
+				check(w.size() <= DialogueBox.MAX_LINES, "%s 換成 %d 行，不超過 %d 行" % [where, w.size(), DialogueBox.MAX_LINES])
+				check("".join(w).replace(" ", "") == text.replace(" ", "").replace("\n", ""), "%s 換行不吃字" % where)
+				for l in w:
+					var lw := font.get_string_size(l, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
+					check(lw <= width, "%s 每行寬 %d 不超過 %d" % [where, lw, width])
+				var choices: Array = node.get("choices", [])
+				for at_top in [false, true]:
+					var lay := DialogueBox.layout(choices.size(), w.size(), line_h, at_top)
+					check(screen.encloses(lay.frame), "%s 面板在畫面裡" % where)
+					var bottom: float = lay.line.y + (w.size() - 1) * line_h + font.get_descent(size)
+					check(bottom <= lay.text.end.y, "%s 最後一行在文字區裡" % where)
+					if choices.is_empty():
+						check(lay.more.y - 18.0 >= bottom, "%s 「繼續」不壓台詞" % where)
+					else:
+						check(float(lay.rows[0]) - 14.0 >= bottom, "%s 選項不壓台詞" % where)
+				for ci in choices.size():
+					var label := DialogueBox.choice_label(ci, String(choices[ci].text))
+					var cs := DialogueBox.choice_font_size(font, label)
+					var cw := font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, cs).x
+					check(cw <= DialogueBox.CHOICE_TEXT_W, "%s 選項 %d 寬 %d 放得進（字級 %d）" % [where, ci + 1, cw, cs])
+					# 高亮條右邊的菱形從 (752-640)*0.75 = 84 開始，字不能壓上去
+					var bar := DialogueBox.choice_bar(400.0)
+					check(DialogueBox.TEXT_X + cw <= bar.end.x - 84.0, "%s 選項 %d 不壓高亮條右邊的菱形" % [where, ci + 1])
+	check(count > 20, "掃到 %d 句台詞" % count)
+	print("  最長台詞 %d 字：%s → %d 行" % [longest.length(), longest, DialogueBox.wrap_text(longest, font, size, width).size()])
+
+
+## #35：小怪普通攻擊不顯示地面範圍預警，改用預備（後仰停住、閃白）→出手→收招讓玩家讀出來
+func _test_enemy_attack_rhythm() -> void:
+	var doll_src := FileAccess.get_file_as_string("res://scripts/enemies/straw_doll.gd")
+	check(doll_src != "" and not doll_src.contains("\"ground_warn\""), "小怪不畫 ground_warn")
+	check(FileAccess.get_file_as_string("res://scripts/boss/stone_gate.gd").contains("\"ground_warn\""), "頭目大招預警保留")
+	# 每一夜每一種小怪：預備裡停住的時間 0.3–0.4 秒，後仰至少 0.12 秒
+	var seen := {}
+	for def in Night.all:
+		for spawn in def.get("enemies", []):
+			var arch: Dictionary = spawn.get("archetype", {})
+			if not arch.has("windup_ms"):
+				continue
+			var wt := EnemyBrain.new(arch).telegraph_ms()
+			if seen.has(wt):
+				continue
+			seen[wt] = true
+			var hold := EnemyRhythm.hold_ms(wt)
+			check(hold >= 300.0 and hold <= 400.0, "預備 %d 毫秒：停住 %d 毫秒在 300–400" % [wt, hold])
+			check(EnemyRhythm.coil_ms(wt) >= 120.0, "預備 %d 毫秒：後仰至少 120" % wt)
+			near(EnemyRhythm.coil_ms(wt) + hold, wt, "後仰＋停住＝預備總長（不改資料的長度）")
+	check(seen.size() >= 3, "檢查了 %d 種預備長度" % seen.size())
+	var total := 520.0
+	var coil := EnemyRhythm.coil_ms(total)
+	# 後仰：越來越往後
+	var c0 := EnemyRhythm.phase("windup", 10.0, total, 99999.0)
+	var c1 := EnemyRhythm.phase("windup", coil - 10.0, total, 99999.0)
+	check(c0.name == "coil" and c1.name == "coil", "預備一開始是後仰")
+	check(float(EnemyRhythm.pose(c1, 0.0).lean) < float(EnemyRhythm.pose(c0, 0.0).lean) - 0.08, "後仰越來越往後")
+	# 停住：幾乎不動，一開始閃一下白（比受擊閃光淡），之後不閃
+	var h0 := EnemyRhythm.phase("windup", coil + 1.0, total, 99999.0)
+	var h1 := EnemyRhythm.phase("windup", total - 5.0, total, 99999.0)
+	check(h0.name == "hold" and h1.name == "hold", "後仰完停住到出手")
+	check(absf(float(EnemyRhythm.pose(h0, 0.0).lean) - float(EnemyRhythm.pose(h1, 333.0).lean)) < 0.03, "停住時身體幾乎不動")
+	var flash := EnemyRhythm.tell_flash(h0)
+	check(flash > 0.15 and flash < HitFlash.PEAK, "停住那一刻閃白 %.2f（比受擊 %.2f 淡）" % [flash, HitFlash.PEAK])
+	near(EnemyRhythm.tell_flash(h1), 0.0, "停住後段不閃")
+	near(EnemyRhythm.tell_flash(c1), 0.0, "後仰時不閃")
+	# 出手：一下子撲到前面
+	var s0 := EnemyRhythm.phase("recover", 99999.0, total, 10.0)
+	var s1 := EnemyRhythm.phase("recover", 99999.0, total, 80.0)
+	check(s0.name == "strike" and s1.name == "strike", "出手那一刻")
+	check(float(EnemyRhythm.pose(s1, 0.0).lean) > 0.15, "出手往前撲")
+	# 收招：慢慢回正
+	var r0 := EnemyRhythm.phase("recover", 99999.0, total, 130.0)
+	var r1 := EnemyRhythm.phase("recover", 99999.0, total, 380.0)
+	check(r0.name == "settle" and r1.name == "settle", "出手後收招")
+	check(float(EnemyRhythm.pose(r1, 0.0).lean) < float(EnemyRhythm.pose(r0, 0.0).lean), "收招慢慢回正")
+	check(EnemyRhythm.phase("recover", 99999.0, total, 600.0).name == "", "收招完站好")
+	check(EnemyRhythm.phase("stagger", 99999.0, total, 50.0).name == "", "出手時被打成硬直：不再擺出手姿勢")
+	# 草偶真的用這套姿勢；預備中的硬直照舊抖
+	near(float(StrawDoll.pose("windup", 0.0, 0.0, h0).lean), float(EnemyRhythm.pose(h0, 0.0).lean), "草偶預備姿勢照節奏", 0.001)
+	# 照實際的大腦跑一次：預備 → 出手事件 → 收招，節奏照時間走
+	var brain := EnemyBrain.new(Night.STRAW_DOLL)
+	var events := brain.step(_enemy_input(0.0, 100.0, 140.0)).events
+	check(_types(events) == ["telegraph"], "靠近先預備")
+	var dur := float(events[0].duration_ms)
+	check(EnemyRhythm.phase(brain.mode, dur - 1.0, dur, 99999.0).name == "hold", "出手前最後一刻還停著")
+	events = brain.step(_enemy_input(dur, 100.0, 140.0)).events
+	check(_types(events) == ["strike"], "預備完出手")
+	check(EnemyRhythm.phase(brain.mode, 99999.0, dur, 0.0).name == "strike", "出手後進入撲擊姿勢")
