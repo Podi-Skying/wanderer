@@ -797,9 +797,9 @@ func _fx_in_view() -> bool:
 			if absf(float(row.x) - cx) < 300.0:
 				fx_shots["thorns"] = true
 				return true
-	if not fx_shots.has("lamp"):
+	if not fx_shots.has("lamp") and not dialogue_box.is_open():
 		for stand in Night.LAMP_STANDS:
-			if not level.lit_lamps.has(stand.id) and absf(float(stand.x) - cx) < 260.0:
+			if not level.lit_lamps.has(stand.id) and absf(float(stand.x) - player.global_position.x) < 200.0:
 				fx_shots["lamp"] = true
 				return true
 	if not fx_shots.has("doll_warn"):
