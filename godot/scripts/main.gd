@@ -643,6 +643,7 @@ func _open_pause() -> bool:
 		pause_layer.add_child(pause_menu)
 		pause_menu.closed.connect(_on_pause_closed)
 		pause_menu.chosen.connect(_on_pause_chosen)
+		pause_menu.page_changed.connect(_on_pause_page)
 	pause_menu.setup_pause("%s・%s" % [Night.def.ordinal, Night.def.area], Night.index, checkpoint_x)
 	get_tree().paused = true
 	dark_before_pause = dark.color
@@ -655,10 +656,16 @@ func _open_pause() -> bool:
 	return true
 
 
+## 暫停的子頁（設定、操作說明）蓋滿大半個畫面，HUD 整個收起來；回到暫停根頁再淡淡顯示
+func _on_pause_page(page_kind: String) -> void:
+	hud.visible = page_kind == "root"
+
+
 ## 繼續旅程：世界接著走；關選單那一下還按著的跳躍、攻擊、確認不算數（不會一回來就跳、一回來就跳過一句對話）
 func _on_pause_closed() -> void:
 	get_tree().paused = false
 	dark.color = dark_before_pause
+	hud.visible = true
 	hud.set_dim(1.0)
 	hud.set_texts_hidden(false)
 	dialogue_box.visible = true

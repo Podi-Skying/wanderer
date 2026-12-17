@@ -10,6 +10,8 @@ extends Control
 
 signal chosen(id: String)
 signal closed
+## 換頁（根頁、設定、操作說明、確認框…）：暫停時 main.gd 用來在子頁把 HUD 收起來（暫代標題牌會蓋到左上的生命框）
+signal page_changed(kind: String)
 
 const GOLD := Color(1.0, 0.85, 0.55)
 const PALE := Color(0.85, 0.82, 0.76)
@@ -137,6 +139,7 @@ func _push(p: Dictionary) -> void:
 	page_ms = now_ms()
 	_press_target = ""
 	queue_redraw()
+	page_changed.emit(kind())
 
 
 func _pop() -> void:
@@ -147,6 +150,7 @@ func _pop() -> void:
 	page_ms = now_ms()
 	_press_target = ""
 	queue_redraw()
+	page_changed.emit(kind())
 
 
 func open_settings(tab_id: String = "video") -> void:
