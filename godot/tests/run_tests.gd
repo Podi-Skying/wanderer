@@ -1318,7 +1318,8 @@ func _test_art_director_fixes() -> void:
 			var fall := EnemyFx.boss_fall(t)
 			check(not fall.has("sink"), "崩落不再往下沉")
 			var rot := float(fall.rot)
-			var lowest := -EnemyFx.tilt_lift(rot, half_w) + half_w * absf(sin(rot))
+			var hw := float(half_w)
+			var lowest := -EnemyFx.tilt_lift(rot, hw) + hw * absf(sin(rot))
 			check(absf(lowest) < 0.01, "崩落 %s 毫秒時最低點貼地（%s）" % [t, lowest])
 	check(absf(float(EnemyFx.boss_fall(EnemyFx.BOSS_FALL_MS).rot)) > 0.05, "崩落還是會傾斜")
 	var m := StoneGate.MIST_TINT
