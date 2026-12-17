@@ -40,7 +40,7 @@ func _draw() -> void:
 	var fore := Color(0.82, 0.76, 0.6, 0.92)
 	var hind := Color(0.7, 0.62, 0.48, 0.88)
 	var vein := Color(0.45, 0.38, 0.28, 0.8)
-	for side in [-1.0, 1.0]:
+	for side: float in [-1.0, 1.0]:
 		var span := 0.35 + 0.65 * flap
 		var tip := o + Vector2(side * 24.0 * span, -14.0 + 10.0 * (1.0 - flap))
 		var back := o + Vector2(side * 20.0 * span, 2.0)

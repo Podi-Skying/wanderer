@@ -172,7 +172,7 @@ func _bar(c: Control, r: Rect2, value: float, trail: float, dark: Color, light: 
 	c.draw_rect(Rect2(fill.position, Vector2(fill.size.x, r.size.y * 0.45)), light)
 	c.draw_rect(r.grow(2.0), frame, false, 1.5)
 	# 兩端的小菱形收尾
-	for ex in [r.position.x - 2.0, r.end.x + 2.0]:
+	for ex: float in [r.position.x - 2.0, r.end.x + 2.0]:
 		var cy := r.position.y + r.size.y / 2.0
 		c.draw_colored_polygon(PackedVector2Array([Vector2(ex - 5, cy), Vector2(ex, cy - 5), Vector2(ex + 5, cy), Vector2(ex, cy + 5)]), frame)
 
@@ -234,7 +234,7 @@ func _draw_boss_bar(c: Control, font: Font) -> void:
 	_bar(c, r, boss_ratio, _boss_trail, Color(0.66, 0.42, 0.3), Color(0.86, 0.62, 0.42), frame)
 	if boss_shell:
 		c.draw_rect(Rect2(r.position, Vector2(w * boss_ratio, r.size.y)), Color(0.7, 0.85, 0.95, 0.45 + 0.15 * sin(_now / 200.0)))
-	for k in [0.6, 0.3]:
+	for k: float in [0.6, 0.3]:
 		var tx := r.position.x + w * k
 		c.draw_line(Vector2(tx, r.position.y - 3), Vector2(tx, r.end.y + 3), Color(1, 0.95, 0.85, 0.6), 1.5)
 	c.draw_string(font, Vector2(r.position.x, r.position.y - 10), boss_name, HORIZONTAL_ALIGNMENT_CENTER, w, 20, Color(0.97, 0.92, 0.82))
