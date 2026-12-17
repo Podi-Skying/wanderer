@@ -479,9 +479,8 @@ func _draw() -> void:
 		FxArt.draw_at(self, "mist_wave", "base_center", Vector2(-30.0, GROUND_LOCAL), k, c, true)
 	# 落石陰影（assets/fx 的 rock_shadow_1–3，Sprint 2 新圖）：預備時由小到大換格、越來越濃；落下中用最大那格
 	for rock in rocks:
-		var shadow_at := Vector2(float(rock.x) + origin.x, GROUND_LOCAL - 2.0)
 		var p := progress if rock.state == "shadow" else 1.0
-		FxArt.draw_at(self, rock_shadow_key(p), "center", shadow_at, ROCK_SHADOW_SCALE, Color(1, 1, 1, rock_shadow_alpha(p)))
+		_draw_rock_shadow(Vector2(float(rock.x) + origin.x, GROUND_LOCAL), p)
 	for rock in rocks:
 		if rock.state == "falling":
 			var at := Vector2(float(rock.x) + origin.x, float(rock.y) + origin.y)
@@ -495,6 +494,20 @@ func _draw() -> void:
 		FxArt.draw_at(self, "impact_dust", "base_center", at, lerpf(0.3, 0.42, t), Color(DUST_TINT, sin((1.0 - t) * PI * 0.5) * 0.7))
 		if hit.chips:
 			FxArt.draw_at(self, "rock_chips", "center", at + Vector2(0, -20.0 * t - 10.0), 0.3, Color(1, 1, 1, 1.0 - t), int(hit.x) % 2 == 0)
+
+
+## 落石陰影貼在地面頂上：壓扁成地上的橢圓（ROCK_SHADOW_SQUASH），同一張疊兩次，
+## 不然 0.35–0.63 的透明度在暗色地面上幾乎看不見（CI 50072483519 截圖只差 10–16 灰階）
+func _draw_rock_shadow(at: Vector2, p: float) -> void:
+	var key := rock_shadow_key(p)
+	var tex := FxArt.texture(key)
+	if tex == null:
+		return
+	var k := FxArt.fit_scale(ROCK_SHADOW_SCALE)
+	draw_set_transform(at, 0.0, Vector2(k, k * ROCK_SHADOW_SQUASH))
+	for _i in ROCK_SHADOW_LAYERS:
+		draw_texture(tex, -FxArt.anchor(key, "center"), Color(1, 1, 1, rock_shadow_alpha(p)))
+	draw_set_transform_matrix(Transform2D.IDENTITY)
 
 
 ## 相加混色的特效（畫在守像前面）：砸地裂紋、衝撞和落點預警、光球、門心、夜殼、施法光環
@@ -547,7 +560,10 @@ func _draw_glow(layer: CanvasItem) -> void:
 
 ## 落石陰影：三格由小到大（rock_shadow_1 207、2 297、3 481 寬），同一個縮放，所以換格就是長大。
 ## 顯示寬約 50 → 70 → 115 px（落石圖 0.33 倍約 106 寬）
-const ROCK_SHADOW_SCALE := 0.24
+const ROCK_SHADOW_SCALE := 0.26
+## 陰影壓扁成地上的橢圓（高度 × 0.75）、疊兩層
+const ROCK_SHADOW_SQUASH := 0.75
+const ROCK_SHADOW_LAYERS := 2
 
 
 static func rock_shadow_key(progress: float) -> String:

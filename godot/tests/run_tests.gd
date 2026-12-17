@@ -1457,6 +1457,9 @@ func _check_sprint2_terrain() -> void:
 	check(StoneGate.rock_shadow_key(0.0) == "rock_shadow_1" and StoneGate.rock_shadow_key(0.5) == "rock_shadow_2" and StoneGate.rock_shadow_key(1.0) == "rock_shadow_3", "落石陰影由小到大")
 	check(FxArt.meta("rock_shadow_1").w < FxArt.meta("rock_shadow_2").w and FxArt.meta("rock_shadow_2").w < FxArt.meta("rock_shadow_3").w, "陰影圖一格比一格大")
 	check(StoneGate.rock_shadow_alpha(0.0) >= 0.5 and StoneGate.rock_shadow_alpha(1.0) <= 1.0, "陰影不透明度 0.5 以上")
+	# 疊兩層後最大那格中心的不透明度要夠看得到（單層 0.63 在暗地面上只差十幾灰階）
+	var core := 1.0 - pow(1.0 - float(FxArt.meta("rock_shadow_3").max_alpha) * StoneGate.rock_shadow_alpha(1.0), StoneGate.ROCK_SHADOW_LAYERS)
+	check(core >= 0.8 and StoneGate.ROCK_SHADOW_SQUASH > 0.5 and StoneGate.ROCK_SHADOW_SQUASH <= 1.0 and StoneGate.ROCK_SHADOW_SCALE <= 1.0, "落石陰影疊層後夠濃（%.2f）、壓扁合理" % core)
 	# 不准程式幾何圖形：關卡和頭目的畫圖程式裡沒有 draw_rect／draw_line／draw_circle／draw_polygon
 	for path in ["res://scripts/level/night_level.gd", "res://scripts/boss/stone_gate.gd"]:
 		var src := FileAccess.get_file_as_string(path)
