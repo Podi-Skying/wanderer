@@ -1524,6 +1524,24 @@ func _test_flash_and_subtitle_backing() -> void:
 		var ky := dest.size.y / src.size.y
 		check(kx <= 1.001 and ky <= 1.001, "不放大（%s, %s）" % [kx, ky])
 		near(kx, ky, "等比例，不變形", 0.01)
+		# 切成淡邊格子：剛好鋪滿、中間最濃、最外圈很淡、每格取圖不放大
+		var cells := Hud.backing_cells(dest, src)
+		var area := 0.0
+		var top_a := 0.0
+		var edge_a := 1.0
+		for cell in cells:
+			var cd: Rect2 = cell.dest
+			var cs: Rect2 = cell.src
+			area += cd.get_area()
+			check(dest.grow(0.01).encloses(cd), "格子在底的範圍裡")
+			check(slate.grow(1.0).encloses(cs), "格子取圖在石板裡")
+			check(cd.size.x <= cs.size.x + 0.01 and cd.size.y <= cs.size.y + 0.01, "格子不放大")
+			top_a = maxf(top_a, float(cell.a))
+			if is_equal_approx(cd.position.x, dest.position.x) or is_equal_approx(cd.position.y, dest.position.y):
+				edge_a = minf(edge_a, float(cell.a))
+		near(area, dest.get_area(), "格子剛好鋪滿", 1.0)
+		near(top_a, 1.0, "中間最濃")
+		check(edge_a < 0.2, "最外圈淡掉（%s）" % edge_a)
 	# 沒有頭目時提示那一行（626）的底不蓋左下技能欄
 	var hint_y := float(Hud.text_rows(false).hint)
 	for w in [300.0, 900.0, 1120.0]:
