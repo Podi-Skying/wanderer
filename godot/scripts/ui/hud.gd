@@ -21,9 +21,18 @@ var _trail_hold_until := 0.0
 var _last_health := 1.0
 var _now := 0.0
 var lines: Array = []
+## 對話框打開時（main.gd 每格設定）：技能欄、提示、字幕、橫幅都先收起來（計時暫停，對話完再接著顯示），對話框不會蓋到 HUD
+var dialogue_open := false
+## 對話框在畫面上方（DialogueBox.top）：這時左上的生命和燈火也收起來，面板不會蓋到它們
+var dialogue_top := false
+## 這一夜的字幕加淡深色底（第七夜的地面是淺色欄杆，字看不清楚）
+var subtitle_backing := false
 var line_until := 0.0
 var hint_until := 0.0
 var banner_until := 0.0
+## 角落的淡顯小字（讀檔接結尾時的「按 Backspace 重來」）：對話框開著也看得到
+var corner_from := 0.0
+var corner_until := 0.0
 
 var _bars: Control
 ## ChatGPT 畫的介面框、技能圖示、能力圖示（沒有就照舊用程式畫）
@@ -33,9 +42,41 @@ const ABILITY_ICONS := {"mistStep": 1, "paperKite": 2, "sandWalk": 3, "inkLine":
 var ui := {}
 var ui_meta := {}
 var _hint: Label
+const STAR_CHARM := "res://assets/ui/panels/star_charm.png"
+const STAR_CHARM_K := 0.14
+const STAR_CHARM_CENTER := Vector2(128, 129)
+const STAR_CHARM_SIZE := Vector2(256, 260)
+## 畫面上主角腳底最低到 y 576：鏡頭 y 夾在 300–420、拉近 1.2 倍，地面 600 → 360 + (600 − 420) × 1.2
+const HERO_FEET_SCREEN_MAX := 576.0
+## 字型行高（約 1.3 倍字級）
+const LINE_HEIGHT_K := 1.3
+const DIALOGUE_SIZE := 24
+const HINT_SIZE := 22
+const BOSS_NAME_SIZE := 20
+const BANNER_SIZE := 30
+## 頭目戰時橫幅也放進地面那一行，字縮成和字幕一樣大，才不會壓到頭目名字
+const BANNER_BOSS_SIZE := 24
+const CORNER_SIZE := 16
+const CORNER_FADE_IN := 300.0
+const CORNER_FADE_OUT := 800.0
+## 字幕加淡深色底的夜晚（1 起算）。底用對話框面板圖中間的石板（不畫方塊），四邊切成細條、透明度往外遞減，邊緣是淡掉的
+const SUBTITLE_BACKING_NIGHTS := [7]
+const BACKING_SRC := Rect2(170, 150, 1360, 180)
+const BACKING_H := 44.0
+const BACKING_PAD := 44.0
+## 石板本身約 (62, 64, 62)、透明度 0.87，和第七夜偏暗的地面差不多，直接疊看不出來；
+## 再壓暗成約 (31, 32, 34)、透明度 0.7，淺色欄杆上（約 170）會壓到 80 左右，字看得清楚
+const BACKING_ALPHA := 0.8
+const BACKING_TINT := Color(0.5, 0.5, 0.55)
+## 淡邊：左右各 BACKING_FADE_COLS 條、上下各 BACKING_FADE_ROWS 條
+const BACKING_FADE_COLS := 6
+const BACKING_FADE_ROWS := 3
+const BACKING_FADE_W := 56.0
 var _dialogue: Label
 var _banner: Label
 var _center: Label
+var _corner: Label
+var _banner_size := BANNER_SIZE
 
 
 func _ready() -> void:
@@ -56,11 +97,23 @@ func _ready() -> void:
 		var path := UI_DIR + "ability_%d.png" % ABILITY_ICONS[id]
 		if ResourceLoader.exists(path):
 			ui["ability_" + id] = load(path)
+	# 星辰被動的小圓章（美術部 assets/ui/panels，0.14 倍要開 mipmap）
+	if ResourceLoader.exists(STAR_CHARM):
+		ui["star_charm"] = load(STAR_CHARM)
+	_bars.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	add_child(_bars)
-	_hint = _make_label(Vector2(0, 640), 22, Color(0.95, 0.9, 0.78))
-	_dialogue = _make_label(Vector2(0, 560), 24, Color(1, 0.96, 0.86))
-	_banner = _make_label(Vector2(0, 150), 30, Color(1.0, 0.85, 0.55))
+	# 字幕的淡深色底（第七夜）：畫在字的後面
+	if ResourceLoader.exists(DialogueBox.PANEL_DIR + "dialogue_panel.png"):
+		ui["panel"] = load(DialogueBox.PANEL_DIR + "dialogue_panel.png")
+	var rows := text_rows(false)
+	_hint = _make_label(Vector2(0, rows.hint), HINT_SIZE, Color(0.95, 0.9, 0.78))
+	_dialogue = _make_label(Vector2(0, rows.dialogue), DIALOGUE_SIZE, Color(1, 0.96, 0.86))
+	_banner = _make_label(Vector2(0, rows.banner), BANNER_SIZE, Color(1.0, 0.85, 0.55))
 	_center = _make_label(Vector2(0, 300), 40, Color(1, 0.95, 0.85))
+	_corner = _make_label(Vector2(0, 0), CORNER_SIZE, Color(0.95, 0.9, 0.78))
+	_corner.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_corner.autowrap_mode = TextServer.AUTOWRAP_OFF
+	_corner.visible = false
 
 
 func _make_label(at: Vector2, size: int, color: Color) -> Label:
@@ -81,6 +134,26 @@ func _make_label(at: Vector2, size: int, color: Color) -> Label:
 func show_hint(text: String, now: float, ms: float = 4500.0) -> void:
 	_hint.text = text
 	hint_until = now + ms
+
+
+## 角落淡顯的小字：淡入 0.3 秒、停住、最後 0.8 秒淡出；對話框開著也顯示（放在對話框的另一邊）
+func show_corner(text: String, now: float, ms: float = 4000.0) -> void:
+	_corner.text = text
+	corner_from = now
+	corner_until = now + ms
+
+
+static func corner_alpha(now: float, from: float, until: float) -> float:
+	if now < from or now >= until:
+		return 0.0
+	return clampf((now - from) / CORNER_FADE_IN, 0.0, 1.0) * clampf((until - now) / CORNER_FADE_OUT, 0.0, 1.0)
+
+
+## 角落小字的位置：對話框在上方（或沒有對話）時放右下的地面帶，對話框在下方時放右上
+static func corner_rect(open: bool, top: bool) -> Rect2:
+	if open and not top:
+		return Rect2(956, 20, 300, 24)
+	return Rect2(956, 686, 300, 24)
 
 
 func show_banner(text: String, now: float, ms: float = 2600.0) -> void:
@@ -116,6 +189,7 @@ func show_center(text: String) -> void:
 
 
 func tick(now: float) -> void:
+	var dt := maxf(0.0, now - _now)
 	_now = now
 	if health_ratio < _last_health:
 		_trail_hold_until = now + 450.0
@@ -130,13 +204,41 @@ func tick(now: float) -> void:
 		_boss_trail = boss_ratio
 	else:
 		_boss_trail = move_toward(_boss_trail, boss_ratio, 0.006)
+	var boss_on := boss_ratio >= 0.0
+	var hint_on := now < hint_until
+	var line_on := line_until > 0.0 and now < line_until
+	var banner_on := now < banner_until
+	# 對話時提示、字幕、橫幅都先收起來，計時暫停，對話完再接著顯示
+	# 頭目戰時三個共用地面那一行，一次只顯示一個（橫幅＞提示＞字幕），沒輪到的計時暫停
+	var turn := ""
+	if not dialogue_open:
+		turn = ground_row_pick(banner_on, hint_on, line_on) if boss_on else "all"
+	if hint_on and turn != "all" and turn != "hint":
+		hint_until += dt
+	if line_on and turn != "all" and turn != "line":
+		line_until += dt
+	if banner_on and turn != "all" and turn != "banner":
+		banner_until += dt
 	if now >= line_until and line_until > 0.0:
 		_next_line(now)
-	_hint.visible = now < hint_until
-	# 頭目血條在畫面底部，提示字往上讓開，免得和頭目名字疊在一起；對白再往上
-	_hint.position.y = 606.0 if boss_ratio >= 0.0 else 640.0
-	_dialogue.position.y = 548.0 if boss_ratio >= 0.0 else 560.0
-	_banner.visible = now < banner_until
+	_hint.visible = hint_on and (turn == "all" or turn == "hint")
+	_dialogue.visible = turn == "all" or turn == "line"
+	_banner.visible = banner_on and (turn == "all" or turn == "banner")
+	var rows := text_rows(boss_on)
+	_hint.position.y = rows.hint
+	_dialogue.position.y = rows.dialogue
+	_banner.position.y = rows.banner
+	var want := BANNER_BOSS_SIZE if boss_on else BANNER_SIZE
+	if want != _banner_size:
+		_banner_size = want
+		_banner.add_theme_font_size_override("font_size", want)
+	var ca := corner_alpha(now, corner_from, corner_until)
+	_corner.visible = ca > 0.0
+	if _corner.visible:
+		var cr := corner_rect(dialogue_open, dialogue_top)
+		_corner.position = cr.position
+		_corner.size = cr.size
+		_corner.modulate.a = ca
 	_bars.queue_redraw()
 
 
@@ -145,10 +247,124 @@ func _draw_bars() -> void:
 	var font: Font = c.get_theme_default_font()
 	if font == null:
 		font = ThemeDB.fallback_font
-	_draw_vitals(c)
-	_draw_skills(c, font)
+	# 第七夜地面帶的字底：最先畫，壓在技能欄、血條和字的下面（_bars 在所有 Label 之前）
+	_draw_backings(c)
+	# 對話框在上方時面板會經過左上角，生命和燈火先收起來（對話時世界暫停，血量不會變）
+	if not (dialogue_open and dialogue_top):
+		_draw_vitals(c)
+	if not dialogue_open:
+		_draw_skills(c, font)
 	if boss_ratio >= 0.0:
 		_draw_boss_bar(c, font)
+
+
+## 字幕、提示、橫幅的位置（label 的上緣 y）
+## - 字幕一律在主角腳底（HERO_FEET_SCREEN_MAX）下面的地面帶，不再壓到主角
+## - 沒有頭目：字幕 582、提示 626（技能欄在左下 x 24–262，提示置中不會碰到）、橫幅 150
+## - 頭目戰：提示和橫幅都放進技能欄上方那一行（582，和字幕同一行，一次只顯示一個，見 ground_row_pick）。
+##   之前提示放上方 y 196，壓在頭目頭上（Sprint 1 QA 複驗 P2）；頭目戰鏡頭 y 固定（BossOutro.camera_y），
+##   頭目和主角的腳都在 576 以上，這一行在腳底和頭目名字（618）之間，誰都不壓
+static func text_rows(boss_on: bool) -> Dictionary:
+	if boss_on:
+		return {"dialogue": 582.0, "hint": 582.0, "banner": 582.0}
+	return {"dialogue": 582.0, "hint": 626.0, "banner": 150.0}
+
+
+## 頭目戰時地面那一行輪到誰：橫幅（短、最要緊）＞提示＞字幕；都沒有回傳 ""
+static func ground_row_pick(banner_on: bool, hint_on: bool, line_on: bool) -> String:
+	if banner_on:
+		return "banner"
+	if hint_on:
+		return "hint"
+	if line_on:
+		return "line"
+	return ""
+
+
+## 字幕淡深色底的範圍：以那一行字為中心、高 BACKING_H，寬度跟著字
+static func subtitle_backing_rect(text_w: float, row_y: float = 582.0, font_size: int = DIALOGUE_SIZE) -> Rect2:
+	var w := clampf(text_w + BACKING_PAD * 2.0, 200.0, 1160.0)
+	var cy := row_y + font_size * LINE_HEIGHT_K / 2.0
+	# 和左下技能欄同一高度時（沒有頭目時的提示行）寬度收窄，不蓋到技能欄
+	var skills := skill_bar_rect()
+	if cy + BACKING_H / 2.0 > skills.position.y:
+		w = minf(w, 2.0 * (640.0 - skills.end.x - 8.0))
+	return Rect2(640.0 - w / 2.0, cy - BACKING_H / 2.0, w, BACKING_H)
+
+
+## 底圖從石板中間裁一塊和畫面上同比例的區域，等比例縮小（不放大、不變形）
+static func subtitle_backing_src(dest: Rect2) -> Rect2:
+	var k := minf(1.0, maxf(dest.size.x / BACKING_SRC.size.x, dest.size.y / BACKING_SRC.size.y))
+	var src_w := dest.size.x / k
+	var src_h := dest.size.y / k
+	var c := BACKING_SRC.get_center()
+	return Rect2(c.x - src_w / 2.0, c.y - src_h / 2.0, src_w, src_h)
+
+
+## 底切成格子：左右淡邊各 BACKING_FADE_COLS 條、上下各 BACKING_FADE_ROWS 條，透明度往外遞減（純計算，測試用）。
+## 每格 {"dest", "src", "a"}，src 和 dest 同比例對應
+static func backing_cells(dest: Rect2, src: Rect2) -> Array:
+	var fade_w := minf(BACKING_FADE_W, dest.size.x * 0.25)
+	var fade_h := dest.size.y * 0.3
+	var xs: Array = []   # [起點比例, 寬度比例, 透明度]
+	for i in BACKING_FADE_COLS:
+		xs.append([fade_w * i / BACKING_FADE_COLS, fade_w / BACKING_FADE_COLS, (i + 0.5) / BACKING_FADE_COLS])
+	xs.append([fade_w, dest.size.x - fade_w * 2.0, 1.0])
+	for i in BACKING_FADE_COLS:
+		xs.append([dest.size.x - fade_w + fade_w * i / BACKING_FADE_COLS, fade_w / BACKING_FADE_COLS, 1.0 - (i + 0.5) / BACKING_FADE_COLS])
+	var ys: Array = []
+	for j in BACKING_FADE_ROWS:
+		ys.append([fade_h * j / BACKING_FADE_ROWS, fade_h / BACKING_FADE_ROWS, (j + 0.5) / BACKING_FADE_ROWS])
+	ys.append([fade_h, dest.size.y - fade_h * 2.0, 1.0])
+	for j in BACKING_FADE_ROWS:
+		ys.append([dest.size.y - fade_h + fade_h * j / BACKING_FADE_ROWS, fade_h / BACKING_FADE_ROWS, 1.0 - (j + 0.5) / BACKING_FADE_ROWS])
+	var kx := src.size.x / dest.size.x
+	var ky := src.size.y / dest.size.y
+	var out: Array = []
+	for cy: Array in ys:
+		for cx: Array in xs:
+			out.append({
+				"dest": Rect2(dest.position.x + float(cx[0]), dest.position.y + float(cy[0]), float(cx[1]), float(cy[1])),
+				"src": Rect2(src.position.x + float(cx[0]) * kx, src.position.y + float(cy[0]) * ky, float(cx[1]) * kx, float(cy[1]) * ky),
+				"a": float(cx[2]) * float(cy[2]),
+			})
+	return out
+
+
+## 字幕、提示、橫幅：只在這一夜要加底、那行字看得到、而且落在地面帶（主角腳底以下）時畫
+func _draw_backings(c: Control) -> void:
+	if not subtitle_backing or not ui.has("panel"):
+		return
+	var tex: Texture2D = ui.panel
+	for pair: Array in [[_dialogue, DIALOGUE_SIZE], [_hint, HINT_SIZE], [_banner, _banner_size]]:
+		var label: Label = pair[0]
+		var font_size: int = pair[1]
+		if not label.visible or label.text == "" or label.position.y < HERO_FEET_SCREEN_MAX:
+			continue
+		var font: Font = label.get_theme_font("font")
+		if font == null:
+			font = ThemeDB.fallback_font
+		var w := minf(font.get_string_size(label.text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x, 1120.0)
+		var dest := subtitle_backing_rect(w, label.position.y, font_size)
+		for cell in backing_cells(dest, subtitle_backing_src(dest)):
+			c.draw_texture_rect_region(tex, cell.dest, cell.src, Color(BACKING_TINT, BACKING_ALPHA * float(cell.a)))
+
+
+## 頭目名字字的上下範圍（_draw_boss_bar 畫在血條上方，基線 BOSS_BAR_Y − 34）
+const BOSS_BAR_Y := 672.0
+
+
+static func boss_name_band() -> Vector2:
+	var baseline := BOSS_BAR_Y - 34.0
+	return Vector2(baseline - BOSS_NAME_SIZE, baseline + BOSS_NAME_SIZE * 0.3)
+
+
+## 技能欄的範圍（左下四格）
+static func skill_bar_rect(count: int = 4) -> Rect2:
+	var size := 52.0
+	var gap := 10.0
+	# 格子外框圖往外 7、按鍵名稱字在格子上方 12–25
+	return Rect2(24.0 - 7.0, 720.0 - size - 22.0 - 25.0, count * size + (count - 1) * gap + 14.0, size + 25.0 + 7.0)
 
 
 ## 左上：燈籠徽章＋生命條＋燈火條，有外框、延遲白條，燈火滿時發光
@@ -184,23 +400,9 @@ func _draw_vitals(c: Control) -> void:
 	for i in range(1, 5):
 		var tx := e.position.x + e.size.x * i / 5.0
 		c.draw_line(Vector2(tx, e.position.y), Vector2(tx, e.end.y), Color(0, 0, 0, 0.45), 1.0)
-	# 星辰被動：燈火條右邊的小星，外圈是集氣，發動時整顆亮起來
-	if star_ratio >= 0.0:
-		var sc := Vector2(e.end.x + 20.0, e.get_center().y)
-		c.draw_circle(sc, 10.0, Color(0.05, 0.06, 0.08, 0.8))
-		c.draw_arc(sc, 10.0, 0.0, TAU, 28, Color(frame, 0.6), 1.0, true)
-		if star_ratio > 0.0:
-			c.draw_arc(sc, 10.0, -PI / 2.0, -PI / 2.0 + TAU * star_ratio, 28, Color(0.7, 0.8, 1.0), 2.5, true)
-		var pulse := 0.75 + 0.25 * sin(_now / 140.0)
-		var star_col := Color(0.85, 0.92, 1.0, pulse) if star_active else Color(0.6, 0.66, 0.78, 0.45 + 0.45 * star_ratio)
-		if star_active:
-			c.draw_circle(sc, 14.0, Color(0.7, 0.8, 1.0, 0.18 * pulse))
-		var pts := PackedVector2Array()
-		for i in 8:
-			var r := 6.5 if i % 2 == 0 else 2.2
-			var a := -PI / 2.0 + i * PI / 4.0
-			pts.append(sc + Vector2(cos(a), sin(a)) * r)
-		c.draw_colored_polygon(pts, star_col)
+	# 星辰被動：燈火條右邊的小圓章（美術部 star_charm.png）。底是暗的整顆，集氣時由下往上亮起來，發動時整顆亮、微微閃
+	if star_ratio >= 0.0 and ui.has("star_charm"):
+		_draw_star_charm(c, Vector2(e.end.x + 24.0, e.get_center().y))
 	# 拿到的旅程能力：小圓章
 	for i in abilities.size():
 		var at := Vector2(x + 10.0 + i * 30.0, 98 if ui.has("bar_short") else 88)
@@ -211,6 +413,23 @@ func _draw_vitals(c: Control) -> void:
 		c.draw_circle(at, 10.0, Color(0.06, 0.07, 0.08, 0.75))
 		c.draw_arc(at, 10.0, 0.0, TAU, 24, frame, 1.5, true)
 		c.draw_circle(at, 3.5, Color(0.95, 0.85, 0.6, 0.9))
+
+
+func _draw_star_charm(c: Control, sc: Vector2) -> void:
+	var tex: Texture2D = ui.star_charm
+	var k := STAR_CHARM_K
+	var dest := Rect2(sc - STAR_CHARM_CENTER * k, STAR_CHARM_SIZE * k)
+	if star_active:
+		var pulse := 0.5 + 0.5 * sin(_now / 140.0)
+		c.draw_texture_rect(tex, dest, false, Color(1, 1, 1).lerp(Color(1.25, 1.2, 1.1), pulse))
+		return
+	c.draw_texture_rect(tex, dest, false, Color(0.35, 0.35, 0.4))
+	var r := clampf(star_ratio, 0.0, 1.0)
+	if r <= 0.0:
+		return
+	var src_h := STAR_CHARM_SIZE.y * r
+	c.draw_texture_rect_region(tex, Rect2(dest.position.x, dest.end.y - dest.size.y * r, dest.size.x, dest.size.y * r),
+		Rect2(0, STAR_CHARM_SIZE.y - src_h, STAR_CHARM_SIZE.x, src_h))
 
 
 func _bar(c: Control, r: Rect2, value: float, trail: float, dark: Color, light: Color, frame: Color, art: String = "") -> void:
@@ -311,7 +530,7 @@ func _lantern_icon(c: Control, at: Vector2, k: float, col: Color) -> void:
 ## 底部中間：頭目名字和血條，有外框、延遲白條、夜殼的藍光
 func _draw_boss_bar(c: Control, font: Font) -> void:
 	var w := 640.0
-	var r := Rect2((1280.0 - w) / 2.0, 672, w, 12)
+	var r := Rect2((1280.0 - w) / 2.0, BOSS_BAR_Y, w, 12)
 	var frame := Color(0.62, 0.5, 0.32)
 	_bar(c, r, boss_ratio, _boss_trail, Color(0.66, 0.42, 0.3), Color(0.86, 0.62, 0.42), frame, "boss_frame")
 	if boss_shell:

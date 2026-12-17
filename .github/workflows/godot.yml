@@ -40,6 +40,10 @@ jobs:
           timeout 180 godot --headless --path godot --fixed-fps 60 -- --smoke-frames=5400 2>&1 | tee smoke.log
           if grep -E "SCRIPT ERROR|Parse Error|Failed to load script" smoke.log; then exit 1; fi
           grep -q "SMOKE_OK" smoke.log
+          # 讀檔接結尾：第一夜頭目已倒、莫倫那段還沒走完（--resume-outro），要走完結尾、finished true
+          timeout 180 godot --headless --path godot --fixed-fps 60 -- --smoke-frames=900 --resume-outro 2>&1 | tee smoke_r.log | grep -E "SMOKE|SCRIPT ERROR|Parse Error" || true
+          if grep -E "SCRIPT ERROR|Parse Error|Failed to load script" smoke_r.log; then exit 1; fi
+          grep -q "SMOKE_OK.*finished true" smoke_r.log
 
       - name: 第二到第七夜也各跑一次
         run: |
@@ -60,10 +64,15 @@ jobs:
           ls shots
           python3 -m pip install --quiet pillow
           python3 .github/scripts/shots_montage.py shots
+          # 讀檔接結尾：拍角落的 Backspace 小字和對話框位置
+          mkdir -p "$PWD/shots_r"
+          timeout 300 xvfb-run -a -s "-screen 0 1280x720x24" godot --path godot --rendering-driver opengl3 --fixed-fps 60 -- --smoke-frames=300 --resume-outro "--shot-dir=$PWD/shots_r" 2>&1 | tail -3
+          python3 .github/scripts/shots_montage.py shots_r r1-
           # 第七夜有流沙、水池、石牆和墨鉤，也拍一組
           mkdir -p "$PWD/shots7"
-          timeout 300 xvfb-run -a -s "-screen 0 1280x720x24" godot --path godot --rendering-driver opengl3 --fixed-fps 60 -- --smoke-frames=900 --night=7 "--shot-dir=$PWD/shots7" 2>&1 | tail -3
-          python3 .github/scripts/shots_montage.py shots7 n7-
+          timeout 300 xvfb-run -a -s "-screen 0 1280x720x24" godot --path godot --rendering-driver opengl3 --fixed-fps 60 -- --smoke-frames=900 --night=7 "--shot-dir=$PWD/shots7" 2>&1 | tee shot7.log | tail -3
+          grep -iE "shader|error" shot7.log | head -20 || true
+          python3 .github/scripts/shots_montage.py shots7 n7- band
           for n in 2 3 4 5 6; do
             mkdir -p "$PWD/shots$n"
             timeout 300 xvfb-run -a -s "-screen 0 1280x720x24" godot --path godot --rendering-driver opengl3 --fixed-fps 60 -- --smoke-frames=900 --night=$n "--shot-dir=$PWD/shots$n" 2>&1 | tail -3

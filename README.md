@@ -63,6 +63,7 @@ npm run preview
 
 ## 製作流程與文件
 
+- `docs/studio/`：工作室章程。各部門（製作、設計、程式、美術動畫、QA、音效、發行）的職責、交付物、驗收標準、品質規定與每個 Sprint 的任務表
 - `docs/production-pipeline.md`：前期製作、垂直切片、Alpha、Beta 的檢查清單與數值平衡表
 - `src/game/data/nights.ts`：七夜的地形、敵人、頭目
 - `src/game/systems/`：戰鬥、移動能力、遺沙、燈臺修繕、音效等規則（都有測試）

@@ -27,7 +27,15 @@ for i, f in enumerate(frames):
     top = int(fy * 0.83 - ch)
     close.paste(f.crop((left, top, left + cw, top + ch)), ((i % 4) * cw, (i // 4) * ch))
 # 最後一張用原始 1280x720 輸出，檢查字幕和結局文字有沒有被切到
-for name, img in (("montage", montage), ("closeup", close), ("full", frames[-1])):
+outputs = [("montage", montage), ("closeup", close), ("full", frames[-1])]
+# 第三個參數 band：每一張的地面帶（y 540–700，字幕、提示、頭目名字那幾行）用原始解析度疊起來，檢查字和字底
+if len(sys.argv) > 3 and sys.argv[3] == "band":
+    top, bottom = 540, 700
+    band = Image.new("RGB", (frames[0].size[0], (bottom - top) * len(frames)))
+    for i, f in enumerate(frames):
+        band.paste(f.crop((0, top, f.size[0], bottom)), (0, i * (bottom - top)))
+    outputs.append(("band", band))
+for name, img in outputs:
     buf = io.BytesIO()
     img.save(buf, "JPEG", quality=72)
     name = prefix + name

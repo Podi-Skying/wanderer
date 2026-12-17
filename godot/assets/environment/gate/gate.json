@@ -1,0 +1,55 @@
+{
+ "stone_gate": {
+  "w": 960,
+  "h": 964,
+  "base_center": [
+   480,
+   937
+  ],
+  "ground_y": 937,
+  "door_seam_x": 481,
+  "source": "stone-gate-backdrop.png 左半",
+  "source_box": [
+   55,
+   31,
+   967,
+   947
+  ]
+ },
+ "stone_gate_lit": {
+  "w": 960,
+  "h": 964,
+  "base_center": [
+   480,
+   937
+  ],
+  "ground_y": 937,
+  "door_seam_x": 481,
+  "source": "stone-gate-backdrop.png 右半的發光部分合成到左半上",
+  "source_box": [
+   55,
+   31,
+   967,
+   947
+  ],
+  "note": "和 stone_gate 同尺寸同對位，只差符文和門縫發光；可以直接疊上去用 alpha 淡入"
+ },
+ "arena_pillar": {
+  "w": 287,
+  "h": 771,
+  "base_center": [
+   143,
+   745
+  ],
+  "ground_y": 745,
+  "inner_edge_x": 227,
+  "source": "stone-gate-backdrop.png 左半左柱",
+  "source_box": [
+   55,
+   223,
+   294,
+   946
+  ],
+  "note": "右側（朝競技場內）是手動切的直邊；放在右邊牆時水平翻轉"
+ }
+}

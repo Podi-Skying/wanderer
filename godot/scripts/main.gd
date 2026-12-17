@@ -10,6 +10,8 @@ const SMOKE_FRAMES_ARG := "--smoke-frames="
 const SHOT_DIR_ARG := "--shot-dir="
 ## 從第幾夜開始（1 到 7），給測試和截圖用
 const NIGHT_ARG := "--night="
+## 截圖用：假裝讀到「本夜頭目已打倒、結尾還沒走完」的存檔，拍讀檔接結尾的畫面（只在 --smoke-frames 時有效）
+const RESUME_OUTRO_ARG := "--resume-outro"
 ## 指定夜晚只在第一次載入時套用，之後換夜靠 Night.load_night
 static var night_arg_used := false
 const SHOT_FRAMES := [30, 120, 200, 280, 330, 450, 600, 850]
@@ -34,6 +36,15 @@ var arena_locked := false
 var finished := false
 var finished_at := 0.0
 var dead_until := 0.0
+## 命中火花（assets/fx/hit_spark.png）：{"pos", "at", "rot"}
+var sparks: Array = []
+var spark_layer: FxLayer
+const SPARK_MS := 110.0
+const SPARK_SCALE := 0.2
+## 提燈的光（和 CanvasModulate 的暗度搭配：單盞光最多把畫面拉回原本亮度，不過曝）
+const LANTERN_ENERGY := 0.9
+## 頭目崩落動畫播完的時間；播完才接這一夜的結尾對話
+var boss_fall_done_at := -1.0
 var smoke_frames := -1
 var smoke_total := 0
 var shot_dir := ""
@@ -49,6 +60,7 @@ var village_far: Parallax2D
 ## 一開遊戲先讀存檔（只讀一次）；讀到存檔時開場幾秒內按 Backspace 可以從頭開始
 static var save_checked := false
 var resumed := false
+var fake_resume := false
 
 
 func _ready() -> void:
@@ -62,6 +74,11 @@ func _ready() -> void:
 			night_arg_used = true
 			Night.load_night(int(arg.substr(NIGHT_ARG.length())) - 1)
 			Journey.start_at(Night.index)
+		elif arg == RESUME_OUTRO_ARG and not save_checked:
+			fake_resume = true
+	if fake_resume and smoke_frames >= 0 and not save_checked:
+		Story.set_flag(BossOutro.boss_down_flag(Night.index))
+		resumed = true
 	if not save_checked:
 		save_checked = true
 		if smoke_frames < 0 and not night_arg_used:
@@ -95,6 +112,10 @@ func _ready() -> void:
 		checkpoint_x = SaveGame.last_checkpoint
 		player.position.x = checkpoint_x
 	SaveGame.last_checkpoint = -1.0
+	# 讀檔時本夜頭目已打倒、結局還沒走完：放回頭目區，頭目不再出現（QA P0、P1）
+	var plan := BossOutro.resume_plan(Night.index) if resumed else {"outro": false}
+	if plan.outro:
+		player.position.x = float(plan.x)
 	add_child(player)
 	player.hit_window.connect(_on_hit_window)
 	player.swing.connect(func(_step): _passive_fired(passive.action("attack", now)))
@@ -104,8 +125,9 @@ func _ready() -> void:
 	lantern_light = PointLight2D.new()
 	lantern_light.texture = LightTexture.radial()
 	lantern_light.color = Color(1.0, 0.85, 0.6)
-	lantern_light.energy = 1.25
+	lantern_light.energy = LANTERN_ENERGY
 	add_child(lantern_light)
+	spark_layer = FxArt.add_layer(self, _draw_sparks, true, 5)
 	var dark := CanvasModulate.new()
 	dark.color = Color(0.46, 0.5, 0.54) * Night.darkness_scale()
 	dark.color.a = 1.0
@@ -124,9 +146,15 @@ func _ready() -> void:
 	camera.make_current()
 	hud = Hud.new()
 	add_child(hud)
-	hud.show_banner("%s　%s" % [Night.def.ordinal, Night.def.area], 0.0, 3200.0)
-	if resumed:
+	hud.subtitle_backing = Hud.SUBTITLE_BACKING_NIGHTS.has(Night.index + 1)
+	# 讀檔接結尾時不放這一夜的標題（對話時橫幅暫停，會等到結局畫面才冒出來）
+	if not plan.outro:
+		hud.show_banner("%s　%s" % [Night.def.ordinal, Night.def.area], 0.0, 3200.0)
+	if resumed and not plan.outro:
 		hud.show_hint("繼續上次的旅程　・　按 Backspace 從第一夜重新開始", 0.0, 6000.0)
+	elif resumed:
+		# 讀檔接結尾時對話框馬上打開、提示會被收起來：改在對話框另一邊的角落淡顯 4 秒（QA 複驗 P3）
+		hud.show_corner("按 Backspace 從第一夜重新開始", 0.0, 4000.0)
 	dialogue_box = DialogueBox.new()
 	add_child(dialogue_box)
 	dialogue_box.closed.connect(_on_dialogue_closed)
@@ -134,9 +162,34 @@ func _ready() -> void:
 	for id in talks:
 		if talks[id].has("x"):
 			var npc := Npc.new()
-			npc.setup(String(talks[id].get("portrait", "")), float(talks[id].x) + 70.0, G)
+			npc.setup(String(talks[id].get("portrait", "")), float(talks[id].x) + Village.NPC_OFFSET, G)
 			add_child(npc)
 			npcs[id] = npc
+	if plan.outro:
+		_resume_outro()
+
+
+## 讀檔接結尾：頭目已經倒了（不生成、不鎖競技場），石門亮著，接著播本夜結尾對話
+func _resume_outro() -> void:
+	boss.mark_gone()
+	level.gate_lit_at = 0.0
+	# 先把鏡頭擺好，對話框才知道主角在畫面上哪裡
+	_aim_camera()
+	camera.reset_smoothing()
+	_after_boss_fall()
+
+
+## 打開對話框：把主角在畫面上的範圍傳過去，面板放在不壓到主角的那一邊
+func _open_dialogue(d: Dialogue) -> void:
+	dialogue_box.open(d, now, DialogueBox.hero_screen_rect(player.global_position, _camera_center(), CAMERA_ZOOM))
+
+
+## 鏡頭這一格要去的中心（套用左右上下邊界；不算平滑移動，對話時世界暫停，鏡頭會停在這裡）
+func _camera_center() -> Vector2:
+	var half := Vector2(640.0, 360.0) / CAMERA_ZOOM
+	var c := camera.position
+	return Vector2(clampf(c.x, camera.limit_left + half.x, camera.limit_right - half.x),
+		clampf(c.y, camera.limit_top + half.y, camera.limit_bottom - half.y))
 
 
 const PROPS_DIR := "res://assets/environment/forest/props"
@@ -194,10 +247,6 @@ func _build_foreground() -> void:
 const VILLAGE_FAR := "res://assets/environment/far/night1-village.jpg"
 const VILLAGE_DIR := "res://assets/environment/props/village"
 ## 第一夜開頭的村莊：ChatGPT 畫的房子、水井、曬衣繩…照位置擺在地面上（x, 零件, 畫出來的高度）
-const VILLAGE_LAYOUT := [
-	[110.0, "prop_1", 280.0], [380.0, "prop_6", 62.0], [520.0, "prop_3", 84.0], [740.0, "prop_4", 140.0],
-	[1120.0, "prop_5", 128.0], [1330.0, "prop_2", 270.0], [1660.0, "prop_9", 140.0], [1760.0, "prop_8", 74.0],
-]
 
 
 func _build_village() -> void:
@@ -206,7 +255,7 @@ func _build_village() -> void:
 		return
 	var root := Node2D.new()
 	root.z_index = -4
-	for spot in VILLAGE_LAYOUT:
+	for spot in Village.LAYOUT:
 		if not pieces.has(spot[1]):
 			continue
 		var tex: Texture2D = pieces[spot[1]]
@@ -273,6 +322,9 @@ func _physics_process(delta: float) -> void:
 	var delta_ms := delta * 1000.0
 	var frozen := hitstop.advance(delta_ms)
 	now = hitstop.clock_ms
+	# 對話框打開時 HUD 收起技能欄、提示、字幕（對話時本來就不能用技能）
+	hud.dialogue_open = dialogue_box.is_open()
+	hud.dialogue_top = dialogue_box.top
 	if smoke_frames >= 0:
 		smoke_frames -= 1
 		_autopilot(smoke_total - smoke_frames)
@@ -314,9 +366,9 @@ func _physics_process(delta: float) -> void:
 
 func _update_world(delta_ms: float) -> void:
 	var p := player.global_position
-	# 掉進坑：扣血，回到最後站穩的地方
+	# 掉進坑：扣血，回到起跳那一側（最後站在地面上的那一段）站得住的地方
 	if p.y > 720.0 + 120.0:
-		player.global_position = Vector2(player.last_safe_x - player.facing * 40.0, G - 4.0)
+		player.global_position = Vector2(Traversal.pit_return_x(player.last_safe_x, player.last_ground_x, Night.GROUND_SEGMENTS, Night.BLOCKS, Night.QUICKSAND, Night.THORN_ROWS), G - 4.0)
 		player.velocity = Vector2.ZERO
 		_hurt_player(Tuning.ACTION.fall_damage, player.global_position.x, true)
 	_check_hints(p.x)
@@ -335,22 +387,18 @@ func _update_world(delta_ms: float) -> void:
 
 
 func _update_presentation() -> void:
-	var p := player.global_position
-	# 拉近後畫面只看得到 600px 高，鏡頭跟著主角上下移，地面留在畫面下方
-	var cam_x := p.x + player.facing * 60.0
-	if arena_locked or (boss.active() and p.x > Night.ARENA_LEFT):
-		# 頭目戰：鏡頭放在主角和守像中間，兩個都看得到
-		cam_x = lerpf(p.x, boss.position.x, 0.5)
-	camera.position = Vector2(cam_x, clampf(p.y - 90.0, 300.0, 420.0))
+	var cam_x := _aim_camera()
 	if village_far:
 		village_far.modulate.a = clampf(1.0 - (cam_x - 1400.0) / 900.0, 0.0, 1.0)
-	if arena_locked:
-		camera.limit_left = int(Night.ARENA_LEFT)
 	lantern_light.position = player.lantern_point()
 	lantern_light.texture_scale = player.light_radius() / 128.0 * 1.25
+	# 曝光補償：靠近點亮的燈臺時，提燈的光自動收小，兩盞光疊在一起不會爆白
+	lantern_light.energy = LANTERN_ENERGY * Lighting.lantern_exposure(player.lantern_point(), level.lit_lamp_points())
 	var solid := Night.veiled_platform_solid(player.raised, player.last_raised_at, now)
 	var alpha := 1.0 if player.raised else (clampf(1.0 - (now - player.last_raised_at) / Tuning.FEEL.veiled_platform_linger_ms, 0.0, 1.0) * 0.65 + 0.35 if solid else 0.0)
 	level.tick(now, alpha)
+	sparks = sparks.filter(func(sp): return now - float(sp.at) < SPARK_MS)
+	spark_layer.queue_redraw()
 	hud.health_ratio = float(player.health) / float(Tuning.ACTION.max_health)
 	hud.energy_ratio = player.energy / float(Tuning.ACTION.max_energy)
 	hud.skills = [
@@ -371,6 +419,21 @@ func _update_presentation() -> void:
 	hud.tick(now)
 
 
+## 鏡頭的目標：拉近後畫面只看得到 600px 高，平常跟著主角上下移，地面留在畫面下方；
+## 頭目戰放在主角和守像中間、y 固定（BossOutro.camera_y），頭目和主角都不會掉進畫面下方那一行字。回傳鏡頭 x
+func _aim_camera() -> float:
+	var p := player.global_position
+	var cam_x := p.x + player.facing * 60.0
+	var boss_falling := BossOutro.falling(boss.defeated_at, now)
+	var boss_view := arena_locked or boss_falling or (boss.active() and p.x > Night.ARENA_LEFT)
+	if boss_view:
+		cam_x = lerpf(p.x, boss.position.x, 0.5)
+	camera.position = Vector2(cam_x, BossOutro.camera_y(boss_view, p.y))
+	# 頭目戰和崩落中鏡頭左邊界鎖在競技場（崩落時不會突然跟著主角往左甩）
+	camera.limit_left = BossOutro.camera_left(arena_locked, boss.defeated_at, now, Night.ARENA_LEFT)
+	return cam_x
+
+
 func _check_hints(x: float) -> void:
 	for i in Night.TUTORIAL_HINTS.size():
 		var hint: Dictionary = Night.TUTORIAL_HINTS[i]
@@ -388,7 +451,7 @@ func _check_talks(x: float) -> void:
 			continue
 		Story.set_flag(_talk_flag(id))
 		player.velocity.x = 0.0
-		dialogue_box.open(Dialogue.new(id, t), now)
+		_open_dialogue(Dialogue.new(id, t))
 		return
 
 
@@ -405,10 +468,7 @@ func _on_dialogue_closed(id: String) -> void:
 
 
 func _new_journey() -> void:
-	Journey.start_at(0)
-	Story.reset()
-	Personality.reset()
-	SaveGame.erase()
+	BossOutro.new_journey()
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -417,6 +477,11 @@ func _unhandled_input(event: InputEvent) -> void:
 		Night.load_night(0)
 		_new_journey()
 		get_tree().reload_current_scene()
+
+
+## 回到站得住的地面（不會回到坑上、石塊裡、深流沙或荊棘上）；same_segment 時只在 x 那段地面裡找
+func _safe_x(x: float, same_segment: bool = false) -> float:
+	return Traversal.safe_ground_x(x, Night.GROUND_SEGMENTS, Night.BLOCKS, Night.QUICKSAND, 70.0, Night.THORN_ROWS, same_segment)
 
 
 func _check_lamps(x: float) -> void:
@@ -455,6 +520,7 @@ func _update_enemies(delta_ms: float) -> void:
 	var body := Rect2(player.global_position.x - 15.0, player.global_position.y - 64.0, 30.0, 64.0)
 	for doll in enemies:
 		if not doll.alive():
+			doll.tick_dead(now)
 			continue
 		if doll.brain.shell_intact:
 			var result: Dictionary = doll.brain.expose_shell(_lit(Vector2(doll.position.x, G - 60.0)), delta_ms, now, Tuning.ACTION.shell_break_light_ms)
@@ -476,6 +542,7 @@ func _update_moths(delta_ms: float) -> void:
 	var body := Rect2(player.global_position.x - 15.0, player.global_position.y - 64.0, 30.0, 64.0)
 	for moth in moths:
 		if not moth.alive():
+			moth.tick_dead(now)
 			continue
 		moth.tick(now, delta_ms, player)
 		if moth.hurt_box().intersects(body) and _hurt_player(Night.MOTH.contact_damage, moth.position.x):
@@ -495,6 +562,9 @@ func _update_boss(delta_ms: float) -> void:
 		var lit := player.raised and player.lantern_point().distance_to(boss.heart_point()) <= raised_radius + 40.0
 		boss.expose(lit, delta_ms, now)
 	boss.tick(now, delta_ms, player)
+	if boss_fall_done_at > 0.0 and now >= boss_fall_done_at:
+		boss_fall_done_at = -1.0
+		_after_boss_fall()
 
 
 func _on_hit_window(step: int) -> void:
@@ -508,13 +578,18 @@ func _on_hit_window(step: int) -> void:
 	var landed := false
 	for doll in enemies:
 		if doll.alive() and doll.hurt_box().intersects(box):
-			landed = _hit_doll(doll, damage, knock) or landed
+			if _hit_doll(doll, damage, knock):
+				_spark(box, doll.hurt_box())
+				landed = true
 	for moth in moths:
 		if moth.alive() and moth.hurt_box().intersects(box):
-			moth.health -= damage
+			moth.damage(damage, now)
+			_spark(box, moth.hurt_box())
 			landed = true
 	if boss.active() and boss.hurt_box().intersects(box):
 		var result := boss.take_hit(damage, now)
+		if result.dealt > 0:
+			_spark(box, boss.hurt_box())
 		landed = landed or result.dealt > 0
 		if result.blocked_by_shell:
 			hud.show_banner("打不動　・　舉燈照門心的夜殼", now, 1200.0)
@@ -536,12 +611,26 @@ func _hit_doll(doll: StrawDoll, damage: int, knock: float) -> bool:
 		hud.show_banner("打不動　・　舉燈照它 1.2 秒", now, 1200.0)
 		return false
 	doll.hit_flash_until = now + 90.0
+	doll.on_hurt(now)
 	doll.knock(signf(doll.position.x - player.global_position.x), knock)
 	if result.killed:
 		_passive_fired(passive.feed("kill", now))
 		player.energy = minf(Tuning.ACTION.max_energy, player.energy + Tuning.FEEL.lamp_shard_energy * doll.brain.arch.lamp_shards)
-		doll.visible = false
+		doll.die(now)
 	return true
+
+
+## 命中那一刻在攻擊框和受擊框交會的地方冒一下火花
+func _spark(attack_box: Rect2, target_box: Rect2) -> void:
+	var at := attack_box.intersection(target_box)
+	var pos := at.get_center() if at.has_area() else target_box.get_center()
+	sparks.append({"pos": pos, "at": now, "rot": fmod(now * 0.37 + pos.x, TAU)})
+
+
+func _draw_sparks(layer: CanvasItem) -> void:
+	for sp in sparks:
+		var t := clampf((now - float(sp.at)) / SPARK_MS, 0.0, 1.0)
+		FxArt.draw_at(layer, "hit_spark", "hot_spot", sp.pos, SPARK_SCALE * lerpf(0.85, 1.0, t), Color(1, 1, 1, 1.0 - t * t), false, float(sp.rot))
 
 
 func _try_starfire() -> void:
@@ -552,6 +641,7 @@ func _try_starfire() -> void:
 	_passive_fired(passive.action("starfire", now))
 	var shot := Starfire.new()
 	shot.position = player.lantern_point()
+	shot.dir = float(player.facing)
 	add_child(shot)
 	starfires.append({"node": shot, "vx": player.facing * Tuning.FEEL.starfire_speed, "born": now})
 
@@ -559,20 +649,25 @@ func _try_starfire() -> void:
 func _update_starfires(delta_ms: float) -> void:
 	var keep: Array = []
 	for shot in starfires:
-		var node: Node2D = shot.node
+		var node: Starfire = shot.node
 		node.position.x += float(shot.vx) * delta_ms / 1000.0
+		if node.light != null:
+			node.light.energy = Lighting.starfire_energy(node.position, level.lit_lamp_points(), player.lantern_point())
 		var box := Rect2(node.position.x - 10.0, node.position.y - 10.0, 20.0, 20.0)
 		var hit := false
 		for doll in enemies:
 			if not hit and doll.alive() and doll.hurt_box().intersects(box):
-				_hit_doll(doll, Tuning.FEEL.starfire_damage, Tuning.FEEL.enemy_knockback_px)
+				if _hit_doll(doll, Tuning.FEEL.starfire_damage, Tuning.FEEL.enemy_knockback_px):
+					_spark(box, doll.hurt_box())
 				hit = true
 		for moth in moths:
 			if not hit and moth.alive() and moth.hurt_box().intersects(box):
-				moth.health -= Tuning.FEEL.starfire_damage
+				moth.damage(Tuning.FEEL.starfire_damage, now)
+				_spark(box, moth.hurt_box())
 				hit = true
 		if not hit and boss.active() and boss.hurt_box().intersects(box):
-			boss.take_hit(Tuning.FEEL.starfire_damage, now)
+			if boss.take_hit(Tuning.FEEL.starfire_damage, now).dealt > 0:
+				_spark(box, boss.hurt_box())
 			hit = true
 		if hit or now - float(shot.born) > 900.0:
 			node.queue_free()
@@ -582,6 +677,9 @@ func _update_starfires(delta_ms: float) -> void:
 
 
 func _hurt_player(amount: int, from_x: float, ignore_invulnerable: bool = false) -> bool:
+	# 頭目崩落的 1.8 秒裡主角不受傷（任務 #14）
+	if BossOutro.protects_player(boss.defeated_at, now):
+		return false
 	if not ignore_invulnerable and player.is_invulnerable(now):
 		# 閃避途中躲掉的攻擊：星辰被動算一次「精準閃避」
 		if player.is_dashing(now):
@@ -613,14 +711,20 @@ func _on_boss_phase(phase: int) -> void:
 
 
 func _on_boss_defeated() -> void:
+	# 倒下當下就存勝利：崩落動畫和結尾對話途中關掉遊戲也不會丟掉（任務 #14）
+	BossOutro.save_victory(Night.index, Night.count())
 	arena_locked = false
 	level.lock_arena(false)
 	level.gate_lit_at = now
 	hud.boss_ratio = -1.0
-	var talks: Dictionary = story.get("talks", {})
-	if talks.has("finale") and not finale_done:
-		# 打倒守門的守像後，先面對這一夜的核心選擇，再結算
-		dialogue_box.open(Dialogue.new("finale", talks.finale), now)
+	boss_fall_done_at = now + EnemyFx.BOSS_FALL_MS
+
+
+func _after_boss_fall() -> void:
+	var talk := BossOutro.outro_talk(story)
+	if talk != "" and not finale_done:
+		# 打倒守門的守像後，先面對這一夜的核心選擇，再結算（選擇旗標和人格分數在選的時候才寫入，結算時存檔）
+		_open_dialogue(Dialogue.new(talk, story.talks[talk]))
 		return
 	_finish_night()
 
@@ -631,13 +735,13 @@ func _finish_night() -> void:
 	var ending: Array = Night.BOSS_LINES.ending.duplicate()
 	if not story.is_empty():
 		ending = Dialogue.summary_lines(story) + ending
-	var reward = Night.def.reward
-	if reward is String and not Journey.has(reward):
-		Journey.grant(reward)
+	# 能力在頭目倒下時已經給了（存勝利那一刻），這裡只顯示
+	var reward := BossOutro.reward_of(Night.index)
+	if reward != "":
 		ending.append("獲得能力　" + Journey.ABILITIES[reward].hint)
 	hud.say(ending, now)
-	Story.set_flag("night_%02d_done" % (Night.index + 1))
-	SaveGame.save(mini(Night.index + 1, Night.count() - 1) if Night.index < Night.count() - 1 else 0)
+	# 結尾走完：記下本夜完成、存成下一夜（含剛剛的選擇旗標、人格分數）
+	BossOutro.save_finished(Night.index, Night.count())
 	if Night.index < Night.count() - 1:
 		var next: Dictionary = Night.all[Night.index + 1]
 		hud.show_center("%s　完\n\n按 Space 前往%s「%s」" % [Night.def.ordinal, next.ordinal, next.area])
@@ -662,7 +766,7 @@ func _on_player_down() -> void:
 		arena_locked = false
 		level.lock_arena(false)
 		camera.limit_left = 0
-	player.respawn(checkpoint_x, now)
+	player.respawn(_safe_x(checkpoint_x), now)
 
 
 ## 自動測試用：沒有人玩的時候，假裝按鍵走完第一夜，讓每條程式路徑都真的跑過一次。
@@ -696,6 +800,9 @@ func _autopilot(frame: int) -> void:
 		var feature_x := _first_feature_x()
 		if feature_x > 0.0:
 			player.global_position = Vector2(feature_x - 220.0, G - 4.0)
+		elif not Night.THORN_ROWS.is_empty():
+			# 沒有地形機關的夜晚（第一夜）改送到第一排荊棘前，拍荊棘和村裡的擺設
+			player.global_position = Vector2(_safe_x(float(Night.THORN_ROWS[0].x) - 200.0), G - 4.0)
 	if shot_dir != "" and frame == 220 and not Night.ENEMY_SPAWNS.is_empty():
 		player.global_position = Vector2(float(Night.ENEMY_SPAWNS[0].x) - 270.0, G - 4.0)
 	# 走得太慢就往前送，確保頭目戰也跑得到
@@ -716,7 +823,7 @@ func _process(_delta: float) -> void:
 	if shot_dir == "" or smoke_total <= 0:
 		return
 	var frame := smoke_total - smoke_frames
-	if frame in SHOT_FRAMES or _doll_in_view():
+	if frame in SHOT_FRAMES or _doll_in_view() or _fx_in_view():
 		if shots_taken.has(frame):
 			return
 		shots_taken[frame] = true
@@ -727,6 +834,40 @@ func _process(_delta: float) -> void:
 
 ## 截圖用：第一次有稻草傀儡走進鏡頭時多截一張，確認它的圖有載入
 var doll_shot_done := false
+## 截圖用：草偶倒地到一半、頭目崩落到一半各截一張
+var fx_shots := {}
+
+
+func _fx_in_view() -> bool:
+	var cx := camera.position.x
+	# 荊棘伸出、存檔燈臺還沒點亮、草偶出手預備、頭目招式預備：各拍一張，確認美術圖都有出現
+	if not fx_shots.has("thorns") and Night.thorns_out(now):
+		for row in Night.THORN_ROWS:
+			if absf(float(row.x) - cx) < 300.0:
+				fx_shots["thorns"] = true
+				return true
+	if not fx_shots.has("lamp") and not dialogue_box.is_open():
+		for stand in Night.LAMP_STANDS:
+			if not level.lit_lamps.has(stand.id) and absf(float(stand.x) - player.global_position.x) < 200.0:
+				fx_shots["lamp"] = true
+				return true
+	if not fx_shots.has("doll_warn"):
+		for doll in enemies:
+			if doll.alive() and now < doll.telegraph_until and now - doll.telegraph_start > 250.0:
+				fx_shots["doll_warn"] = true
+				return true
+	if boss.telegraph_attack != "" and not fx_shots.has("boss_" + boss.telegraph_attack) and boss._telegraph_progress() > 0.6:
+		fx_shots["boss_" + boss.telegraph_attack] = true
+		return true
+	if not fx_shots.has("doll"):
+		for doll in enemies:
+			if doll.died_at >= 0.0 and now - doll.died_at > 320.0 and doll.visible:
+				fx_shots["doll"] = true
+				return true
+	if not fx_shots.has("boss") and boss.defeated_at >= 0.0 and now - boss.defeated_at > 900.0:
+		fx_shots["boss"] = true
+		return true
+	return false
 
 
 func _doll_in_view() -> bool:
@@ -759,7 +900,7 @@ func _update_traversal(delta_ms: float) -> void:
 			hud.show_hint("深流沙　・　會把你吞下去，快跳出來", now)
 		if player.sink >= Traversal.QUICKSAND_SINK_LIMIT_PX:
 			player.sink = 0.0
-			player.global_position = Vector2(float(zone.from) - 60.0 if player.last_safe_x <= float(zone.from) else float(zone.to) + 60.0, G - 4.0)
+			player.global_position = Vector2(_safe_x(Traversal.sink_exit_x(zone, player.last_safe_x)), G - 4.0)
 			player.velocity = Vector2.ZERO
 			_hurt_player(Tuning.ACTION.fall_damage, player.global_position.x, true)
 	# 影偶：閃避撞上裂牆就撞碎

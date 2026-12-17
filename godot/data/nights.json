@@ -26,7 +26,7 @@
   "arena_left": 5120,
   "arena_right": 6400,
   "arena_gate_x": 5180,
-  "boss_x": 6020,
+  "boss_x": 5660,
   "exit_x": 6250,
   "ground": [
    {
@@ -44,7 +44,7 @@
   ],
   "ledges": [
    {
-    "x": 1900,
+    "x": 2330,
     "y": 470,
     "width": 180
    },
@@ -83,7 +83,7 @@
   ],
   "thorns": [
    {
-    "x": 1450,
+    "x": 1544,
     "width": 110
    },
    {
@@ -98,7 +98,7 @@
   "lamps": [
    {
     "id": "moren-lamp",
-    "x": 3400,
+    "x": 3420,
     "name": "守夜人莫倫的燈臺",
     "lines": [
      "莫倫：「前面的蛾會撲向舉起的燈，別一直舉著。」"
@@ -106,7 +106,7 @@
    },
    {
     "id": "gate-lamp",
-    "x": 4860,
+    "x": 4815,
     "name": "石門前的燈臺",
     "lines": [
      "說書人的字跡刻在燈座上：「守門的石頭，只怕光照進它的心。」"
@@ -120,12 +120,12 @@
     "pad_text": "A 跳躍　・　按久一點跳得更高"
    },
    {
-    "x": 1250,
+    "x": 1344,
     "text": "Shift 閃避　・　閃避瞬間不會受傷，可以穿過荊棘",
     "pad_text": "LB 閃避　・　閃避瞬間不會受傷，可以穿過荊棘"
    },
    {
-    "x": 1850,
+    "x": 2042,
     "text": "X 提燈斬　・　連按三下打出三段連擊",
     "pad_text": "X 提燈斬　・　連按三下打出三段連擊"
    },
@@ -161,9 +161,9 @@
      "lamp_shards": 1,
      "star_sand": 3
     },
-    "x": 2250,
-    "home_left": 2080,
-    "home_right": 2520,
+    "x": 2400,
+    "home_left": 2272,
+    "home_right": 2545,
     "scale": 1,
     "look": {
      "texture": "fog-straw-doll-model",
@@ -191,7 +191,7 @@
      "star_sand": 3
     },
     "x": 3760,
-    "home_left": 3560,
+    "home_left": 3580,
     "home_right": 4100,
     "scale": 1,
     "look": {
@@ -221,7 +221,7 @@
     },
     "x": 4500,
     "home_left": 4320,
-    "home_right": 4760,
+    "home_right": 4650,
     "scale": 1.25,
     "look": {
      "texture": "fog-straw-doll-model",
@@ -386,7 +386,7 @@
   "arena_left": 4720,
   "arena_right": 6000,
   "arena_gate_x": 4780,
-  "boss_x": 5620,
+  "boss_x": 5300,
   "exit_x": 5850,
   "ground": [
    {
@@ -449,7 +449,7 @@
    },
    {
     "id": "dune-lamp",
-    "x": 4480,
+    "x": 4580,
     "name": "沙丘上的燈臺",
     "lines": [
      "燈座上的字：「駱駝的鈴響三聲，就是祂要衝過來了。」"
@@ -558,9 +558,9 @@
      "height": 170,
      "tint": 14203278
     },
-    "x": 3850,
+    "x": 3890,
     "home_left": 3710,
-    "home_right": 3990,
+    "home_right": 3960,
     "scale": 1
    },
    {
@@ -588,9 +588,9 @@
      "height": 160,
      "tint": 12625280
     },
-    "x": 4300,
-    "home_left": 4180,
-    "home_right": 4420,
+    "x": 4350,
+    "home_left": 4285,
+    "home_right": 4415,
     "scale": 1.2
    }
   ],
@@ -751,7 +751,7 @@
   "arena_left": 4920,
   "arena_right": 6200,
   "arena_gate_x": 4980,
-  "boss_x": 5820,
+  "boss_x": 5620,
   "exit_x": 6050,
   "ground": [
    {
@@ -819,7 +819,7 @@
   "lamps": [
    {
     "id": "gate-lamp-3",
-    "x": 2350,
+    "x": 2480,
     "name": "沉沙門下的燈臺",
     "lines": [
      "牆上的影子在演一齣戲，演到一半就停了。",
@@ -828,7 +828,7 @@
    },
    {
     "id": "stage-lamp",
-    "x": 4500,
+    "x": 4180,
     "name": "影偶戲台邊的燈",
     "lines": [
      "戲台的布幕寫著：「影子會先動，人才會動。看影子。」"
@@ -905,7 +905,7 @@
     },
     "x": 2200,
     "home_left": 2040,
-    "home_right": 2360,
+    "home_right": 2320,
     "scale": 1
    },
    {
@@ -963,9 +963,9 @@
      "height": 160,
      "tint": 10127016
     },
-    "x": 4700,
-    "home_left": 4560,
-    "home_right": 4840,
+    "x": 4520,
+    "home_left": 4420,
+    "home_right": 4610,
     "scale": 1.25
    }
   ],
@@ -1127,7 +1127,7 @@
   "arena_left": 4920,
   "arena_right": 6200,
   "arena_gate_x": 4980,
-  "boss_x": 5820,
+  "boss_x": 5600,
   "exit_x": 6050,
   "ground": [
    {
@@ -1194,7 +1194,7 @@
    },
    {
     "id": "mirror-lamp",
-    "x": 4400,
+    "x": 4300,
     "name": "鏡廊盡頭的燈臺",
     "lines": [
      "燈座上的字：「她換了一千張臉，最後忘了自己原本長什麼樣。」"
@@ -1300,8 +1300,8 @@
      "tint": 11061456
     },
     "x": 4700,
-    "home_left": 4500,
-    "home_right": 4900,
+    "home_left": 4465,
+    "home_right": 4800,
     "scale": 1.2
    }
   ],
@@ -1463,7 +1463,7 @@
   "arena_left": 5120,
   "arena_right": 6400,
   "arena_gate_x": 5180,
-  "boss_x": 6020,
+  "boss_x": 5790,
   "exit_x": 6250,
   "ground": [
    {
@@ -1527,7 +1527,7 @@
    },
    {
     "id": "star-lamp",
-    "x": 4650,
+    "x": 4600,
     "name": "井底的燈臺",
     "lines": [
      "燈座上的字：「她唱的每一顆星，都是沒回家的人。」"
@@ -1662,15 +1662,15 @@
      "height": 150,
      "tint": 10134760
     },
-    "x": 4800,
-    "home_left": 4640,
-    "home_right": 4960,
+    "x": 4860,
+    "home_left": 4760,
+    "home_right": 4975,
     "scale": 1
    }
   ],
   "moths": [
    {
-    "x": 2100,
+    "x": 2000,
     "y": 300
    },
    {
@@ -1829,7 +1829,7 @@
   "arena_left": 5120,
   "arena_right": 6400,
   "arena_gate_x": 5180,
-  "boss_x": 6020,
+  "boss_x": 5770,
   "exit_x": 6250,
   "ground": [
    {
@@ -1916,7 +1916,7 @@
    },
    {
     "id": "library-lamp",
-    "x": 4600,
+    "x": 4590,
     "name": "藏書樓的燈臺",
     "lines": [
      "燈座上的字：「他寫了一千年，只是捨不得寫最後一個字。」"
@@ -1991,9 +1991,9 @@
      "height": 150,
      "tint": 6974064
     },
-    "x": 2400,
+    "x": 2620,
     "home_left": 2240,
-    "home_right": 2560,
+    "home_right": 2740,
     "scale": 1
    },
    {
@@ -2052,8 +2052,8 @@
      "tint": 9079440
     },
     "x": 4850,
-    "home_left": 4650,
-    "home_right": 5050,
+    "home_left": 4755,
+    "home_right": 5000,
     "scale": 1.25
    }
   ],
@@ -2214,7 +2214,7 @@
   "arena_left": 5520,
   "arena_right": 6800,
   "arena_gate_x": 5580,
-  "boss_x": 6420,
+  "boss_x": 6160,
   "exit_x": 6650,
   "ground": [
    {
@@ -2294,7 +2294,7 @@
   "lamps": [
    {
     "id": "outer-court-lamp",
-    "x": 2650,
+    "x": 2480,
     "name": "外廷的燈",
     "lines": [
      "宮裡的人都醒著，眼睛睜得大大的，卻一動也不動。",
@@ -2304,7 +2304,7 @@
    },
    {
     "id": "throne-lamp",
-    "x": 5300,
+    "x": 5400,
     "name": "王座前的燈臺",
     "lines": [
      "燈座上的字：「說書人留給你最後一盞燈。」"
@@ -2374,9 +2374,9 @@
      "height": 170,
      "tint": 13144170
     },
-    "x": 2650,
-    "home_left": 2470,
-    "home_right": 2830,
+    "x": 2750,
+    "home_left": 2640,
+    "home_right": 2860,
     "scale": 1
    },
    {
@@ -2436,7 +2436,7 @@
     },
     "x": 5100,
     "home_left": 4940,
-    "home_right": 5260,
+    "home_right": 5235,
     "scale": 1.2
    }
   ],
