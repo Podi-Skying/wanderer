@@ -21,6 +21,16 @@ const FOREST_DIR := "res://assets/environment/forest/"
 const GROUND_ART_SCALE := 0.8
 const LEDGE_ART_SCALE := 0.6
 const LAMP_ART_SCALE := 0.45
+## 荊棘、石門、石柱（美術部 assets/fx、assets/environment/gate）
+const THORN_ART_WIDTH := 1004.0
+const GATE_SCALE := 0.5
+const PILLAR_SCALE := 0.58
+## 石門和石柱比守像暗，守像才跳得出來
+const GATE_TINT := Color(0.64, 0.66, 0.66)
+## 石門圖四邊的透明邊
+const GATE_ART_MARGIN := 24.0
+const GATE_LIT_FADE_MS := 1500.0
+var breath_layer: FxLayer
 ## 第二夜起每夜一組 ChatGPT 畫的地面石塊、棧板和燈柱（霧林那組是預設）
 const GROUND_SETS := {1: "desert", 2: "sandgate", 3: "market", 4: "well", 5: "library", 6: "palace"}
 ## 流沙、裂牆、水池、墨鉤、蓮花石塊的 ChatGPT 圖
@@ -66,6 +76,8 @@ func _ready() -> void:
 	if Journey.has("starDive"):
 		for pool in Night.POOLS:
 			_add_body(Rect2(pool.from, G + float(pool.depth), pool.to - pool.from, 40.0), 1, false)
+	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	breath_layer = FxArt.add_layer(self, _draw_lamp_breath, true)
 	arena_wall = _add_body(Rect2(Night.ARENA_LEFT - 30.0, G - 420.0, 40.0, 420.0), 1, false)
 	_set_wall(false)
 	for stand in Night.LAMP_STANDS:
@@ -125,12 +137,14 @@ func light_lamp(id: String) -> void:
 func tick_time(now: float) -> void:
 	thorns_now = now
 	queue_redraw()
+	breath_layer.queue_redraw()
 
 
 func tick(now: float, veiled_solid_alpha: float) -> void:
 	thorns_now = now
 	veiled_alpha = veiled_solid_alpha
 	queue_redraw()
+	breath_layer.queue_redraw()
 
 
 func _draw() -> void:
@@ -146,14 +160,11 @@ func _draw() -> void:
 		var tint := Color(0.75, 0.8, 0.85, 0.16).lerp(Color(1.0, 0.92, 0.75, 0.95), a)
 		_draw_piece("plank_mid", Vector2(platform.x, platform.y), LEDGE_ART_SCALE, platform.width, tint)
 	_draw_terrain_features()
-	# 荊棘
+	# 荊棘：美術部的收起／伸出兩張圖，同畫布同地面線，換圖時位置不用變
 	var out := Night.thorns_out(thorns_now)
 	for row in Night.THORN_ROWS:
-		var count := int(row.width / 14.0)
-		for k in count:
-			var bx: float = row.x + k * 14.0
-			var tip := G - (34.0 if out else 8.0)
-			draw_colored_polygon(PackedVector2Array([Vector2(bx, G), Vector2(bx + 7.0, tip), Vector2(bx + 14.0, G)]), Color8(0x4a, 0x3a, 0x32) if out else Color8(0x2a, 0x26, 0x22))
+		var k := thorn_scale(float(row.width))
+		FxArt.draw_at(self, "thorns_up" if out else "thorns_down", "base_center", Vector2(float(row.x) + float(row.width) / 2.0, G + 2.0), k)
 	# 燈臺：ChatGPT 的燈柱，點亮後換成亮的那張
 	for stand in Night.LAMP_STANDS:
 		var key := "lamp_lit" if lit_lamps.has(stand.id) else "lamp_unlit"
@@ -161,50 +172,54 @@ func _draw() -> void:
 		var tex: Texture2D = art[key]
 		var size := Vector2(float(meta.w), float(meta.h)) * LAMP_ART_SCALE
 		var top_left := Vector2(float(stand.x) - float(meta.base_x) * LAMP_ART_SCALE, G + 4.0 - float(meta.base_y) * LAMP_ART_SCALE)
-		_draw_lamp_light(float(stand.x), lit_lamps.has(stand.id), true)
 		draw_texture_rect(tex, Rect2(top_left, size), false)
-		_draw_lamp_light(float(stand.x), lit_lamps.has(stand.id), false)
-	# 競技場的石牆
+	# 競技場的石牆：石柱圖，朝競技場那一側的柱邊對齊碰撞牆內側
 	if arena_wall.get_collision_layer_value(1):
-		draw_rect(Rect2(Night.ARENA_LEFT - 30.0, G - 420.0, 40.0, 420.0), Color8(0x1c, 0x22, 0x24))
-		draw_rect(Rect2(Night.ARENA_LEFT - 30.0, G - 420.0, 40.0, 420.0), Color(0.78, 0.65, 0.41, 0.5), false, 2.0)
+		FxArt.draw_at(self, "arena_pillar", "base_center", Vector2(pillar_x(), G + 4.0), PILLAR_SCALE, GATE_TINT)
 	_draw_stone_gate()
 
 
-## 頭目身後的石門（暫代圖，等 ChatGPT 的正式美術）
+## 荊棘圖的縮放：伸出版圖案寬 1004，縮到荊棘列的寬度
+static func thorn_scale(row_width: float) -> float:
+	return FxArt.fit_scale(row_width / THORN_ART_WIDTH)
+
+
+## 石柱的底部中心 x：柱身內側（inner_edge_x）對齊碰撞牆朝競技場那一側（ARENA_LEFT + 10）
+static func pillar_x() -> float:
+	var m := FxArt.meta("arena_pillar")
+	return Night.ARENA_LEFT + 10.0 - (float(m.get("inner_edge_x", 227)) - float(FxArt.anchor("arena_pillar", "base_center").x)) * PILLAR_SCALE
+
+
+## 石門的門縫 x：照設計的出口位置，但整扇門（含右邊門柱）要留在世界裡，不被畫面右緣切掉
+static func gate_center_x(exit_x: float, world_width: float) -> float:
+	var m := FxArt.meta("stone_gate")
+	var right_extent := (float(m.get("w", 960)) - GATE_ART_MARGIN - FxArt.anchor("stone_gate", "base_center").x) * GATE_SCALE
+	return minf(exit_x, world_width - right_extent)
+
+
+## 頭目身後的石門：背景層（比守像先畫、壓暗），打倒頭目後發光版在同一個位置淡入
 func _draw_stone_gate() -> void:
-	var gx := Night.STONE_GATE_X
-	var stone := Color8(0x4b, 0x50, 0x4c)
-	var stone_light := Color8(0x5e, 0x63, 0x5d)
-	var moss := Color8(0x4f, 0x5c, 0x3c)
-	for px in [gx - 84.0, gx + 52.0]:
-		draw_rect(Rect2(px, G - 300.0, 32.0, 300.0), stone)
-		draw_rect(Rect2(px - 4.0, G - 312.0, 40.0, 14.0), stone_light)
-		draw_rect(Rect2(px - 4.0, G - 14.0, 40.0, 14.0), stone_light)
-		for k in 5:
-			draw_line(Vector2(px + 3.0, G - 60.0 * (k + 1)), Vector2(px + 29.0, G - 60.0 * (k + 1) + 4.0), Color(0, 0, 0, 0.25), 2.0)
-	draw_rect(Rect2(gx - 100.0, G - 346.0, 200.0, 38.0), stone_light)
-	draw_rect(Rect2(gx - 100.0, G - 312.0, 200.0, 6.0), Color(0, 0, 0, 0.3))
-	for m in [Vector2(gx - 92.0, G - 346.0), Vector2(gx - 30.0, G - 348.0), Vector2(gx + 70.0, G - 345.0)]:
-		draw_circle(m, 10.0, moss)
-		draw_line(m, m + Vector2(2.0, 46.0), moss, 2.0)
-	# 門板
-	var door := Rect2(gx - 52.0, G - 306.0, 104.0, 306.0)
-	draw_rect(door, Color8(0x2c, 0x32, 0x30))
-	var lit := 0.0 if gate_lit_at < 0.0 else clampf((thorns_now - gate_lit_at) / 1500.0, 0.0, 1.0)
-	draw_line(Vector2(gx, G - 306.0), Vector2(gx, G), Color(1.0, 0.8, 0.45, 0.15 + 0.75 * lit), 2.0 + 4.0 * lit)
-	# 沙文：打倒頭目後一行一行亮
-	for row in 7:
-		var row_lit := 0.0
-		if gate_lit_at >= 0.0:
-			row_lit = clampf((thorns_now - gate_lit_at - 800.0 - row * 450.0) / 450.0, 0.0, 1.0)
-		var y := G - 270.0 + row * 36.0
-		var color := Color(0.78, 0.65, 0.41, 0.18).lerp(Color(1.0, 0.86, 0.55, 0.95), row_lit)
-		for side in [-1.0, 1.0]:
-			var x0: float = gx + side * 12.0
-			for c in 3:
-				var cx: float = x0 + side * (c * 12.0)
-				draw_line(Vector2(cx, y), Vector2(cx + side * 7.0, y - 5.0 + (c % 2) * 9.0), color, 1.5)
+	var at := Vector2(gate_center_x(Night.STONE_GATE_X, Night.WIDTH), G + 4.0)
+	FxArt.draw_at(self, "stone_gate", "base_center", at, GATE_SCALE, GATE_TINT)
+	var lit := 0.0 if gate_lit_at < 0.0 else clampf((thorns_now - gate_lit_at) / GATE_LIT_FADE_MS, 0.0, 1.0)
+	if lit > 0.0:
+		FxArt.draw_at(self, "stone_gate_lit", "base_center", at, GATE_SCALE, Color(GATE_TINT, lit))
+
+
+## 存檔燈臺還沒點亮時的呼吸光（相加層）：燈頭一顆星芒、地上一道光條，慢慢明暗
+func _draw_lamp_breath(layer: CanvasItem) -> void:
+	for stand in Night.LAMP_STANDS:
+		if lit_lamps.has(stand.id):
+			continue
+		var a := lamp_breath_alpha(thorns_now)
+		var glow := Color(1.0, 0.78, 0.45, a)
+		FxArt.draw_at(layer, "star_spark", "hot_spot", lamp_glow_point(float(stand.x)), 0.12, glow, false, -PI / 2.0)
+		FxArt.draw_at(layer, "ground_warn", "hot_spot", Vector2(float(stand.x), G + 2.0), 0.22, Color(glow, a * 0.8))
+
+
+## 呼吸光的透明度：0.35 到 0.85 之間，週期約 3.3 秒
+static func lamp_breath_alpha(now: float) -> float:
+	return 0.6 + 0.25 * sin(now / 520.0)
 
 
 ## 點亮的燈臺燈頭位置（提燈曝光補償用）
@@ -278,22 +293,6 @@ func _draw_ground_art(from_x: float, to_x: float) -> void:
 		_draw_piece("stone_left", Vector2(from_x, G), k)
 	if to_x < Night.WIDTH:
 		_draw_piece("stone_right", Vector2(to_x - right_w, G), k)
-
-
-## 燈臺的光：地上一片暖色光斑（畫在燈柱後面），燈頭一圈會呼吸的光暈（畫在燈柱前面）。
-## 存檔燈臺都會呼吸，讓它和背景裡的裝飾燈分得出來；點亮後更亮。
-func _draw_lamp_light(_x: float, _lit: bool, _behind: bool) -> void:
-	# 以前在燈頭和地上畫一圈圈半透明圓當光暈，跟 PointLight2D 疊在一起太亮，也是幾何圖形；
-	# 現在光只交給 PointLight2D（見 _ready 和 tick_lights），燈柱本身的亮圖就是發光的樣子
-	pass
-
-
-func _ellipse(center: Vector2, radii: Vector2, color: Color) -> void:
-	var points := PackedVector2Array()
-	for i in 28:
-		var a := TAU * i / 28.0
-		points.append(center + Vector2(cos(a) * radii.x, sin(a) * radii.y))
-	draw_colored_polygon(points, color)
 
 
 ## 流沙、水池、石牆／裂牆、墨鉤（第二夜起）。先用程式畫，之後換 ChatGPT 的圖。

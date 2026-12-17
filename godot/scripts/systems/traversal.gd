@@ -63,11 +63,17 @@ static func ink_line_launch(from: Vector2, hook) -> Vector2:
 
 
 ## 掉坑或倒下後回來的位置：離 x 最近、確定站得住的地面。
-## 地面段兩端各留 margin、避開擋路的石塊和深流沙；浮空平台（霧中平台會消失）不算。
+## 地面段兩端各留 margin、避開擋路的石塊、深流沙和荊棘（傷害範圍再往外 margin）；浮空平台（霧中平台會消失）不算。
+## same_segment = true 時只在 x 所在的那段地面裡找：掉坑時傳起跳那一側的 x，就不會被放到坑的另一邊（任務 #1）。
 ## 之前直接回到「最後站過的 x」，站過霧中平台的話會被放回坑上，一直摔死。
-static func safe_ground_x(x: float, ground: Array, blocks: Array, sands: Array, margin: float = 70.0) -> float:
+static func safe_ground_x(x: float, ground: Array, blocks: Array, sands: Array, margin: float = 70.0,
+		thorns: Array = [], same_segment: bool = false) -> float:
 	var spans: Array = []
-	for seg in ground:
+	var home := segment_at(x, ground) if same_segment else -1
+	for i in ground.size():
+		if home >= 0 and i != home:
+			continue
+		var seg: Dictionary = ground[i]
 		var a := float(seg.from) + margin
 		var b := float(seg.to) - margin
 		if b > a:
@@ -78,6 +84,9 @@ static func safe_ground_x(x: float, ground: Array, blocks: Array, sands: Array, 
 	for sand in sands:
 		if sand.get("deep", false):
 			cuts.append([float(sand.from) - margin, float(sand.to) + margin])
+	for row in thorns:
+		# 荊棘的傷害範圍是 x - 10 到 x + width + 10（main.gd _check_thorns）
+		cuts.append([float(row.x) - THORN_REACH - margin, float(row.x) + float(row.width) + THORN_REACH + margin])
 	for cut in cuts:
 		var next: Array = []
 		for span in spans:
@@ -89,6 +98,9 @@ static func safe_ground_x(x: float, ground: Array, blocks: Array, sands: Array, 
 			if cut[1] < span[1]:
 				next.append([cut[1], span[1]])
 		spans = next
+	if spans.is_empty() and home >= 0:
+		# 起跳那一段整段都不安全（不應該發生）：退回不限地面段
+		return safe_ground_x(x, ground, blocks, sands, margin, thorns, false)
 	var best := x
 	var best_d := INF
 	for span in spans:
@@ -97,3 +109,27 @@ static func safe_ground_x(x: float, ground: Array, blocks: Array, sands: Array, 
 			best_d = absf(c - x)
 			best = c
 	return best
+
+
+## 荊棘傷害範圍超出圖的寬度（main.gd _check_thorns 的 ±10）
+const THORN_REACH := 10.0
+
+
+## x 在第幾段地面上（坑上、水池上回傳 -1）
+static func segment_at(x: float, ground: Array) -> int:
+	for i in ground.size():
+		if x >= float(ground[i].from) and x <= float(ground[i].to):
+			return i
+	return -1
+
+
+## 站的是地面本身（不是棧板、霧中平台、石塊頂、水池底）：高度在地面線上、x 在某段地面裡
+static func on_ground(pos: Vector2, ground: Array, ground_top: float) -> bool:
+	return absf(pos.y - ground_top) <= 8.0 and segment_at(pos.x, ground) >= 0
+
+
+## 被深流沙吞下去後要回到的 x：從哪一側走進來就回到那一側外面（之後還要再過一次 safe_ground_x）。
+## 走進流沙的第一格還會記到流沙裡的 x，所以用流沙中線判斷是哪一側
+static func sink_exit_x(zone: Dictionary, entered_x: float) -> float:
+	var mid := (float(zone.from) + float(zone.to)) / 2.0
+	return float(zone.from) - 60.0 if entered_x <= mid else float(zone.to) + 60.0

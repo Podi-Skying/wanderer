@@ -10,6 +10,11 @@ const WALK_PATH := "res://assets/enemies/straw-doll-walk.png"
 const WALK_FRAMES := 8
 const WALK_FOOT_X := 0.392
 const LOOK_HEIGHT := 150.0
+## 特效圖（assets/fx）：死亡稻草、夜殼環、出手預警
+const SCRAPS_SCALE := 0.25
+const NIGHT_SHELL_RADIUS := 182.0
+const WARN_SCALE := 0.3
+var glow_layer: FxLayer
 
 var brain: EnemyBrain
 var home_left := 0.0
@@ -84,7 +89,11 @@ func _ready() -> void:
 	sprite.modulate = tint
 	if brain.arch.shelled:
 		sprite.modulate = tint * Color8(0x9f, 0xb0, 0xb4)
+	# 精靈畫在節點自己的 _draw 底下，夜殼、稻草、血條才在身體前面
+	sprite.show_behind_parent = true
 	add_child(sprite)
+	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	glow_layer = FxArt.add_layer(self, _draw_glow, true)
 
 
 func alive() -> bool:
@@ -125,6 +134,7 @@ func tick(now: float, delta_ms: float, player: Player) -> Array:
 	var base := (Color8(0x9f, 0xb0, 0xb4) if brain.shell_intact else Color.WHITE) * tint
 	sprite.modulate = Color(1.0, 0.55, 0.5) if red else base
 	queue_redraw()
+	glow_layer.queue_redraw()
 	return result.events
 
 
@@ -210,6 +220,7 @@ func tick_dead(now: float) -> bool:
 	sprite.scale = Vector2(_base_scale * float(d.sx) * _death_face, _base_scale * float(d.sy))
 	sprite.modulate = Color(tint.r * 0.8, tint.g * 0.78, tint.b * 0.74, float(d.alpha))
 	queue_redraw()
+	glow_layer.queue_redraw()
 	return true
 
 
@@ -217,31 +228,35 @@ func knock(direction: float, px: float) -> void:
 	push_velocity = direction * px / 0.12
 
 
+## 一般混色：倒地散出的稻草、夜殼、血條（精靈設成 show_behind_parent，這些畫在身體前面）
 func _draw() -> void:
 	if not alive():
-		# 倒地時散出的稻草
 		if died_at >= 0.0 and visible:
-			var since := _now - died_at
-			for bit in EnemyFx.debris(int(position.x) % 97, 10, since, 90.0 * size_scale, look_height * size_scale, EnemyFx.DOLL_DEATH_MS):
-				var dir := Vector2(cos(float(bit.rot)), sin(float(bit.rot))) * 9.0 * size_scale
-				var c := Color(0.86, 0.72, 0.42, float(bit.alpha))
-				draw_line(bit.pos - dir, bit.pos + dir, c, 2.0)
+			var t := clampf((_now - died_at) / EnemyFx.DOLL_DEATH_MS, 0.0, 1.0)
+			var h0 := look_height * size_scale
+			# 稻草從身體中心散開、往下飄、淡出
+			var at := Vector2(0, -h0 * 0.5 + 40.0 * size_scale * t)
+			var k := SCRAPS_SCALE * size_scale * lerpf(1.0, 1.1, t)
+			FxArt.draw_at(self, "straw_scraps", "center", at, k, Color(1, 1, 1, 1.0 - t * t), _death_face < 0.0)
 		return
 	var h := look_height * size_scale
-	# 出手預備：腳下亮起一道光，越接近出手越亮
-	if _now < telegraph_until:
-		var span := maxf(1.0, telegraph_until - telegraph_start)
-		var p := clampf((_now - telegraph_start) / span, 0.0, 1.0)
-		var reach: float = brain.arch.hit_reach
-		var dir := float(brain.facing)
-		var x0 := 0.0 if dir > 0 else -reach
-		draw_rect(Rect2(x0, -8.0, reach, 8.0), Color(1.0, 0.7, 0.4, 0.15 + p * 0.45))
 	# 夜殼：一圈淡藍的殼，舉燈照它時越來越亮
 	if brain.shell_intact:
-		var radius := 62.0 * size_scale
-		draw_arc(Vector2(0, -h * 0.5), radius, 0.0, TAU, 40, Color(0.7, 0.85, 0.95, 0.35 + shell_progress * 0.6), 3.0)
-	# 血條
+		var k := 62.0 * size_scale / NIGHT_SHELL_RADIUS
+		FxArt.draw_at(self, "night_shell", "ring_center", Vector2(0, -h * 0.5), k, Color(1, 1, 1, 0.35 + shell_progress * 0.6))
+	# 血條（任務 #12 換圖，這一輪先不動）
 	var ratio := float(brain.health) / float(brain.arch.max_health)
 	if ratio < 1.0:
 		draw_rect(Rect2(-30, -h - 16, 60, 5), Color(0, 0, 0, 0.5))
 		draw_rect(Rect2(-30, -h - 16, 60 * ratio, 5), Color(0.86, 0.45, 0.35))
+
+
+## 相加混色：出手預備時腳下朝出手那一側亮起一道光，越接近出手越亮（不透明度 0.5 起）
+func _draw_glow(layer: CanvasItem) -> void:
+	if not alive() or _now >= telegraph_until:
+		return
+	var span := maxf(1.0, telegraph_until - telegraph_start)
+	var p := clampf((_now - telegraph_start) / span, 0.0, 1.0)
+	var reach: float = brain.arch.hit_reach
+	var dir := 1.0 if brain.facing > 0 else -1.0
+	FxArt.draw_at(layer, "ground_warn", "hot_spot", Vector2(dir * reach / 2.0, 2.0), WARN_SCALE * reach / 130.0, Color(1, 1, 1, lerpf(0.5, 1.0, p)))

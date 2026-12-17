@@ -26,6 +26,8 @@ var jump_count := 0
 var jump_cut_done := false
 var hurt_until := 0.0
 var last_safe_x := 0.0
+## 最後一次站在地面（不是棧板、霧中平台）上的 x：掉坑時回到這一側（任務 #1）
+var last_ground_x := 0.0
 var combo := Combo.new()
 var rig: CatRigView
 var input_locked := false
@@ -58,6 +60,7 @@ func _ready() -> void:
 	rig = CatRigView.new()
 	add_child(rig)
 	last_safe_x = position.x
+	last_ground_x = position.x
 
 
 func lantern_point() -> Vector2:
@@ -90,6 +93,8 @@ func physics_step(now: float, delta: float) -> void:
 		air_dash_used = false
 		if sink <= 0.0:
 			last_safe_x = global_position.x
+			if Traversal.on_ground(global_position, Night.GROUND_SEGMENTS, Night.GROUND_TOP):
+				last_ground_x = global_position.x
 
 	var axis := 0.0
 	var wants_raise := false
@@ -206,6 +211,7 @@ func respawn(x: float, now: float) -> void:
 	invulnerable_until = now + 1200.0
 	combo.reset()
 	last_safe_x = x
+	last_ground_x = x
 
 
 func _update_rig(now: float, dashing: bool) -> void:

@@ -24,6 +24,16 @@ var look_height := LOOK_HEIGHT
 const HEART_RATIO := 0.49
 ## 地面頂端；七夜都是 600（Night.GROUND_TOP）
 const G := 600.0
+## 守像站在 G + 6，本地座標的地面線
+const GROUND_LOCAL := -6.0
+## 特效圖（assets/fx，FxArt）的縮放
+const SLAM_CRACK_SCALE := 0.72
+const NIGHT_SHELL_RADIUS := 182.0
+## 落石、光球落地揚起的灰塵播多久
+const IMPACT_MS := 450.0
+var impacts: Array = []      # {"x", "at", "chips"}
+## 相加混色的特效層（在守像前面）
+var glow_layer: FxLayer
 
 var brain := BossBrain.new(Night.STONE_GATE_BOSS)
 var sprite: Sprite2D
@@ -80,6 +90,8 @@ func _ready() -> void:
 		base_scale = look_height / float(pose_meta.pose_1.base_y)
 		_set_pose("pose_1")
 	add_child(sprite)
+	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	glow_layer = FxArt.add_layer(self, _draw_glow, true)
 
 
 func _set_pose(key: String) -> void:
@@ -160,10 +172,11 @@ func tick(now: float, delta_ms: float, player: Player) -> void:
 		# 有姿勢圖時動作由圖表現，程式的上抬和傾斜只留三成
 		_set_pose(cast_frame(brain.mode, telegraph_attack, now - strike_at, strike_attack))
 		motion = 0.3
-	# 受擊：被打中那一下往後晃、壓扁一點（頭目很重，只有小兵的一半）
+	# 受擊：被打中那一下往後晃、往後仰、壓扁一點（頭目很重，只有小兵的一半）
 	var hp := EnemyFx.hurt_pose(now - hurt_at)
-	sprite.position = Vector2(float(pz.shake) * face - float(hp.shift) * 0.5 * face, -float(pz.lift) * motion)
-	sprite.rotation = float(pz.lean) * face * motion - float(hp.lean) * 0.25 * face
+	var back := hurt_offset(now - hurt_at, face)
+	sprite.position = Vector2(float(pz.shake) * face + float(back.x), -float(pz.lift) * motion)
+	sprite.rotation = float(pz.lean) * face * motion + float(back.rot)
 	sprite.scale = Vector2(base_scale * float(pz.sx) * (1.0 + (float(hp.sx) - 1.0) * 0.5), base_scale * float(pz.sy) * (1.0 + (float(hp.sy) - 1.0) * 0.5))
 	if brain.mode == "defeated":
 		# 崩落：先劇烈震動，再往下沉、變暗，碎石和灰塵在 _draw 裡畫
@@ -173,7 +186,9 @@ func tick(now: float, delta_ms: float, player: Player) -> void:
 		sprite.scale = Vector2(base_scale, base_scale * float(fall.sy))
 		var dim := float(fall.dim)
 		sprite.modulate = Color(tint.r * dim, tint.g * dim, tint.b * dim)
+	impacts = impacts.filter(func(h): return now - float(h.at) < IMPACT_MS)
 	queue_redraw()
+	glow_layer.queue_redraw()
 
 
 ## 頭目的施法姿勢。每招蓄力不同：
@@ -307,6 +322,7 @@ func _update_rocks(now: float, delta_ms: float, player: Player) -> void:
 		rock["y"] += 1400.0 * dt
 		if rock.y >= G - 20.0:
 			rock["done"] = true
+			impacts.append({"x": float(rock.x), "at": now, "chips": true})
 			var p := player.global_position
 			if absf(p.x - float(rock.x)) < 50.0 and p.y > G - 120.0:
 				hurt_player.emit(int(rock.damage), float(rock.x))
@@ -350,118 +366,150 @@ func _update_shots(now: float, player: Player) -> void:
 			continue
 		if now - float(shot.start) >= 520.0:
 			shot["done"] = true
+			impacts.append({"x": float(shot.to), "at": now, "chips": false})
 			var p := player.global_position if player != null else Vector2(-9999, 0)
 			if absf(p.x - float(shot.to)) < 50.0 and p.y > G - 200.0:
 				hurt_player.emit(int(shot.damage), float(shot.to))
 	shots = shots.filter(func(s): return not s.done)
 
 
+## 受擊位移：往背對主角的方向晃、往後仰（face 是守像面向，1 朝右、-1 朝左）
+## 之前 x 和旋轉都乘了負號，被打時反而往主角那邊撲（任務 #13）
+static func hurt_offset(since: float, face: float) -> Dictionary:
+	var hp := EnemyFx.hurt_pose(since)
+	return {"x": float(hp.shift) * 0.5 * face, "rot": float(hp.lean) * 0.25 * face}
+
+
+## 一般混色的特效：落石、霧波、灰塵、碎石（畫在守像後面）
 func _draw() -> void:
 	var origin := -position  # 用世界座標畫
-	var progress := 0.0
-	if telegraph_attack != "":
-		progress = clampf((_now - telegraph_start) / maxf(1.0, telegraph_until - telegraph_start), 0.0, 1.0)
-		_draw_cast_aura(progress)
-	elif _now - strike_at < 260.0:
-		var k := 1.0 - (_now - strike_at) / 260.0
-		draw_arc(Vector2(0, -look_height * 0.5), look_height * (0.55 + 0.5 * (1.0 - k)), 0.0, TAU, 48, Color(1.0, 0.85, 0.6, 0.5 * k), 6.0 * k + 1.0)
-	if telegraph_attack == "slam":
-		var reach: float = Night.STONE_GATE_BOSS.attacks.slam.reach
-		draw_rect(Rect2(-reach, -46.0, reach * 2.0, 40.0), Color(1.0, 0.7, 0.4, 0.12 * progress + 0.05))
-		for i in 6:
-			var x := -reach + reach * 2.0 * (i + 0.5) / 6.0
-			draw_line(Vector2(x, -6), Vector2(x + 18.0 * progress, -14.0 - 10.0 * progress), Color(1.0, 0.7, 0.4, 0.3 + progress * 0.6), 2.0)
-	elif telegraph_attack == "charge":
-		var left := minf(0.0, charge_target - position.x)
-		var right := maxf(0.0, charge_target - position.x)
-		draw_rect(Rect2(left, -76.0, right - left, 70.0), Color(1.0, 0.6, 0.35, 0.08 + progress * 0.22))
-		draw_line(Vector2(left, -8), Vector2(right, -8), Color(1.0, 0.7, 0.4, 0.3 + progress * 0.6), 3.0)
-	elif telegraph_attack == "mist_wave":
-		_draw_ellipse(Vector2(0, -36), Vector2(100.0 + progress * 130.0, 35.0), Color(0.55, 0.57, 0.54, 0.1 + progress * 0.25))
-	for x in volley_marks:
-		_draw_ellipse(Vector2(float(x) + origin.x, -4), Vector2(8.0 + 40.0 * progress, 3.0 + 6.0 * progress), Color(1.0, 0.6, 0.35, 0.2 + 0.45 * progress))
-	for shot in shots:
-		var t := clampf((_now - float(shot.start)) / 520.0, 0.0, 1.0)
-		if _now < float(shot.start):
-			continue
-		var sx := lerpf(float(shot.from), float(shot.to), t) + origin.x
-		var sy := lerpf(G - 220.0, G - 20.0, t) - sin(t * PI) * 180.0 + origin.y
-		draw_circle(Vector2(sx, sy), 18.0, Color(1.0, 0.7, 0.4, 0.35))
-		draw_circle(Vector2(sx, sy), 9.0, Color(1.0, 0.92, 0.75, 0.9))
-		_draw_ellipse(Vector2(float(shot.to) + origin.x, -4), Vector2(48, 9), Color(1.0, 0.6, 0.35, 0.5))
+	var progress := _telegraph_progress()
+	if telegraph_attack == "mist_wave":
+		# 霧波預備：從 0.3 長到 0.6 倍、越來越濃，左右各一張
+		var k := lerpf(0.3, 0.6, progress)
+		var c := Color(1, 1, 1, lerpf(0.35, 0.8, progress))
+		FxArt.draw_at(self, "mist_wave", "base_center", Vector2(30.0, GROUND_LOCAL), k, c)
+		FxArt.draw_at(self, "mist_wave", "base_center", Vector2(-30.0, GROUND_LOCAL), k, c, true)
 	for rock in rocks:
-		var local_x: float = float(rock.x) + origin.x
-		if rock.state == "shadow":
-			_draw_ellipse(Vector2(local_x, -4), Vector2(10.0 + 35.0 * progress, 4.0 + 5.0 * progress), Color(0, 0, 0, 0.25 + 0.35 * progress))
-		else:
-			_draw_ellipse(Vector2(local_x, -4), Vector2(45, 9), Color(0, 0, 0, 0.6))
-			var ry: float = float(rock.y) + origin.y
-			draw_colored_polygon(PackedVector2Array([
-				Vector2(local_x - 26, ry), Vector2(local_x - 8, ry - 24), Vector2(local_x + 22, ry - 14),
-				Vector2(local_x + 26, ry + 12), Vector2(local_x - 14, ry + 20)]), Color8(0x8d, 0x91, 0x8a))
+		if rock.state == "falling":
+			var at := Vector2(float(rock.x) + origin.x, float(rock.y) + origin.y)
+			FxArt.draw_at(self, "fall_rock", "rock_center", at, 0.33)
 	if wave != null:
-		for x in [wave.left, wave.right]:
-			var lx: float = float(x) + origin.x
-			_draw_ellipse(Vector2(lx, -40), Vector2(35, 36), Color(0.55, 0.57, 0.54, 0.45))
-			_draw_ellipse(Vector2(lx, -32), Vector2(20, 23), Color(0.91, 0.96, 0.95, 0.6))
+		FxArt.draw_at(self, "mist_wave", "base_center", Vector2(float(wave.left) + origin.x, GROUND_LOCAL), 0.6, Color(1, 1, 1, 0.8), true)
+		FxArt.draw_at(self, "mist_wave", "base_center", Vector2(float(wave.right) + origin.x, GROUND_LOCAL), 0.6, Color(1, 1, 1, 0.8))
+	for hit in impacts:
+		var t := clampf((_now - float(hit.at)) / IMPACT_MS, 0.0, 1.0)
+		var at := Vector2(float(hit.x) + origin.x, GROUND_LOCAL)
+		FxArt.draw_at(self, "impact_dust", "base_center", at, lerpf(0.3, 0.42, t), Color(1, 1, 1, sin((1.0 - t) * PI * 0.5) * 0.85))
+		if hit.chips:
+			FxArt.draw_at(self, "rock_chips", "center", at + Vector2(0, -20.0 * t - 10.0), 0.3, Color(1, 1, 1, 1.0 - t), int(hit.x) % 2 == 0)
 	if brain.mode == "defeated" and defeated_at >= 0.0:
 		_draw_fall()
+
+
+## 相加混色的特效（畫在守像前面）：砸地裂紋、衝撞和落點預警、光球、門心、夜殼、施法光環
+func _draw_glow(layer: CanvasItem) -> void:
+	var origin := -position
+	var progress := _telegraph_progress()
+	# 預警不透明度從 0.5 起（驗收要求 ≥ 0.5）
+	var warn := Color(1, 1, 1, lerpf(0.5, 1.0, progress))
+	if telegraph_attack != "":
+		_draw_cast_aura(layer, progress)
+	elif _now - strike_at < 260.0:
+		var k := 1.0 - (_now - strike_at) / 260.0
+		FxArt.draw_at(layer, "night_shell", "ring_center", Vector2(0, -look_height * 0.5), lerpf(0.6, 1.0, 1.0 - k), Color(1.0, 0.85, 0.6, 0.5 * k))
+	if telegraph_attack == "slam":
+		var reach: float = Night.STONE_GATE_BOSS.attacks.slam.reach
+		var crack := Color(1.0, 0.85, 0.65, warn.a)
+		FxArt.draw_at(layer, "slam_crack", "center", Vector2(reach / 2.0, GROUND_LOCAL - 4.0), SLAM_CRACK_SCALE, crack)
+		FxArt.draw_at(layer, "slam_crack", "center", Vector2(-reach / 2.0, GROUND_LOCAL - 4.0), SLAM_CRACK_SCALE, crack, true)
+	elif telegraph_attack == "charge":
+		# 衝撞路線上並排幾張地面預警，不拉寬單張
+		for x in charge_marks(0.0, charge_target - position.x):
+			FxArt.draw_at(layer, "ground_warn", "hot_spot", Vector2(float(x), GROUND_LOCAL), 0.3, warn)
+	for x in volley_marks:
+		FxArt.draw_at(layer, "ground_warn", "hot_spot", Vector2(float(x) + origin.x, GROUND_LOCAL), lerpf(0.2, 0.25, progress), warn)
+	for shot in shots:
+		if _now < float(shot.start):
+			continue
+		var t := clampf((_now - float(shot.start)) / 520.0, 0.0, 1.0)
+		var at := shot_point(shot, t) + origin
+		var ahead := shot_point(shot, minf(1.0, t + 0.02)) + origin
+		var dir := (ahead - at).angle() if ahead != at else 0.0
+		FxArt.draw_at(layer, "gold_orb", "hot_spot", at, 0.4, Color.WHITE, false, dir)
+		FxArt.draw_at(layer, "ground_warn", "hot_spot", Vector2(float(shot.to) + origin.x, GROUND_LOCAL), 0.25, Color(1, 1, 1, 0.6 + 0.4 * t))
+	for rock in rocks:
+		var local_x: float = float(rock.x) + origin.x
+		# 落石陰影：還沒有正式的陰影圖，先用地面預警光條，隨預備長大、變亮
+		if rock.state == "shadow":
+			FxArt.draw_at(layer, "ground_warn", "hot_spot", Vector2(local_x, GROUND_LOCAL), lerpf(0.2, 0.3, progress), warn)
+		else:
+			FxArt.draw_at(layer, "ground_warn", "hot_spot", Vector2(local_x, GROUND_LOCAL), 0.3, Color.WHITE)
 	# 門心：亮著的核心；有夜殼時外面一圈殼
 	if active():
 		var heart := Vector2(0, -look_height * HEART_RATIO)
-		draw_circle(heart, 14.0, Color(1.0, 0.75, 0.4, 0.55 if brain.mode != "stagger" else 0.95))
+		FxArt.draw_at(layer, "star_spark", "hot_spot", heart, 0.12, Color(1, 1, 1, 0.55 if brain.mode != "stagger" else 0.95), false, -PI / 2.0)
 		if brain.shell_intact:
-			draw_arc(heart, 40.0, 0.0, TAU, 40, Color(0.7, 0.85, 0.95, 0.35 + shell_progress * 0.6), 4.0)
+			FxArt.draw_at(layer, "night_shell", "ring_center", heart, 40.0 / NIGHT_SHELL_RADIUS, Color(1, 1, 1, 0.35 + shell_progress * 0.6))
+	elif brain.mode == "defeated" and defeated_at >= 0.0:
+		# 崩落：門心的光一閃就熄
+		var fade := clampf(1.0 - (_now - defeated_at) / 500.0, 0.0, 1.0)
+		if fade > 0.0:
+			FxArt.draw_at(layer, "star_spark", "hot_spot", Vector2(0, -look_height * HEART_RATIO), lerpf(0.3, 0.12, fade), Color(1, 1, 1, 0.8 * fade), false, -PI / 2.0)
 
 
-## 蓄力光：身後一圈慢慢變亮的光暈，加上往上飄的火星；顏色跟招式走
-func _draw_cast_aura(p: float) -> void:
+func _telegraph_progress() -> float:
+	if telegraph_attack == "":
+		return 0.0
+	return clampf((_now - telegraph_start) / maxf(1.0, telegraph_until - telegraph_start), 0.0, 1.0)
+
+
+## 光球在第 t（0 到 1）的世界座標：拋物線從頭目飛到落點
+static func shot_point(shot: Dictionary, t: float) -> Vector2:
+	var sx := lerpf(float(shot.from), float(shot.to), t)
+	var sy := lerpf(G - 220.0, G - 20.0, t) - sin(t * PI) * 180.0
+	return Vector2(sx, sy)
+
+
+## 衝撞預警的位置（相對頭目）：沿路線每 130 px 一張，至少兩張、最多六張
+static func charge_marks(from_x: float, to_x: float) -> Array:
+	var length := absf(to_x - from_x)
+	var n := clampi(int(round(length / 130.0)) + 1, 2, 6)
+	var out: Array = []
+	for i in n:
+		out.append(lerpf(from_x, to_x, (float(i) + 0.5) / float(n)))
+	return out
+
+
+## 蓄力光：身後一圈慢慢變亮的夜殼光環，加上往上飄的星火；顏色跟招式走
+func _draw_cast_aura(layer: CanvasItem, p: float) -> void:
 	var col := Color(1.0, 0.72, 0.4)
 	if telegraph_attack == "mist_wave":
 		col = Color(0.75, 0.85, 0.9)
 	elif telegraph_attack == "volley" or telegraph_attack == "rockfall":
 		col = Color(1.0, 0.86, 0.55)
 	var center := Vector2(0, -look_height * 0.52)
-	for i in 4:
-		var r := look_height * (0.32 + 0.1 * i) * (0.8 + 0.3 * p)
-		draw_circle(center, r, Color(col, 0.05 * p))
-	draw_arc(center, look_height * (0.45 + 0.08 * sin(_now / 90.0)), 0.0, TAU, 48, Color(col, 0.25 + 0.5 * p), 2.0 + 3.0 * p)
-	for i in 10:
+	var ring := look_height * (0.45 + 0.03 * sin(_now / 90.0)) / NIGHT_SHELL_RADIUS
+	FxArt.draw_at(layer, "night_shell", "ring_center", center, ring, Color(col, 0.2 + 0.4 * p))
+	for i in 8:
 		var sd := float(i) * 37.0
 		var t := fmod(_now / 900.0 + sd / 100.0, 1.0)
-		var x := sin(sd) * look_height * 0.35
-		var y := -t * look_height * 0.9
-		draw_circle(Vector2(x, y), 3.0 * (1.0 - t) + 1.0, Color(col, (1.0 - t) * p))
+		var at := Vector2(sin(sd) * look_height * 0.35, -t * look_height * 0.9)
+		FxArt.draw_at(layer, "star_spark", "hot_spot", at, 0.05 + 0.03 * (1.0 - t), Color(col, (1.0 - t) * p), false, -PI / 2.0)
 
 
-func _draw_ellipse(center: Vector2, radii: Vector2, color: Color) -> void:
-	var points := PackedVector2Array()
-	for i in 24:
-		var a := TAU * i / 24.0
-		points.append(center + Vector2(cos(a) * radii.x, sin(a) * radii.y))
-	draw_colored_polygon(points, color)
-
-
-## 崩落：門心的光熄掉、石塊從身上剝落、腳邊揚起灰塵
+## 崩落：石塊從身上剝落、腳邊揚起灰塵（門心熄掉在 _draw_glow）
 func _draw_fall() -> void:
 	var since := _now - defeated_at
 	var fall := EnemyFx.boss_fall(since)
-	var heart := Vector2(0, -look_height * HEART_RATIO)
-	var fade := clampf(1.0 - since / 500.0, 0.0, 1.0)
-	if fade > 0.0:
-		draw_circle(heart, 14.0 + 50.0 * (1.0 - fade), Color(1.0, 0.8, 0.5, 0.6 * fade))
 	if since > 200.0:
-		for bit in EnemyFx.debris(7, 14, since - 200.0, box_w * 0.9, look_height, EnemyFx.BOSS_FALL_MS):
-			var p: Vector2 = bit.pos
-			var r := 7.0 + float(int(p.x * 7.0) % 6)
-			var a := float(bit.rot)
-			var pts := PackedVector2Array()
-			for k in 5:
-				var ang := a + TAU * k / 5.0
-				pts.append(p + Vector2(cos(ang), sin(ang)) * r * (0.7 + 0.3 * float(k % 2)))
-			draw_colored_polygon(pts, Color(0.55, 0.57, 0.53, float(bit.alpha)))
+		var i := 0
+		for bit in EnemyFx.debris(7, 6, since - 200.0, box_w * 0.9, look_height, EnemyFx.BOSS_FALL_MS):
+			FxArt.draw_at(self, "rock_chips", "center", bit.pos, 0.2, Color(0.85, 0.86, 0.82, float(bit.alpha)), i % 2 == 0, float(bit.rot) * 0.3)
+			i += 1
 	var dust := float(fall.dust)
 	if dust > 0.0:
-		var a := 0.35 * sin(dust * PI)
+		var a := 0.9 * sin(dust * PI)
 		for side: float in [-1.0, 1.0]:
-			_draw_ellipse(Vector2(side * (box_w * 0.35 + 90.0 * dust), -18.0 - 10.0 * dust), Vector2(60.0 + 60.0 * dust, 18.0 + 12.0 * dust), Color(0.62, 0.62, 0.58, a))
+			var at := Vector2(side * (box_w * 0.35 + 90.0 * dust), GROUND_LOCAL)
+			FxArt.draw_at(self, "impact_dust", "base_center", at, lerpf(0.5, 0.6, dust), Color(1, 1, 1, a), side < 0.0)

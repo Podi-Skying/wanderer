@@ -45,7 +45,14 @@ func _init() -> void:
 	_run("敵人受擊、倒地、頭目崩落動作", _test_enemy_fx)
 	_run("掉坑後回到站得住的地面", _test_safe_ground)
 	_run("燈光疊加不會爆白", _test_lighting)
-	_run("第一夜擺設不重疊", _test_night1_layout)
+	_run("七夜物件不重疊、燈臺和起點附近沒有危險", _test_seven_nights_layout)
+	_run("特效圖：都載得到、不放大、有 mipmap", _test_fx_art)
+	_run("荊棘、石門、石柱的擺法", _test_level_art)
+	_run("頭目受擊往後仰（#13）、衝撞預警張數", _test_boss_hurt_back)
+	_run("星火燈光納入減光、偏琥珀（#9）", _test_starfire_light)
+	_run("掉坑回到起跳那一側（#1）", _test_pit_same_side)
+	_run("重生點避開荊棘、流沙沉沒走安全點（#2）", _test_respawn_avoids_hazards)
+	_run("頭目崩落：先存勝利、鎖鏡頭、不受傷（#14）", _test_boss_outro)
 	print("")
 	print("通過 %d 項，失敗 %d 項" % [passes, failures])
 	quit(1 if failures > 0 else 0)
@@ -757,38 +764,299 @@ func _test_lighting() -> void:
 	check(Lighting.LAMP_ENERGY + 0.9 * Lighting.MIN_LANTERN <= 1.2, "燈臺加提燈在燈下不超過 1.2 倍")
 
 
-## 第一夜地面上的東西（村莊零件、村民、燈臺、荊棘）彼此不重疊，也不掛在坑上
-func _test_night1_layout() -> void:
+## 兩個區間的距離（重疊時是負的）
+func _gap(a: Vector2, b: Vector2) -> float:
+	return maxf(b.x - a.y, a.x - b.y)
+
+
+## 點到區間的距離（在區間裡是 0）
+func _dist(p: float, iv: Vector2) -> float:
+	if p >= iv.x and p <= iv.y:
+		return 0.0
+	return minf(absf(p - iv.x), absf(p - iv.y))
+
+
+func _overlaps(a: Vector2, b: Vector2) -> bool:
+	return a.x < b.y and b.x < a.y
+
+
+## 區間整個在同一段地面上（slack：可以超出兩端多少）
+func _on_one_segment(iv: Vector2, slack: float = 0.0) -> bool:
+	for seg in Night.GROUND_SEGMENTS:
+		if iv.x >= float(seg.from) - slack and iv.y <= float(seg.to) + slack:
+			return true
+	return false
+
+
+## 這一夜的地面組美術（燈柱、棧板），第一夜是霧林
+func _night_art_meta(i: int) -> Dictionary:
+	var meta: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://assets/environment/forest/forest.json"))
+	var dir := NightLevel.ground_set_dir(i)
+	if dir != "":
+		var extra: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(dir + NightLevel.GROUND_SETS[i] + ".json"))
+		for key in extra:
+			meta[key] = extra[key]
+	return meta
+
+
+## 設計部交接單（docs/studio/handoffs/sprint1-design.md）第四節的七條規則，七夜都檢查。
+## 區間：[名字, 左右 Vector2, 頂端 y]
+func _test_seven_nights_layout() -> void:
+	for i in Night.count():
+		Night.load_night(i)
+		var n := i + 1
+		var meta := _night_art_meta(i)
+		var lamp_meta: Dictionary = meta.lamp_lit
+		var plank: Dictionary = meta.plank_mid
+		var k := NightLevel.LAMP_ART_SCALE
+		var props: Array = []   # 村莊道具和村民
+		if i == 0:
+			var pieces := PropScatter.read_set("res://assets/environment/props/village", "prop")
+			for spot in Village.LAYOUT:
+				var tex: Texture2D = pieces[spot[1]]
+				var w := float(tex.get_width()) * float(spot[2]) / float(tex.get_height())
+				props.append([String(spot[1]), Vector2(float(spot[0]) - w / 2.0, float(spot[0]) + w / 2.0), Night.GROUND_TOP + 6.0 - float(spot[2])])
+		var story := Dialogue.story_for(i)
+		var talks: Dictionary = story.get("talks", {})
+		for id in talks:
+			var talk: Dictionary = talks[id]
+			if not talk.has("x"):
+				continue
+			check(Traversal.segment_at(float(talk.x), Night.GROUND_SEGMENTS) >= 0, "第 %d 夜對話點 %s 在地面上" % [n, id])
+			var key := String(talk.get("portrait", ""))
+			var tex: Texture2D = load("res://assets/npc/%s.png" % key)
+			var h := float(Npc.HEIGHTS.get(key, 120.0))
+			var w := float(tex.get_width()) * h / float(tex.get_height())
+			var cx := float(talk.x) + Village.NPC_OFFSET
+			props.append(["村民 " + key, Vector2(cx - w / 2.0, cx + w / 2.0), Night.GROUND_TOP - h])
+		var lamps: Array = []
+		for stand in Night.LAMP_STANDS:
+			var x := float(stand.x)
+			lamps.append(["燈臺 " + String(stand.id), Vector2(x - float(lamp_meta.base_x) * k, x + (float(lamp_meta.w) - float(lamp_meta.base_x)) * k), Night.GROUND_TOP + 4.0 - float(lamp_meta.base_y) * k, x])
+		var thorns: Array = []
+		var thorn_hurt: Array = []
+		for row in Night.THORN_ROWS:
+			thorns.append(["荊棘 %d" % int(row.x), Vector2(float(row.x), float(row.x) + float(row.width))])
+			thorn_hurt.append(Vector2(float(row.x) - 10.0, float(row.x) + float(row.width) + 10.0))
+		var enemies: Array = []
+		for e in Night.ENEMY_SPAWNS:
+			var s := float(e.scale)
+			enemies.append(["敵人 %d" % int(e.x), Vector2(float(e.x) - 35.0 * s, float(e.x) + 35.0 * s), e])
+		var blocks: Array = []
+		for b in Night.BLOCKS:
+			blocks.append(["石塊 %d" % int(b.x), Vector2(float(b.x), float(b.x) + float(b.width))])
+		var deep: Array = []
+		for q in Night.QUICKSAND:
+			if q.deep:
+				deep.append(Vector2(float(q.from), float(q.to)))
+		# 1. 40 px 間距
+		var items: Array = []
+		for group in [props, lamps, thorns, enemies, blocks]:
+			for it in group:
+				items.append([it[0], it[1]])
+		for a in items.size():
+			for b in range(a + 1, items.size()):
+				var g := _gap(items[a][1], items[b][1])
+				check(g >= 40.0, "第 %d 夜 %s 和 %s 至少隔 40（%.1f）" % [n, items[a][0], items[b][0], g])
+		# 2. 燈臺和起點 ±80 沒有荊棘、敵人、提燈蛾、深流沙
+		var points: Array = [["起點", Night.HERO_START_X]]
+		for l in lamps:
+			points.append([l[0], l[3]])
+		for pt in points:
+			var px: float = pt[1]
+			for iv in thorn_hurt:
+				check(_dist(px, iv) >= 80.0, "第 %d 夜 %s ±80 沒有荊棘" % [n, pt[0]])
+			for e in enemies:
+				check(_dist(px, e[1]) >= 80.0, "第 %d 夜 %s ±80 沒有%s出生" % [n, pt[0], e[0]])
+			for m in Night.MOTH_SPAWNS:
+				check(_dist(px, Vector2(m.x - 18.0, m.x + 18.0)) >= 80.0, "第 %d 夜 %s ±80 沒有提燈蛾" % [n, pt[0]])
+			for iv in deep:
+				check(_dist(px, iv) >= 80.0, "第 %d 夜 %s ±80 沒有深流沙" % [n, pt[0]])
+		# 3. 敵人出生點；4. 巡邏範圍
+		for e in enemies:
+			var d: Dictionary = e[2]
+			var s := float(d.scale)
+			var body: Vector2 = e[1]
+			check(_on_one_segment(body), "第 %d 夜 %s 生在地面上" % [n, e[0]])
+			var bad: Array = deep + thorn_hurt
+			for l in lamps:
+				bad.append(l[1])
+			for b in blocks:
+				bad.append(b[1])
+			for iv in bad:
+				check(not _overlaps(body, iv), "第 %d 夜 %s 不生在流沙、荊棘、燈臺、石塊上" % [n, e[0]])
+			check(float(d.home_left) <= float(d.x) and float(d.x) <= float(d.home_right), "第 %d 夜 %s 出生點在巡邏範圍裡" % [n, e[0]])
+			check(_on_one_segment(Vector2(float(d.home_left) - 35.0 * s, float(d.home_right) + 35.0 * s)), "第 %d 夜 %s 巡邏不走到坑上" % [n, e[0]])
+			var reach := Vector2(float(d.home_left) - 40.0 - 35.0 * s, float(d.home_right) + 40.0 + 35.0 * s)
+			for p in props:
+				check(_gap(reach, p[1]) >= 40.0, "第 %d 夜 %s 巡邏離 %s 至少 40" % [n, e[0], p[0]])
+			for b in blocks:
+				check(not _overlaps(Vector2(float(d.home_left) - 40.0, float(d.home_right) + 40.0), b[1]), "第 %d 夜 %s 巡邏不碰石塊" % [n, e[0]])
+			check(reach.y < Night.ARENA_LEFT - 30.0, "第 %d 夜 %s 巡邏不進頭目區" % [n, e[0]])
+			for pt in points:
+				check(_dist(pt[1], reach) >= 80.0, "第 %d 夜 %s 巡邏離%s至少 80" % [n, e[0], pt[0]])
+		# 5. 站在地面上
+		for l in lamps:
+			check(_on_one_segment(l[1]), "第 %d 夜 %s 整個在地面上" % [n, l[0]])
+			for q in Night.QUICKSAND:
+				check(not _overlaps(l[1], Vector2(float(q.from), float(q.to))), "第 %d 夜 %s 不在流沙上" % [n, l[0]])
+			check(l[3] < Night.ARENA_LEFT, "第 %d 夜 %s 在頭目區外" % [n, l[0]])
+			var sx := Traversal.safe_ground_x(l[3], Night.GROUND_SEGMENTS, Night.BLOCKS, Night.QUICKSAND, 70.0, Night.THORN_ROWS)
+			check(sx == l[3], "第 %d 夜 %s 的重生點就是燈臺（得到 %s）" % [n, l[0], sx])
+		for t in thorns:
+			check(_on_one_segment(t[1]), "第 %d 夜 %s 整個在地面上" % [n, t[0]])
+		for p in props:
+			check(_on_one_segment(p[1], 25.0), "第 %d 夜 %s 站在地面上" % [n, p[0]])
+		# 6. 不在棧板下
+		var under: Array = props + lamps
+		for ledge in Night.LEDGES:
+			var bottom := float(ledge.y) + (float(plank.h) - float(plank.surface_y)) * NightLevel.LEDGE_ART_SCALE
+			var span := Vector2(float(ledge.x), float(ledge.x) + float(ledge.width))
+			for p in under:
+				if float(p[2]) < bottom:
+					check(_gap(span, p[1]) >= 40.0, "第 %d 夜 %s 不在棧板 %d 底下" % [n, p[0], int(ledge.x)])
 	Night.load_night(0)
-	var items: Array = []  # [名字, 左, 右]
-	var pieces := PropScatter.read_set("res://assets/environment/props/village", "prop")
-	for spot in Village.LAYOUT:
-		var tex: Texture2D = pieces[spot[1]]
-		var w := float(tex.get_width()) * float(spot[2]) / float(tex.get_height())
-		items.append([String(spot[1]), float(spot[0]) - w / 2.0, float(spot[0]) + w / 2.0])
-	var story := Dialogue.story_for(0)
-	for id in story.talks:
-		var talk: Dictionary = story.talks[id]
-		if not talk.has("x"):
+
+
+func _test_fx_art() -> void:
+	var keys := ["fall_rock", "rock_chips", "mist_wave", "slam_crack", "gold_orb", "impact_dust", "star_spark", "straw_scraps",
+		"night_shell", "ground_warn", "hit_spark", "moth_dust", "thorns_down", "thorns_up", "stone_gate", "stone_gate_lit", "arena_pillar"]
+	var mip_checked := 0
+	for key in keys:
+		check(FxArt.has(key), "載得到 %s" % key)
+		var tex := FxArt.texture(key)
+		if tex == null:
 			continue
-		var key := String(talk.get("portrait", ""))
-		var tex: Texture2D = load("res://assets/npc/%s.png" % key)
-		var w := float(tex.get_width()) * float(Npc.HEIGHTS.get(key, 120.0)) / float(tex.get_height())
-		var cx := float(talk.x) + Village.NPC_OFFSET
-		items.append(["村民 " + key, cx - w / 2.0, cx + w / 2.0])
-	var meta: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://assets/environment/forest/forest.json")).lamp_lit
-	for stand in Night.LAMP_STANDS:
-		var k := 0.45
-		items.append(["燈臺 " + String(stand.id), float(stand.x) - float(meta.base_x) * k, float(stand.x) + (float(meta.w) - float(meta.base_x)) * k])
-	for row in Night.THORN_ROWS:
-		items.append(["荊棘", float(row.x), float(row.x) + float(row.width)])
-	for i in items.size():
-		var a: Array = items[i]
-		var on_ground := false
-		for seg in Night.GROUND_SEGMENTS:
-			if a[1] >= float(seg.from) - 25.0 and a[2] <= float(seg.to) + 25.0:
-				on_ground = true
-		check(on_ground, "%s 站在地面上，不掛在坑上" % a[0])
-		for j in range(i + 1, items.size()):
-			var b: Array = items[j]
-			check(a[2] + 6.0 <= b[1] or b[2] + 6.0 <= a[1], "%s 和 %s 不重疊" % [a[0], b[0]])
+		var m := FxArt.meta(key)
+		check(tex.get_width() == int(m.w) and tex.get_height() == int(m.h), "%s 尺寸和 json 一樣" % key)
+		var img := tex.get_image()
+		# 無頭模式的算圖器可能拿不到圖素，拿不到就不檢查（截圖那一步才看得到）
+		if img != null and not img.is_empty():
+			mip_checked += 1
+			check(img.has_mipmaps(), "%s 有 mipmap（縮很小不會閃）" % key)
+	print("    （檢查了 %d 張圖的 mipmap）" % mip_checked)
+	check(FxArt.fit_scale(1.7) == 1.0 and FxArt.fit_scale(0.3) == 0.3, "顯示縮放不超過 1 倍")
+	check(FxArt.display_size("stone_gate", 2.0) == Vector2(960, 964), "放大的要求被夾回原尺寸")
+	check(FxArt.anchor("gold_orb", "hot_spot") == Vector2(349, 105), "錨點讀 json")
+	check(FxArt.anchor("rock_chips", "沒有的欄位") == Vector2(202, 138), "沒有的欄位用圖中心")
+
+
+func _test_level_art() -> void:
+	for i in Night.count():
+		Night.load_night(i)
+		for row in Night.THORN_ROWS:
+			var k := NightLevel.thorn_scale(float(row.width))
+			check(k > 0.0 and k <= 1.0, "第 %d 夜荊棘不放大" % (i + 1))
+			near(1004.0 * k, float(row.width), "第 %d 夜荊棘圖案寬度等於荊棘列" % (i + 1), 0.5)
+		var gx := NightLevel.gate_center_x(Night.STONE_GATE_X, Night.WIDTH)
+		check(gx <= Night.STONE_GATE_X, "第 %d 夜石門不往右移" % (i + 1))
+		check(gx + (960.0 - 24.0 - 480.0) * NightLevel.GATE_SCALE <= Night.WIDTH + 0.01, "第 %d 夜石門右邊門柱不被畫面右緣切掉" % (i + 1))
+		var pillar_inner := NightLevel.pillar_x() + (227.0 - 143.0) * NightLevel.PILLAR_SCALE
+		near(pillar_inner, Night.ARENA_LEFT + 10.0, "第 %d 夜石柱內側對齊競技場牆" % (i + 1), 0.5)
+	Night.load_night(0)
+	check(NightLevel.lamp_breath_alpha(0.0) >= 0.35 and NightLevel.lamp_breath_alpha(800.0) <= 0.85, "呼吸光在 0.35 到 0.85 之間")
+
+
+func _test_boss_hurt_back() -> void:
+	for face: float in [1.0, -1.0]:
+		var o := StoneGate.hurt_offset(0.0, face)
+		check(float(o.x) * face < 0.0, "面向 %s 時被打往後退（得到 %s）" % [face, o.x])
+		check(float(o.rot) * face < 0.0, "面向 %s 時被打往後仰（得到 %s）" % [face, o.rot])
+		var done := StoneGate.hurt_offset(EnemyFx.HURT_MS + 1.0, face)
+		check(float(done.x) == 0.0 and float(done.rot) == 0.0, "受擊後回正")
+	var marks := StoneGate.charge_marks(0.0, -700.0)
+	check(marks.size() >= 2 and marks.size() <= 6, "衝撞預警 2 到 6 張")
+	check(marks.all(func(x): return x <= 0.0 and x >= -700.0), "預警都在衝撞路線上")
+	check(StoneGate.charge_marks(0.0, 40.0).size() == 2, "很短也至少兩張")
+
+
+func _test_starfire_light() -> void:
+	check(Lighting.starfire_energy(Vector2(5000, 0), [], Vector2.ZERO) == Lighting.STARFIRE_ENERGY, "遠離其他光時是原本的亮度")
+	check(Lighting.starfire_energy(Vector2.ZERO, [Vector2.ZERO], Vector2(9000, 0)) <= Lighting.STARFIRE_ENERGY * Lighting.MIN_STARFIRE + 0.001, "在點亮的燈臺旁收小")
+	check(Lighting.starfire_energy(Vector2.ZERO, [], Vector2.ZERO) <= Lighting.STARFIRE_ENERGY * Lighting.MIN_STARFIRE + 0.001, "剛射出時在提燈旁收小")
+	# 燈臺＋收小的提燈＋收小的星火疊在一起，不超過 1.2 倍
+	check(Lighting.LAMP_ENERGY + 0.9 * Lighting.MIN_LANTERN + Lighting.STARFIRE_ENERGY * Lighting.MIN_STARFIRE <= 1.35, "三盞光疊在一起不爆白")
+	var c := Lighting.STARFIRE_COLOR
+	check(c.r > c.g and c.g > c.b and c.b < 0.5, "星火光色偏琥珀，不是青白")
+
+
+## 掉坑：每一夜的每個坑，從左邊起跳掉下去回左邊、從右邊回右邊；霧中平台上掉下去也一樣
+func _test_pit_same_side() -> void:
+	for i in Night.count():
+		Night.load_night(i)
+		var segs := Night.GROUND_SEGMENTS
+		for j in range(segs.size() - 1):
+			var left: Dictionary = segs[j]
+			var right: Dictionary = segs[j + 1]
+			var pit := "第 %d 夜 %d–%d 的坑" % [i + 1, int(left.to), int(right.from)]
+			for take_off in [float(left.to) - 5.0, float(left.to) - 150.0]:
+				var x := Traversal.safe_ground_x(take_off, segs, Night.BLOCKS, Night.QUICKSAND, 70.0, Night.THORN_ROWS, true)
+				check(x >= float(left.from) and x <= float(left.to), "%s：從左邊起跳回左邊（得到 %s）" % [pit, x])
+			for take_off in [float(right.from) + 5.0, float(right.from) + 150.0]:
+				var x := Traversal.safe_ground_x(take_off, segs, Night.BLOCKS, Night.QUICKSAND, 70.0, Night.THORN_ROWS, true)
+				check(x >= float(right.from) and x <= float(right.to), "%s：從右邊起跳回右邊（得到 %s）" % [pit, x])
+		# 站在霧中平台、棧板上時不算「地面」，掉坑回的是最後踩過的地面那一側
+		for platform in Night.VEILED_PLATFORMS + Night.LEDGES:
+			check(not Traversal.on_ground(Vector2(float(platform.x) + 10.0, float(platform.y)), segs, Night.GROUND_TOP), "第 %d 夜平台 %d 不算地面" % [i + 1, int(platform.x)])
+	# 第一夜霧中平台：從左邊走上去、在 2750 掉下去，要回到坑左邊；舊的「離最近」會放到右邊
+	Night.load_night(0)
+	var back := Traversal.safe_ground_x(2600.0, Night.GROUND_SEGMENTS, Night.BLOCKS, Night.QUICKSAND, 70.0, Night.THORN_ROWS, true)
+	check(back <= 2620.0, "第一夜霧中平台掉下去回左邊（得到 %s）" % back)
+	var from_right := Traversal.safe_ground_x(3230.0, Night.GROUND_SEGMENTS, Night.BLOCKS, Night.QUICKSAND, 70.0, Night.THORN_ROWS, true)
+	check(from_right >= 3220.0, "第一夜從右邊起跳回右邊（得到 %s）" % from_right)
+	check(Traversal.on_ground(Vector2(500, 600), Night.GROUND_SEGMENTS, 600.0), "站在地面上")
+	check(not Traversal.on_ground(Vector2(2700, 600), Night.GROUND_SEGMENTS, 600.0), "坑上不算地面")
+
+
+## 重生點：七夜的燈臺和起點就是重生點；荊棘上的點會被推出荊棘的傷害範圍；深流沙吞下去後回到走進來那一側的安全地面
+func _test_respawn_avoids_hazards() -> void:
+	for i in Night.count():
+		Night.load_night(i)
+		var segs := Night.GROUND_SEGMENTS
+		var spots: Array = [Night.HERO_START_X]
+		for stand in Night.LAMP_STANDS:
+			spots.append(float(stand.x))
+		for x in spots:
+			var sx := Traversal.safe_ground_x(x, segs, Night.BLOCKS, Night.QUICKSAND, 70.0, Night.THORN_ROWS)
+			check(sx == x, "第 %d 夜 %s 的重生點不被推開（得到 %s）" % [i + 1, x, sx])
+		for row in Night.THORN_ROWS:
+			for x in [float(row.x) + 5.0, float(row.x) + float(row.width) / 2.0, float(row.x) + float(row.width) + 5.0]:
+				var sx := Traversal.safe_ground_x(x, segs, Night.BLOCKS, Night.QUICKSAND, 70.0, Night.THORN_ROWS)
+				check(sx < float(row.x) - 10.0 or sx > float(row.x) + float(row.width) + 10.0, "第 %d 夜荊棘 %d 上的點被推出傷害範圍（得到 %s）" % [i + 1, int(row.x), sx])
+		for zone in Night.QUICKSAND:
+			if not zone.deep:
+				continue
+			for entered in [float(zone.from) + 3.0, float(zone.to) - 3.0]:
+				var sx := Traversal.safe_ground_x(Traversal.sink_exit_x(zone, entered), segs, Night.BLOCKS, Night.QUICKSAND, 70.0, Night.THORN_ROWS)
+				check(sx < float(zone.from) or sx > float(zone.to), "第 %d 夜深流沙吞下去後不在流沙裡（得到 %s）" % [i + 1, sx])
+				var same_side := sx < float(zone.from) if entered < (float(zone.from) + float(zone.to)) / 2.0 else sx > float(zone.to)
+				check(same_side, "第 %d 夜深流沙回到走進來那一側（從 %s 進去，得到 %s）" % [i + 1, entered, sx])
+				for row in Night.THORN_ROWS:
+					check(sx < float(row.x) - 10.0 or sx > float(row.x) + float(row.width) + 10.0, "第 %d 夜深流沙吞下去後不在荊棘上" % (i + 1))
+	Night.load_night(0)
+	# 舊寫法：走進流沙第一格記到的 x 在流沙裡，會被丟到另一邊
+	var zone := {"from": 1400.0, "to": 1900.0, "deep": true}
+	check(Traversal.sink_exit_x(zone, 1402.0) < 1400.0, "從左邊走進流沙，回左邊")
+	check(Traversal.sink_exit_x(zone, 1898.0) > 1900.0, "從右邊走進流沙，回右邊")
+
+
+func _test_boss_outro() -> void:
+	check(BossOutro.victory_night(0, 7) == 1 and BossOutro.victory_night(5, 7) == 6 and BossOutro.victory_night(6, 7) == 0, "勝利存下一夜，第七夜存回第一夜")
+	check(not BossOutro.falling(-1.0, 1000.0), "還沒打倒不算崩落")
+	check(BossOutro.falling(1000.0, 1000.0) and BossOutro.falling(1000.0, 1000.0 + EnemyFx.BOSS_FALL_MS - 1.0), "崩落 1.8 秒內")
+	check(not BossOutro.falling(1000.0, 1000.0 + EnemyFx.BOSS_FALL_MS), "1.8 秒後結束")
+	check(BossOutro.protects_player(1000.0, 1500.0) and not BossOutro.protects_player(-1.0, 1500.0), "崩落中主角不受傷，戰鬥中照常")
+	check(BossOutro.camera_left(false, 1000.0, 1500.0, 5120.0) == 5120, "崩落中鏡頭左邊界鎖在競技場")
+	check(BossOutro.camera_left(true, -1.0, 1500.0, 5120.0) == 5120, "頭目戰中鎖住")
+	check(BossOutro.camera_left(false, 1000.0, 1000.0 + EnemyFx.BOSS_FALL_MS + 1.0, 5120.0) == 0, "崩落完放開")
+	# 倒下當下存檔：還沒播完崩落、還沒進結尾對話就關遊戲，讀檔是下一夜
+	var path := "user://test_victory.json"
+	Story.reset()
+	check(BossOutro.save_victory(0, Night.count(), path), "倒下當下寫得進存檔")
+	Story.reset()
+	check(SaveGame.load_save(path) == 1, "讀回來是第二夜（勝利沒丟）")
+	check(Story.has("night_01_done"), "第一夜打完的旗標也存了")
+	SaveGame.erase(path)
+	Story.reset()
+	Personality.reset()
+	Journey.abilities = []

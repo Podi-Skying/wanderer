@@ -34,6 +34,11 @@ var arena_locked := false
 var finished := false
 var finished_at := 0.0
 var dead_until := 0.0
+## 命中火花（assets/fx/hit_spark.png）：{"pos", "at", "rot"}
+var sparks: Array = []
+var spark_layer: FxLayer
+const SPARK_MS := 110.0
+const SPARK_SCALE := 0.2
 ## 提燈的光（和 CanvasModulate 的暗度搭配：單盞光最多把畫面拉回原本亮度，不過曝）
 const LANTERN_ENERGY := 0.9
 ## 頭目崩落動畫播完的時間；播完才接這一夜的結尾對話
@@ -110,6 +115,7 @@ func _ready() -> void:
 	lantern_light.color = Color(1.0, 0.85, 0.6)
 	lantern_light.energy = LANTERN_ENERGY
 	add_child(lantern_light)
+	spark_layer = FxArt.add_layer(self, _draw_sparks, true, 5)
 	var dark := CanvasModulate.new()
 	dark.color = Color(0.46, 0.5, 0.54) * Night.darkness_scale()
 	dark.color.a = 1.0
@@ -314,9 +320,9 @@ func _physics_process(delta: float) -> void:
 
 func _update_world(delta_ms: float) -> void:
 	var p := player.global_position
-	# 掉進坑：扣血，回到最後站穩的地方
+	# 掉進坑：扣血，回到起跳那一側（最後站在地面上的那一段）站得住的地方
 	if p.y > 720.0 + 120.0:
-		player.global_position = Vector2(_safe_x(player.last_safe_x), G - 4.0)
+		player.global_position = Vector2(_safe_x(player.last_ground_x, true), G - 4.0)
 		player.velocity = Vector2.ZERO
 		_hurt_player(Tuning.ACTION.fall_damage, player.global_position.x, true)
 	_check_hints(p.x)
@@ -338,14 +344,15 @@ func _update_presentation() -> void:
 	var p := player.global_position
 	# 拉近後畫面只看得到 600px 高，鏡頭跟著主角上下移，地面留在畫面下方
 	var cam_x := p.x + player.facing * 60.0
-	if arena_locked or (boss.active() and p.x > Night.ARENA_LEFT):
+	var boss_falling := BossOutro.falling(boss.defeated_at, now)
+	if arena_locked or boss_falling or (boss.active() and p.x > Night.ARENA_LEFT):
 		# 頭目戰：鏡頭放在主角和守像中間，兩個都看得到
 		cam_x = lerpf(p.x, boss.position.x, 0.5)
 	camera.position = Vector2(cam_x, clampf(p.y - 90.0, 300.0, 420.0))
 	if village_far:
 		village_far.modulate.a = clampf(1.0 - (cam_x - 1400.0) / 900.0, 0.0, 1.0)
-	if arena_locked:
-		camera.limit_left = int(Night.ARENA_LEFT)
+	# 頭目戰和崩落中鏡頭左邊界鎖在競技場（崩落時不會突然跟著主角往左甩）
+	camera.limit_left = BossOutro.camera_left(arena_locked, boss.defeated_at, now, Night.ARENA_LEFT)
 	lantern_light.position = player.lantern_point()
 	lantern_light.texture_scale = player.light_radius() / 128.0 * 1.25
 	# 曝光補償：靠近點亮的燈臺時，提燈的光自動收小，兩盞光疊在一起不會爆白
@@ -353,6 +360,8 @@ func _update_presentation() -> void:
 	var solid := Night.veiled_platform_solid(player.raised, player.last_raised_at, now)
 	var alpha := 1.0 if player.raised else (clampf(1.0 - (now - player.last_raised_at) / Tuning.FEEL.veiled_platform_linger_ms, 0.0, 1.0) * 0.65 + 0.35 if solid else 0.0)
 	level.tick(now, alpha)
+	sparks = sparks.filter(func(sp): return now - float(sp.at) < SPARK_MS)
+	spark_layer.queue_redraw()
 	hud.health_ratio = float(player.health) / float(Tuning.ACTION.max_health)
 	hud.energy_ratio = player.energy / float(Tuning.ACTION.max_energy)
 	hud.skills = [
@@ -421,9 +430,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		get_tree().reload_current_scene()
 
 
-## 回到站得住的地面（不會回到坑上、石塊裡或深流沙）
-func _safe_x(x: float) -> float:
-	return Traversal.safe_ground_x(x, Night.GROUND_SEGMENTS, Night.BLOCKS, Night.QUICKSAND)
+## 回到站得住的地面（不會回到坑上、石塊裡、深流沙或荊棘上）；same_segment 時只在 x 那段地面裡找
+func _safe_x(x: float, same_segment: bool = false) -> float:
+	return Traversal.safe_ground_x(x, Night.GROUND_SEGMENTS, Night.BLOCKS, Night.QUICKSAND, 70.0, Night.THORN_ROWS, same_segment)
 
 
 func _check_lamps(x: float) -> void:
@@ -520,13 +529,18 @@ func _on_hit_window(step: int) -> void:
 	var landed := false
 	for doll in enemies:
 		if doll.alive() and doll.hurt_box().intersects(box):
-			landed = _hit_doll(doll, damage, knock) or landed
+			if _hit_doll(doll, damage, knock):
+				_spark(box, doll.hurt_box())
+				landed = true
 	for moth in moths:
 		if moth.alive() and moth.hurt_box().intersects(box):
 			moth.damage(damage, now)
+			_spark(box, moth.hurt_box())
 			landed = true
 	if boss.active() and boss.hurt_box().intersects(box):
 		var result := boss.take_hit(damage, now)
+		if result.dealt > 0:
+			_spark(box, boss.hurt_box())
 		landed = landed or result.dealt > 0
 		if result.blocked_by_shell:
 			hud.show_banner("打不動　・　舉燈照門心的夜殼", now, 1200.0)
@@ -557,6 +571,19 @@ func _hit_doll(doll: StrawDoll, damage: int, knock: float) -> bool:
 	return true
 
 
+## 命中那一刻在攻擊框和受擊框交會的地方冒一下火花
+func _spark(attack_box: Rect2, target_box: Rect2) -> void:
+	var at := attack_box.intersection(target_box)
+	var pos := at.get_center() if at.has_area() else target_box.get_center()
+	sparks.append({"pos": pos, "at": now, "rot": fmod(now * 0.37 + pos.x, TAU)})
+
+
+func _draw_sparks(layer: CanvasItem) -> void:
+	for sp in sparks:
+		var t := clampf((now - float(sp.at)) / SPARK_MS, 0.0, 1.0)
+		FxArt.draw_at(layer, "hit_spark", "hot_spot", sp.pos, SPARK_SCALE * lerpf(0.85, 1.0, t), Color(1, 1, 1, 1.0 - t * t), false, float(sp.rot))
+
+
 func _try_starfire() -> void:
 	if now < next_starfire_at or player.energy < Tuning.FEEL.starfire_cost:
 		return
@@ -565,6 +592,7 @@ func _try_starfire() -> void:
 	_passive_fired(passive.action("starfire", now))
 	var shot := Starfire.new()
 	shot.position = player.lantern_point()
+	shot.dir = float(player.facing)
 	add_child(shot)
 	starfires.append({"node": shot, "vx": player.facing * Tuning.FEEL.starfire_speed, "born": now})
 
@@ -572,20 +600,25 @@ func _try_starfire() -> void:
 func _update_starfires(delta_ms: float) -> void:
 	var keep: Array = []
 	for shot in starfires:
-		var node: Node2D = shot.node
+		var node: Starfire = shot.node
 		node.position.x += float(shot.vx) * delta_ms / 1000.0
+		if node.light != null:
+			node.light.energy = Lighting.starfire_energy(node.position, level.lit_lamp_points(), player.lantern_point())
 		var box := Rect2(node.position.x - 10.0, node.position.y - 10.0, 20.0, 20.0)
 		var hit := false
 		for doll in enemies:
 			if not hit and doll.alive() and doll.hurt_box().intersects(box):
-				_hit_doll(doll, Tuning.FEEL.starfire_damage, Tuning.FEEL.enemy_knockback_px)
+				if _hit_doll(doll, Tuning.FEEL.starfire_damage, Tuning.FEEL.enemy_knockback_px):
+					_spark(box, doll.hurt_box())
 				hit = true
 		for moth in moths:
 			if not hit and moth.alive() and moth.hurt_box().intersects(box):
 				moth.damage(Tuning.FEEL.starfire_damage, now)
+				_spark(box, moth.hurt_box())
 				hit = true
 		if not hit and boss.active() and boss.hurt_box().intersects(box):
-			boss.take_hit(Tuning.FEEL.starfire_damage, now)
+			if boss.take_hit(Tuning.FEEL.starfire_damage, now).dealt > 0:
+				_spark(box, boss.hurt_box())
 			hit = true
 		if hit or now - float(shot.born) > 900.0:
 			node.queue_free()
@@ -595,6 +628,9 @@ func _update_starfires(delta_ms: float) -> void:
 
 
 func _hurt_player(amount: int, from_x: float, ignore_invulnerable: bool = false) -> bool:
+	# 頭目崩落的 1.8 秒裡主角不受傷（任務 #14）
+	if BossOutro.protects_player(boss.defeated_at, now):
+		return false
 	if not ignore_invulnerable and player.is_invulnerable(now):
 		# 閃避途中躲掉的攻擊：星辰被動算一次「精準閃避」
 		if player.is_dashing(now):
@@ -626,6 +662,8 @@ func _on_boss_phase(phase: int) -> void:
 
 
 func _on_boss_defeated() -> void:
+	# 倒下當下就存勝利：崩落動畫和結尾對話途中關掉遊戲也不會丟掉（任務 #14）
+	BossOutro.save_victory(Night.index, Night.count())
 	arena_locked = false
 	level.lock_arena(false)
 	level.gate_lit_at = now
@@ -790,7 +828,7 @@ func _update_traversal(delta_ms: float) -> void:
 			hud.show_hint("深流沙　・　會把你吞下去，快跳出來", now)
 		if player.sink >= Traversal.QUICKSAND_SINK_LIMIT_PX:
 			player.sink = 0.0
-			player.global_position = Vector2(float(zone.from) - 60.0 if player.last_safe_x <= float(zone.from) else float(zone.to) + 60.0, G - 4.0)
+			player.global_position = Vector2(_safe_x(Traversal.sink_exit_x(zone, player.last_safe_x)), G - 4.0)
 			player.velocity = Vector2.ZERO
 			_hurt_player(Tuning.ACTION.fall_damage, player.global_position.x, true)
 	# 影偶：閃避撞上裂牆就撞碎
