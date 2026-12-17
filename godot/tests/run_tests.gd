@@ -920,7 +920,7 @@ func _test_seven_nights_layout() -> void:
 				var sx := float(stand.x)
 				var span := Vector2(sx - float(lm.base_x) * k, sx + (float(lm.w) - float(lm.base_x)) * k)
 				var pg := _gap(span, pillar)
-				check(g >= 40.0, "第 %d 夜燈臺 %s（%s）和場地石柱至少隔 40（%.1f）" % [n, stand.id, lamp_key, pg])
+				check(pg >= 40.0, "第 %d 夜燈臺 %s（%s）和場地石柱至少隔 40（%.1f）" % [n, stand.id, lamp_key, pg])
 		# 2. 燈臺和起點 ±80 沒有荊棘、敵人、提燈蛾、深流沙
 		var points: Array = [["起點", Night.HERO_START_X]]
 		for l in lamps:
