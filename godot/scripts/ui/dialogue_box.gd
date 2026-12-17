@@ -363,7 +363,7 @@ func _draw_front() -> void:
 	if _art.has("portrait_ring"):
 		c.draw_texture_rect(_art.portrait_ring, lay.ring, false)
 	if _portrait(key) == null:
-		# 沒有頭像圖：只畫空框，名字首字寫在洞中間（不再用 draw_circle）
+		# 沒有頭像圖：只畫空框，名字首字寫在洞中間（不再用程式畫圓）
 		var col: Color = PORTRAIT_COLORS.get(key.get_slice("_", 0), Color(0.8, 0.78, 0.72))
 		var initial := String(n.get("speaker", "?")).left(1)
 		c.draw_string(font, lay.hole_center + Vector2(-22, 16), initial, HORIZONTAL_ALIGNMENT_LEFT, -1, 44, col)

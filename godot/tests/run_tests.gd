@@ -67,6 +67,7 @@ func _init() -> void:
 	_run("第七夜通關：最終畫面那一刻就清空、從第一夜重來，和按 Space 一樣（QA 複驗 P2）", _test_final_night_reset)
 	_run("受擊閃光降到 0.35、第七夜字幕淡深色底用面板圖（QA 複驗 P3）", _test_flash_and_subtitle_backing)
 	_run("稻草人血條用 bar_short 圖，不用 draw_rect（QA 複驗 P2）", _test_doll_health_bar)
+	_run("HUD 不用程式幾何：條的底和填色取框圖橫桿、刻度是細縫、冷卻是調暗＋從下往上恢復（#19）", _test_hud_art_only)
 	print("")
 	print("通過 %d 項，失敗 %d 項" % [passes, failures])
 	quit(1 if failures > 0 else 0)
@@ -1579,3 +1580,127 @@ func _test_doll_health_bar() -> void:
 		else:
 			check(fills.is_empty(), "沒血不畫填色")
 		check(frame_h > 0.0 and frame_h < 24.0, "框高度小（%s）" % frame_h)
+
+
+## Issue #19：HUD 的生命條、燈火條、頭目血條、刻度、徽章光、冷卻遮罩原本是程式畫的幾何圖形，全部改成美術圖
+func _test_hud_art_only() -> void:
+	# 介面腳本裡沒有畫幾何圖形的呼叫
+	var banned := ["draw_rect(", "draw_line(", "draw_circle(", "draw_polygon(", "draw_colored_polygon(", "draw_arc(", "draw_polyline(", "draw_multiline("]
+	var files := DirAccess.get_files_at("res://scripts/ui")
+	check(files.has("hud.gd") and files.has("dialogue_box.gd"), "介面腳本都在")
+	for f in files:
+		if not f.ends_with(".gd"):
+			continue
+		var code := FileAccess.get_file_as_string("res://scripts/ui/" + f)
+		for word: String in banned:
+			check(code.find(word) < 0, "%s 沒有 %s" % [f, word])
+	var frames: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(Hud.UI_DIR + "frames.json"))
+	var boss := Hud.boss_bar_rect()
+	var bars := [["bar_long", Hud.HEALTH_BAR, []], ["bar_short", Hud.ENERGY_BAR, Hud.ENERGY_TICKS], ["boss_frame", boss, Hud.BOSS_TICKS]]
+	var extents := {}
+	for bar: Array in bars:
+		var key: String = bar[0]
+		var r: Rect2 = bar[1]
+		var ticks: Array = bar[2]
+		var meta: Dictionary = frames[key]
+		var img := Rect2(0, 0, float(meta.w), float(meta.h))
+		var art: Dictionary = Hud.BAR_ART[key]
+		var rail := Rect2(float(art.straight[0]), float(art.rail[0]), float(art.straight[1]) - float(art.straight[0]), float(art.rail[1]))
+		# 填色長度照數值，每段 1 倍取圖（不放大），只取橫桿直段
+		for value in [1.0, 0.73, 0.5, 0.21, 0.05, 0.0]:
+			var parts := Hud.fill_parts(key, r, 0.0, value, ticks)
+			if value <= 0.0:
+				check(parts.is_empty(), "%s 數值 0 不畫填色" % key)
+				continue
+			var row0 := 0.0
+			var lo := INF
+			var hi := -INF
+			var col_h := 0.0
+			for part in parts:
+				var d: Rect2 = part.dest
+				var sr: Rect2 = part.src
+				check(rail.grow(0.01).encloses(sr), "%s 填色取圖在橫桿直段裡（%s）" % [key, sr])
+				check(absf(d.size.x - sr.size.x) < 0.01 and absf(d.size.y - sr.size.y) < 0.01, "%s 填色 1 倍不放大（%s ← %s）" % [key, d, sr])
+				check(r.grow(0.01).encloses(d), "%s 填色在條裡" % key)
+				for t: float in ticks:
+					var tx := r.position.x + r.size.x * t
+					check(not (d.position.x < tx - 0.5 and d.end.x > tx + 0.5), "%s 刻度 %s 那裡斷開" % [key, t])
+				if int(part.row) == 0:
+					row0 += d.size.x
+				if is_equal_approx(d.position.x, r.position.x):
+					col_h += d.size.y
+				lo = minf(lo, d.position.x)
+				hi = maxf(hi, d.end.x)
+			var gaps := 0.0
+			for t: float in ticks:
+				if t < value:
+					gaps += Hud.TICK_GAP
+			near(lo, r.position.x, "%s 填色從左端開始" % key)
+			near(hi, r.position.x + r.size.x * value, "%s 填色右端照數值 %s" % [key, value], 0.05)
+			near(row0, r.size.x * value - gaps, "%s 填色長度照數值 %s" % [key, value], 0.05)
+			near(col_h, r.size.y, "%s 填色上下疊滿條高" % key)
+		# 延遲白條只畫 value 到 trail 那一段
+		var trail := Hud.fill_parts(key, r, 0.4, 0.55, [])
+		var t_lo := INF
+		var t_hi := -INF
+		for part in trail:
+			t_lo = minf(t_lo, part.dest.position.x)
+			t_hi = maxf(t_hi, part.dest.end.x)
+		near(t_lo, r.position.x + r.size.x * 0.4, "%s 白條起點" % key, 0.05)
+		near(t_hi, r.position.x + r.size.x * 0.55, "%s 白條終點" % key, 0.05)
+		# 框：倍率 ≤ 1、等比例、取圖在圖裡、各段接起來沒有空隙
+		var fparts := Hud.frame_parts(key, meta, r.grow(2.0))
+		var box := Rect2()
+		var xs: Array = []
+		for part in fparts:
+			var d: Rect2 = part.dest
+			var sr: Rect2 = part.src
+			check(img.grow(0.01).encloses(sr), "%s 框取圖在圖裡（%s）" % [key, sr])
+			check(d.size.x <= sr.size.x + 0.01 and d.size.y <= sr.size.y + 0.01, "%s 框不放大（%s ← %s）" % [key, d, sr])
+			near(d.size.x / sr.size.x, d.size.y / sr.size.y, "%s 框不變形" % key, 0.001)
+			box = d if box.size == Vector2.ZERO else box.merge(d)
+			xs.append([d.position.x, d.end.x])
+		xs.sort_custom(func(a, b): return a[0] < b[0])
+		for i in range(1, xs.size()):
+			check(float(xs[i][0]) <= float(xs[i - 1][1]) + 0.01, "%s 框各段接起來沒有空隙" % key)
+		check(box.grow(0.01).encloses(r), "%s 框包住條" % key)
+		check(Rect2(0, 0, 1280, 720).encloses(box), "%s 框在畫面裡" % key)
+		extents[key] = box
+	# 左上：生命和燈火的框整組在左上一角（440×130，生命條框右端的菱形到 x 433）
+	check(Rect2(0, 0, 440, 130).encloses(extents.bar_long) and Rect2(0, 0, 440, 130).encloses(extents.bar_short), "生命和燈火在左上一角")
+	# 星辰小圓章在燈火框右端菱形的右邊，不疊在一起
+	var charm_left := Hud.ENERGY_BAR.end.x + Hud.STAR_CHARM_GAP - Hud.STAR_CHARM_CENTER.x * Hud.STAR_CHARM_K + 25.0 * Hud.STAR_CHARM_K
+	check(charm_left >= extents.bar_short.end.x, "星辰圓章不疊在燈火框上（%s ≥ %s）" % [charm_left, extents.bar_short.end.x])
+	# 圓章看得到的上緣（原圖 y 24）在生命條框下橫桿（原圖 bar_long 最後一列不透明 y 47）下面
+	var charm_top := Hud.ENERGY_BAR.get_center().y + Hud.STAR_CHARM_DY - (Hud.STAR_CHARM_CENTER.y - 24.0) * Hud.STAR_CHARM_K
+	var health_k := extents.bar_long.size.y / float(frames.bar_long.h)
+	var rail_bottom := extents.bar_long.position.y + 48.0 * health_k
+	check(charm_top >= rail_bottom, "星辰圓章不碰生命條框（%s ≥ %s）" % [charm_top, rail_bottom])
+	check(Hud.HEALTH_BAR.end.y + 2.0 < Hud.ENERGY_BAR.position.y - 2.0, "生命條和燈火條分開")
+	# 頭目條框不蓋名字、不蓋技能欄
+	var band := Hud.boss_name_band()
+	check(extents.boss_frame.position.y >= band.y - 0.5, "頭目條框在名字下面（%s ≥ %s）" % [extents.boss_frame.position.y, band.y])
+	check(not extents.boss_frame.intersects(Hud.skill_bar_rect()), "頭目條框不蓋技能欄")
+	# 冷卻：調暗＋從下往上恢復原色，取圖和畫面同比例
+	var ir := Hud.skill_slot_rect(0).grow(-2.0)
+	var ts := Vector2(128, 128)
+	var done_cd := Hud.skill_icon_parts(ir, ts, 0.0, true)
+	check(not done_cd.dim and done_cd.bright.dest == ir, "好了：整張原色")
+	var just := Hud.skill_icon_parts(ir, ts, 1.0, true)
+	check(just.dim and just.bright.is_empty(), "剛用掉：整張調暗")
+	var mid := Hud.skill_icon_parts(ir, ts, 0.25, true)
+	check(mid.dim and not mid.bright.is_empty(), "冷卻中：調暗＋恢復一段")
+	near(mid.bright.dest.size.y, ir.size.y * 0.75, "恢復 75%")
+	near(mid.bright.dest.end.y, ir.end.y, "從下往上恢復")
+	near(mid.bright.src.end.y, ts.y, "取圖示下面那一段")
+	near(mid.bright.dest.size.y / mid.bright.src.size.y, ir.size.x / ts.x, "恢復那段不變形")
+	var no_energy := Hud.skill_icon_parts(ir, ts, 0.0, false)
+	check(no_energy.dim and no_energy.bright.is_empty(), "燈火不夠：整張調暗")
+	check(ir.size.x <= ts.x, "技能圖示不放大")
+	# 技能格暗底取石板中間、縮小；徽章燈光取 star_spark 星芒中心、縮小
+	check(Hud.BACKING_SRC.encloses(Hud.SLOT_BACK_SRC) and Hud.SLOT_BACK_SRC.size.x >= 52.0, "技能格暗底取石板、不放大")
+	check(FxArt.has(Hud.GLOW_FX), "徽章燈光圖在")
+	var glow := Hud.medallion_glow(Vector2(58, 56))
+	var fx_size := Vector2(float(FxArt.meta(Hud.GLOW_FX).w), float(FxArt.meta(Hud.GLOW_FX).h))
+	check(Rect2(Vector2.ZERO, fx_size).encloses(glow.src), "徽章燈光取圖在圖裡")
+	check(glow.dest.size.x <= glow.src.size.x and glow.dest.size.y <= glow.src.size.y, "徽章燈光不放大")
