@@ -571,8 +571,12 @@ const TRAIL_TINT := Color(1.0, 0.97, 0.92, 0.85)
 const HEALTH_TINTS := [Color(1.2, 0.62, 0.52), Color(1.1, 0.46, 0.42)]
 const ENERGY_TINTS := [Color(1.15, 0.95, 0.6), Color(1.1, 0.8, 0.42)]
 const BOSS_TINTS := [Color(1.1, 0.78, 0.58), Color(0.98, 0.6, 0.45)]
-## 夜殼藍光：橫桿原本偏暖（藍色頻道只有紅色的六成），藍色要乘到 1.4 才看得出偏藍；最亮那一列約 0.8 × 1.4，只在高光處碰到 1
-const SHELL_TINT := Color(0.7, 0.95, 1.4)
+## 夜殼藍光：橫桿原本偏暖（藍色頻道只有紅色的六成）。第一輪 (0.7, 0.95, 1.4)、透明度 0.6–0.75 疊在赭紅填色上，
+## CI 截圖量出來是偏灰的淡紫（頭目條平均約 128, 106, 100），看不出是藍。改成紅壓到 0.45、藍 1.3，透明度 0.85–0.95：
+## 橫桿最亮那兩列約 (108, 167, 211)、其他列約 (43, 67, 83)，只有零星高光像素的藍色頻道碰到上限
+const SHELL_TINT := Color(0.45, 0.85, 1.3)
+const SHELL_ALPHA := 0.9
+const SHELL_PULSE := 0.05
 ## 徽章裡燈籠的光：用特效圖 star_spark 的星芒中心那一塊（120×120 縮成 30×30）
 const GLOW_FX := "star_spark"
 const GLOW_SRC_HALF := 60.0
@@ -695,7 +699,7 @@ func _draw_layers(c: Control, key: String, r: Rect2, layers: Array, tints: Array
 				"fill":
 					tint = tints[0] if int(part.row) == 0 else tints[1]
 				"shell":
-					tint = Color(SHELL_TINT, 0.6 + 0.15 * sin(_now / 200.0))
+					tint = Color(SHELL_TINT, SHELL_ALPHA + SHELL_PULSE * sin(_now / 200.0))
 			c.draw_texture_rect_region(tex, part.dest, part.src, tint)
 	for part in frame_parts(key, ui_meta[key], r.grow(2.0)):
 		c.draw_texture_rect_region(tex, part.dest, part.src, frame_tint)
