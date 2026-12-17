@@ -136,6 +136,8 @@ var pc_ticks := 0
 var pc_closed_frame := -1
 var pc_closed_now := 0.0
 var pc_frame := 0
+## 最近一次對話框開著的那一格（一般遊玩那次等對話關掉 90 格、HUD 回來後才叫出）
+var pc_dialogue_frame := -1000
 
 
 func _ready() -> void:
@@ -646,7 +648,9 @@ func _open_pause() -> bool:
 	dark_before_pause = dark.color
 	dark.color = Color(dark.color.r * 0.5, dark.color.g * 0.5, dark.color.b * 0.5, 1.0)
 	hud.set_dim(0.45)
-	_dim_layer(dialogue_box, 0.55)
+	hud.set_texts_hidden(true)
+	# 對話框先收起來（面板和暫停的標題牌疊在一起很亂）；對話停在同一句、同一個選項，關掉暫停後原樣出現
+	dialogue_box.visible = false
 	hud.set_gear_shown(false)
 	return true
 
@@ -656,7 +660,8 @@ func _on_pause_closed() -> void:
 	get_tree().paused = false
 	dark.color = dark_before_pause
 	hud.set_dim(1.0)
-	_dim_layer(dialogue_box, 1.0)
+	hud.set_texts_hidden(false)
+	dialogue_box.visible = true
 	for action in MenuFlow.RESUME_GUARD_ACTIONS:
 		Input.action_release(action)
 	dialogue_box.swallow_held()
@@ -727,6 +732,8 @@ func _step_fade_and_display() -> void:
 
 ## 每一格遊戲（自動試玩）看要不要叫出暫停：一般遊玩、對話中、頭目戰中各一次
 func _pause_check_trigger(frame: int) -> void:
+	if dialogue_box.is_open():
+		pc_dialogue_frame = frame
 	# 上一次關掉後還在等「時間接著走」的檢查：先不開下一次
 	if not pause_check or pc_stage != "" or pc_closed_frame >= 0 or get_tree().paused:
 		return
@@ -736,7 +743,8 @@ func _pause_check_trigger(frame: int) -> void:
 		stage = "dialogue"
 	elif boss.active() and boss_rebuild_at < 0.0 and pause_trace.boss == "" and boss.brain.mode != "awakening":
 		stage = "boss"
-	elif frame >= 60 and pause_trace.plain == "" and not dialogue_box.is_open() and not boss.active() and not player.dying:
+	elif frame >= 60 and frame - pc_dialogue_frame >= 90 and pause_trace.plain == "" and not dialogue_box.is_open() \
+			and not boss.active() and not player.dying:
 		stage = "plain"
 	if stage == "":
 		return

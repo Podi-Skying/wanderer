@@ -37,7 +37,7 @@ const SPEEDS := ["慢", "標準", "快"]
 const SLIDERS := ["master", "sfx", "music"]
 ## 畫面上其他固定字（測試對照字型有沒有缺字）
 const UI_STRINGS := ["旅途暫歇", "〈 返回", "還原預設值", "已得到的能力", "還沒有得到能力。打倒每一夜的守夜頭目，就會得到新的能力。",
-	"取消", "開", "關", "%d／2", "Enter 選擇　Esc 返回", "A 選擇　B 返回", "Esc 繼續　・　Enter 選擇", "Start 繼續　・　A 選擇"]
+	"取消", "開", "關", "動作", "鍵盤", "手把", "%d／2", "Enter 選擇　Esc 返回", "A 選擇　B 返回", "Esc 繼續　・　Enter 選擇", "Start 繼續　・　A 選擇"]
 ## 製作名單捲動速度（px／秒），按住確認 3 倍
 const CREDITS_SPEED := 40.0
 
@@ -638,7 +638,7 @@ static func root_row_center(m: String, i: int) -> Vector2:
 static func confirm_layout(has_panel: bool) -> Dictionary:
 	if has_panel:
 		return {"panel": Rect2(340, 190, 600, 340), "title_y": 230.0, "body_y": 286.0, "body_w": 500.0, "btn_y": 460.0}
-	return {"plaque": MenuArt.plaque_rect(640.0, 196.0, 900.0, 0.6), "plaque_k": 0.6, "title_y": 252.0, "body_y": 296.0,
+	return {"plaque": MenuArt.plaque_rect(640.0, 196.0, 900.0, 0.6), "plaque_k": 0.6, "title_y": 292.0, "body_y": 330.0,
 		"body_w": 680.0, "btn_y": 404.0}
 
 
@@ -836,7 +836,7 @@ func _draw_settings(a: float) -> void:
 		var c := tab_center(i, float(lay.tab_y))
 		var on := i == int(p.tab)
 		if on:
-			MenuArt.draw_highlight(self, c, 140.0, 0.5, a * (1.0 if row < 0 else 0.7))
+			MenuArt.draw_highlight(self, c, 200.0, 0.5, a * (1.0 if row < 0 else 0.7))
 		MenuArt.text(self, c, String(tabs[i].name), 24, Color(ON if on else PALE, a), 0, 0 if on else 5)
 	if device != "touch":
 		var keys := ["LB", "RB"] if device == "pad" else ["Q", "E"]
@@ -859,14 +859,14 @@ func _draw_settings(a: float) -> void:
 
 func _draw_button(c: Vector2, label: String, on: bool, a: float) -> void:
 	if on:
-		MenuArt.draw_highlight(self, c, 190.0, 0.5, a)
+		MenuArt.draw_highlight(self, c, 220.0, 0.5, a)
 	MenuArt.text(self, c, label, 22, Color(ON if on else PALE, a), 0, 0 if on else 5)
 
 
 func _draw_setting_row(key: String, y: float, on: bool, a: float) -> void:
 	if on:
-		MenuArt.draw_highlight(self, Vector2(640, y), 860.0, 0.75, 0.35 * a)
-	MenuArt.text(self, Vector2(240, y), String(ROW_NAMES.get(key, key)), 24, Color(INFO if on else PALE, a), -1, 5)
+		MenuArt.draw_highlight(self, Vector2(640, y), 960.0, 0.75, 0.35 * a)
+	MenuArt.text(self, Vector2(270, y), String(ROW_NAMES.get(key, key)), 24, Color(INFO if on else PALE, a), -1, 5)
 	if key in SLIDERS:
 		var v := float(GameSettings.value(key))
 		var track := _slider_track(y)
@@ -874,7 +874,7 @@ func _draw_setting_row(key: String, y: float, on: bool, a: float) -> void:
 		if bar != null:
 			draw_texture_rect(bar, Rect2(track.position, Vector2(316, 29)), false, Color(1, 1, 1, a))
 		MenuArt.draw_knob(self, Vector2(track.position.x + 15.0 + (track.size.x - 30.0) * v / 100.0, y), a)
-		MenuArt.text(self, Vector2(1040, y), "%d" % int(v), 22, Color(INFO, a), 1, 4)
+		MenuArt.text(self, Vector2(1020, y), "%d" % int(v), 22, Color(INFO, a), 1, 4)
 		return
 	var value := _value_text(key)
 	MenuArt.draw_arrow(self, Vector2(700, y), false, a * (1.0 if _can_step(key, -1) else 0.35))
@@ -923,6 +923,11 @@ func _draw_controls(a: float) -> void:
 	MenuArt.text(self, Vector2(640, float(lay.title_y)), "操作說明" if sub == 0 else "已得到的能力", 30, Color(GOLD, a), 0, 6)
 	var y0 := 196.0 if has_panel else 236.0
 	if sub == 0:
+		# 欄名放在標題牌裡（暫代面板下半是空的）
+		var hy := float(lay.tab_y)
+		MenuArt.text(self, Vector2(240, hy), "動作", 18, Color(GOLD, 0.8 * a), -1, 4)
+		MenuArt.text(self, Vector2(520, hy), "鍵盤", 18, Color(GOLD, 0.8 * a), -1, 4)
+		MenuArt.text(self, Vector2(820, hy), "手把", 18, Color(GOLD, 0.8 * a), -1, 4)
 		_draw_control_table(y0, a)
 	else:
 		_draw_abilities(y0, a)

@@ -308,6 +308,14 @@ func _draw_gear(c: Control, font: Font) -> void:
 
 
 ## 暫停時 HUD 整體壓暗（k = 1 還原）
+## 暫停時把地面那行字（提示、字幕、橫幅、中央字、角落字）先藏起來，不和暫停選單的操作提示疊在一起；
+## 字幕計時本來就跟著停，關掉暫停後原樣出現
+func set_texts_hidden(on: bool) -> void:
+	for label in [_hint, _dialogue, _banner, _center, _corner]:
+		if label != null:
+			(label as Label).self_modulate.a = 0.0 if on else 1.0
+
+
 func set_dim(k: float) -> void:
 	for child in get_children():
 		if child is CanvasItem:
