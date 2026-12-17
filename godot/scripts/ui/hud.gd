@@ -396,7 +396,8 @@ const TRAIL_TINT := Color(1.0, 0.97, 0.92, 0.85)
 const HEALTH_TINTS := [Color(1.2, 0.62, 0.52), Color(1.1, 0.46, 0.42)]
 const ENERGY_TINTS := [Color(1.15, 0.95, 0.6), Color(1.1, 0.8, 0.42)]
 const BOSS_TINTS := [Color(1.1, 0.78, 0.58), Color(0.98, 0.6, 0.45)]
-const SHELL_TINT := Color(0.7, 0.85, 0.95)
+## 夜殼藍光：橫桿原本偏暖（藍色頻道只有紅色的六成），藍色要乘到 1.4 才看得出偏藍；最亮那一列約 0.8 × 1.4，只在高光處碰到 1
+const SHELL_TINT := Color(0.7, 0.95, 1.4)
 ## 徽章裡燈籠的光：用特效圖 star_spark 的星芒中心那一塊（120×120 縮成 30×30）
 const GLOW_FX := "star_spark"
 const GLOW_SRC_HALF := 60.0
@@ -434,12 +435,15 @@ func _draw_vitals(c: Control) -> void:
 	# 星辰被動：燈火條右邊的小圓章（美術部 star_charm.png）。底是暗的整顆，集氣時由下往上亮起來，發動時整顆亮、微微閃
 	if star_ratio >= 0.0 and ui.has("star_charm"):
 		_draw_star_charm(c, Vector2(e.end.x + STAR_CHARM_GAP, e.get_center().y + STAR_CHARM_DY))
-	# 拿到的旅程能力：小圓章（沒有圖的能力不畫）
-	for i in abilities.size():
-		var at := Vector2(e.position.x + 10.0 + i * 30.0, 98)
-		var badge := "ability_" + String(abilities[i])
-		if ui.has(badge):
-			c.draw_texture_rect(ui[badge], Rect2(at - Vector2(13, 13), Vector2(26, 26)), false)
+	# 拿到的旅程能力：小圓章（影偶、星潛還沒有圖，先不畫；有圖的依序排，中間不留空位）
+	var slot_i := 0
+	for id in abilities:
+		var badge := "ability_" + String(id)
+		if not ui.has(badge):
+			continue
+		var at := Vector2(e.position.x + 10.0 + slot_i * 30.0, 98)
+		c.draw_texture_rect(ui[badge], Rect2(at - Vector2(13, 13), Vector2(26, 26)), false)
+		slot_i += 1
 
 
 ## 徽章燈光：star_spark 星芒中心的一塊（hot_spot）縮小畫在燈籠上（純計算，測試用）
@@ -631,7 +635,7 @@ func _draw_boss_bar(c: Control, font: Font) -> void:
 	var r := boss_bar_rect()
 	_bar(c, "boss_frame", r, boss_ratio, _boss_trail, BOSS_TINTS, BOSS_TICKS)
 	if boss_shell and ui.has("boss_frame"):
-		var shell := Color(SHELL_TINT, 0.45 + 0.15 * sin(_now / 200.0))
+		var shell := Color(SHELL_TINT, 0.6 + 0.15 * sin(_now / 200.0))
 		for part in fill_parts("boss_frame", r, 0.0, boss_ratio, BOSS_TICKS):
 			c.draw_texture_rect_region(ui.boss_frame, part.dest, part.src, shell)
 	c.draw_string(font, Vector2(r.position.x, r.position.y - 34), boss_name, HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 20, Color(0.97, 0.92, 0.82))
