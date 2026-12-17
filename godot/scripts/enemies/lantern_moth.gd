@@ -2,6 +2,14 @@ class_name LanternMoth
 extends Node2D
 ## 提燈蛾：撲向舉起的燈，不舉燈時在原地繞圈。
 
+## ChatGPT 畫的六格振翅（朝右），有就用，沒有照舊用程式畫
+const FLAP_PATH := "res://assets/enemies/lantern-moth-flap.png"
+const FLAP_FRAMES := 6
+const FLAP_SCALE := 0.42
+const FLAP_MS := 60.0
+static var _flap: Texture2D = null
+var _face := 1.0
+
 var home := Vector2.ZERO
 var health := 12
 var _t := 0.0
@@ -21,7 +29,10 @@ func tick(now: float, delta_ms: float, player: Player) -> void:
 	if not alive():
 		return
 	_t = now
+	var before := position.x
 	position = EnemyBrain.step_moth(position, home, player.lantern_point(), player.raised, delta_ms, now)
+	if absf(position.x - before) > 0.05:
+		_face = signf(position.x - before)
 	queue_redraw()
 
 
@@ -32,6 +43,19 @@ func hurt_box() -> Rect2:
 ## 拍翅：前翅後翅一起往上收再展開，翅膀上有一顆眼紋；身體有節，觸角跟著晃，肚子透出燈光
 func _draw() -> void:
 	if not alive():
+		return
+	if _flap == null and ResourceLoader.exists(FLAP_PATH):
+		_flap = load(FLAP_PATH)
+	if _flap != null:
+		var fw := float(_flap.get_width()) / FLAP_FRAMES
+		var fh := float(_flap.get_height())
+		var frame := int(_t / FLAP_MS) % FLAP_FRAMES
+		var lift := sin(_t / 110.0) * 2.5
+		draw_circle(Vector2(0, 8), 18.0, Color(1.0, 0.8, 0.45, 0.14 + 0.06 * sin(_t / 120.0)))
+		draw_set_transform(Vector2(0, lift), 0.0, Vector2(_face, 1.0))
+		var size := Vector2(fw, fh) * FLAP_SCALE
+		draw_texture_rect_region(_flap, Rect2(-size / 2.0, size), Rect2(frame * fw, 0, fw, fh))
+		draw_set_transform(Vector2.ZERO)
 		return
 	var flap := 0.5 + 0.5 * sin(_t / 55.0)          # 0 收起，1 展開
 	var bob := sin(_t / 55.0) * 2.5

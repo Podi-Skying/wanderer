@@ -486,6 +486,21 @@ func _test_prop_scatter() -> void:
 		check(PropScatter.read_set("res://assets/environment/props/" + set_name, "prop").size() >= 4, "中景零件組 %s" % set_name)
 	for key in ["quicksand", "crack_wall", "pool", "hook", "lotus_block"]:
 		check(ResourceLoader.exists(NightLevel.MECH_DIR + key + ".png"), "機關圖 %s" % key)
+	var walk: Texture2D = load(StrawDoll.WALK_PATH)
+	check(walk != null and walk.get_width() % StrawDoll.WALK_FRAMES == 0, "草偶走路八格等寬")
+	var flap: Texture2D = load(LanternMoth.FLAP_PATH)
+	check(flap != null and flap.get_width() % LanternMoth.FLAP_FRAMES == 0, "燈蛾振翅六格等寬")
+	var frames = JSON.parse_string(FileAccess.get_file_as_string(Hud.UI_DIR + "frames.json"))
+	var frames_ok := frames is Dictionary
+	for key in ["medallion", "bar_long", "bar_short", "boss_frame", "slot"]:
+		frames_ok = frames_ok and frames.has(key) and ResourceLoader.exists(Hud.UI_DIR + key + ".png")
+	for key in ["bar_long", "bar_short", "boss_frame"]:
+		frames_ok = frames_ok and frames[key].gap is Array and frames[key].inner is Array
+	check(frames_ok, "介面框五件，長條框有上下空隙和左右邊界")
+	for icon in Hud.SKILL_ICONS:
+		check(ResourceLoader.exists(Hud.UI_DIR + "skill_%d.png" % Hud.SKILL_ICONS[icon]), "技能圖示 %s" % icon)
+	for id in Hud.ABILITY_ICONS:
+		check(Journey.ABILITIES.has(id) and ResourceLoader.exists(Hud.UI_DIR + "ability_%d.png" % Hud.ABILITY_ICONS[id]), "能力圖示 %s" % id)
 	var trunks := PropScatter.read_set("res://assets/environment/forest/props", "trunk")
 	check(trunks.size() == 7, "樹幹組 7 根：%d" % trunks.size())
 	check(StrawDoll.texture_for("no-such-enemy") == StrawDoll.TEXTURE_PATH, "還沒有圖的敵人借草偶圖")
