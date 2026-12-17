@@ -79,6 +79,13 @@ jobs:
             timeout 300 xvfb-run -a -s "-screen 0 1280x720x24" godot --path godot --rendering-driver opengl3 --fixed-fps 60 -- --smoke-frames=900 --night=$n "--shot-dir=$PWD/shots$n" 2>&1 | tail -3
             python3 .github/scripts/shots_montage.py shots$n n$n-
           done
+          # 地形巡禮（Sprint 3 程式部第三輪 B）：七夜各看一次流沙、裂牆、蓮花石台、墨池、墨鉤、競技場石柱＋落石陰影、門（未亮／發亮）
+          for n in 1 2 3 4 5 6 7; do
+            mkdir -p "$PWD/tour$n"
+            timeout 300 xvfb-run -a -s "-screen 0 1280x720x24" godot --path godot --rendering-driver opengl3 --fixed-fps 60 -- --smoke-frames=380 --night=$n --terrain-tour "--shot-dir=$PWD/tour$n" 2>&1 | grep -E "SMOKE|SCRIPT ERROR|Parse Error" || true
+            ls "tour$n"
+            python3 .github/scripts/shots_montage.py tour$n t$n-
+          done
 
       - name: 匯出網頁版
         run: |

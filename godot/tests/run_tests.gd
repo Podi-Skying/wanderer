@@ -526,8 +526,9 @@ func _test_prop_scatter() -> void:
 		check(ResourceLoader.exists("res://assets/environment/far/night%d.jpg" % (i + 1)), "第%d夜有自己的遠景" % (i + 1))
 	for set_name in ["caravan", "sandgate", "market", "well", "library", "palace"]:
 		check(PropScatter.read_set("res://assets/environment/props/" + set_name, "prop").size() >= 4, "中景零件組 %s" % set_name)
-	for key in ["quicksand", "crack_wall", "pool", "hook", "lotus_block"]:
-		check(ResourceLoader.exists(NightLevel.MECH_DIR + key + ".png"), "機關圖 %s" % key)
+	var mech_meta := NightLevel.read_mech_meta()
+	for key in NightLevel.MECH_KEYS:
+		check(mech_meta.has(key) and ResourceLoader.exists(NightLevel.MECH_DIR + key + ".png"), "機關圖 %s" % key)
 	check(StoneGate.cast_frame("idle", "", 9999.0, "") == "pose_1", "石門守像平常待機")
 	check(StoneGate.cast_frame("idle", "slam", 9999.0, "") == "pose_2", "砸地蓄力舉拳")
 	check(StoneGate.cast_frame("idle", "rockfall", 9999.0, "") == "pose_4", "落石蓄力石頭浮起")
@@ -954,7 +955,10 @@ func _test_seven_nights_layout() -> void:
 
 func _test_fx_art() -> void:
 	var keys := ["fall_rock", "rock_chips", "mist_wave", "slam_crack", "gold_orb", "impact_dust", "star_spark", "straw_scraps",
-		"night_shell", "ground_warn", "hit_spark", "moth_dust", "thorns_down", "thorns_up", "stone_gate", "stone_gate_lit", "arena_pillar"]
+		"night_shell", "ground_warn", "hit_spark", "moth_dust", "thorns_down", "thorns_up", "stone_gate", "stone_gate_lit", "arena_pillar",
+		"rock_shadow_1", "rock_shadow_2", "rock_shadow_3", "terrain_sand_1", "terrain_sand_2", "terrain_sand_3",
+		"terrain_ripple_1", "terrain_ripple_2", "terrain_ripple_3",
+		"gate_desert", "gate_desert_lit", "gate_sandgate", "gate_sandgate_lit", "gate_well", "gate_well_lit", "gate_library", "gate_library_lit"]
 	var mip_checked := 0
 	for key in keys:
 		check(FxArt.has(key), "載得到 %s" % key)
@@ -984,8 +988,9 @@ func _test_level_art() -> void:
 			near(1004.0 * k, float(row.width), "第 %d 夜荊棘圖案寬度等於荊棘列" % (i + 1), 0.5)
 		var gx := NightLevel.gate_center_x(Night.STONE_GATE_X, Night.WIDTH)
 		check(gx <= Night.STONE_GATE_X, "第 %d 夜石門不往右移" % (i + 1))
-		check(gx + (960.0 - 24.0 - 480.0) * NightLevel.GATE_SCALE <= Night.WIDTH + 0.01, "第 %d 夜石門右邊門柱不被畫面右緣切掉" % (i + 1))
-		var pillar_inner := NightLevel.pillar_x() + (227.0 - 143.0) * NightLevel.PILLAR_SCALE
+		check(NightLevel.gate_art_span(Night.STONE_GATE_X, Night.WIDTH).y <= Night.WIDTH + 0.01, "第 %d 夜石門右邊門柱不被畫面右緣切掉" % (i + 1))
+		var pm := FxArt.meta("arena_pillar")
+		var pillar_inner := NightLevel.pillar_x() + (float(pm.inner_edge_x) - FxArt.anchor("arena_pillar", "base_center").x) * NightLevel.PILLAR_SCALE
 		near(pillar_inner, Night.ARENA_LEFT + 10.0, "第 %d 夜石柱內側對齊競技場牆" % (i + 1), 0.5)
 	Night.load_night(0)
 	check(NightLevel.lamp_breath_alpha(0.0) >= 0.35 and NightLevel.lamp_breath_alpha(800.0) <= 0.85, "呼吸光在 0.35 到 0.85 之間")
@@ -1368,25 +1373,89 @@ func _test_terrain_art() -> void:
 	check(NightLevel.hook_glow_scale(true) > NightLevel.hook_glow_scale(false), "拉墨鉤時光暈變大")
 	check(NightLevel.hook_glow_alpha(false, 0.0) < NightLevel.hook_glow_alpha(true, 0.0), "拉墨鉤時光暈變亮")
 	check(NightLevel.hook_glow_scale(true) <= 1.0, "光暈不放大")
-	for pair in [["crack_wall", NightLevel.CRACK_SRC], ["lotus_block", NightLevel.LOTUS_SRC]]:
-		var path := "res://assets/environment/mechanisms/%s.png" % pair[0]
-		check(ResourceLoader.exists(path), "有 %s" % pair[0])
-		if not ResourceLoader.exists(path):
-			continue
-		var tex: Texture2D = load(path)
-		var src: Rect2 = pair[1]
-		check(Rect2(0, 0, tex.get_width(), tex.get_height()).encloses(src), "%s 取的段在圖裡" % pair[0])
-		var img := tex.get_image()
-		if img == null or img.is_empty():
-			continue
-		if img.is_compressed():
-			img.decompress()
-		var holes := 0
-		for y in range(int(src.position.y), int(src.end.y), 4):
-			for x in range(int(src.position.x), int(src.end.x), 4):
-				if img.get_pixel(x, y).a < 0.9:
-					holes += 1
-		check(holes == 0, "%s 取的段沒有透明洞（後面不墊方框也不會穿幫）：%d" % [pair[0], holes])
+	_check_sprint2_terrain()
+
+
+## Sprint 3 程式部第三輪 B：Sprint 2 新圖接進遊戲（美術總監 sprint3-art-round2 第一部分）
+func _check_sprint2_terrain() -> void:
+	var m := NightLevel.read_mech_meta()
+	# 裂牆、蓮花石台：整張圖畫一次，不放大；裂牆圖案高等於牆高、本體置中；蓮花石台縱橫差不超過 7%、頂面對齊碰撞頂
+	for i in Night.count():
+		Night.load_night(i)
+		for b in Night.BLOCKS:
+			var rect := Rect2(float(b.x), NightLevel.G - float(b.height), float(b.width), float(b.height))
+			var key: String = "crack_wall_tall" if b.breakable else "lotus_block_tall"
+			var lay := NightLevel.block_layout(m[key], b.breakable, rect)
+			var src: Rect2 = lay.src
+			var dst: Rect2 = lay.dst
+			var sx := dst.size.x / src.size.x
+			var sy := dst.size.y / src.size.y
+			check(sx <= 1.0 and sy <= 1.0, "第 %d 夜 %s 不放大（%.2f, %.2f）" % [i + 1, key, sx, sy])
+			check(absf(sy / sx - 1.0) <= NightLevel.BLOCK_STRETCH_MAX + 0.001, "第 %d 夜 %s 縱橫差不超過 7%%（%.3f）" % [i + 1, key, sy / sx])
+			near(dst.position.y, rect.position.y, "第 %d 夜 %s 頂對齊碰撞頂" % [i + 1, key], 0.5)
+			near(dst.end.y, rect.end.y, "第 %d 夜 %s 底對齊地面" % [i + 1, key], 0.5)
+			check(Rect2(0, 0, float(m[key].w), float(m[key].h)).encloses(src), "第 %d 夜 %s 取的範圍在圖裡" % [i + 1, key])
+			if b.breakable:
+				var body: Array = m[key].body_x
+				var body_w := (float(body[1]) - float(body[0])) * sy
+				check(body_w >= rect.size.x and body_w <= rect.size.x + 16.0, "第 %d 夜裂牆本體寬 %.1f 約等於碰撞寬 %s" % [i + 1, body_w, rect.size.x])
+				near(dst.position.x + (float(body[0]) + float(body[1])) / 2.0 * sx, rect.get_center().x, "第 %d 夜裂牆本體置中" % (i + 1), 0.5)
+		# 墨池：水寬等於池寬、水面在 G+18、池底大約在池深；不放大
+		for pool in Night.POOLS:
+			var lay := NightLevel.pool_layout(m.ink_pool, float(pool.from), float(pool.to))
+			var k := float(lay.k)
+			check(k <= 1.0, "第 %d 夜墨池不放大" % (i + 1))
+			near(lay.pos.x + float(m.ink_pool.water_x[0]) * k, float(pool.from), "第 %d 夜墨池左岸內緣對齊池邊" % (i + 1), 0.5)
+			near(lay.pos.x + float(m.ink_pool.water_x[1]) * k, float(pool.to), "第 %d 夜墨池右岸內緣對齊池邊" % (i + 1), 0.5)
+			near(lay.pos.y + float(m.ink_pool.surface_y) * k, NightLevel.G + 18.0, "第 %d 夜水面在 G+18" % (i + 1), 0.5)
+			var depth := (float(m.ink_pool.floor_y) - float(m.ink_pool.surface_y)) * k
+			check(depth >= float(pool.depth) - 20.0 and depth <= float(pool.depth) + 20.0, "第 %d 夜墨池看起來的深度 %.0f 約等於池深 %s" % [i + 1, depth, pool.depth])
+			# 兩岸不壓到燈臺、荊棘、石塊（物件至少隔 40）
+			var span := NightLevel.pool_art_span(m.ink_pool, float(pool.from), float(pool.to))
+			for stand in Night.LAMP_STANDS:
+				check(_gap(span, Vector2(float(stand.x) - 70.0, float(stand.x) + 70.0)) >= 40.0, "第 %d 夜墨池岸離燈臺 %s 至少 40" % [i + 1, stand.id])
+			for row in Night.THORN_ROWS:
+				check(_gap(span, Vector2(float(row.x), float(row.x) + float(row.width))) >= 40.0, "第 %d 夜墨池岸離荊棘至少 40" % (i + 1))
+			for b in Night.BLOCKS:
+				check(_gap(span, Vector2(float(b.x), float(b.x) + float(b.width))) >= 40.0, "第 %d 夜墨池岸離石塊至少 40" % (i + 1))
+		# 墨鉤：鏈子＋鉤不插進地面
+		for hook in Night.HOOKS:
+			var hl := NightLevel.hook_layout(m, float(hook.y))
+			check(float(hl.bottom) <= NightLevel.G - NightLevel.HOOK_GROUND_GAP + 0.01, "第 %d 夜墨鉤底 %.0f 在地面上方" % [i + 1, hl.bottom])
+			check(float(hl.bottom) - float(hook.y) >= 120.0, "第 %d 夜墨鉤有垂下的鏈和鉤（%.0f px）" % [i + 1, float(hl.bottom) - float(hook.y)])
+		# 流沙：不放大、沙帶不壓扁到 52 px 以下、圖蓋滿流沙區
+		for zone in Night.QUICKSAND:
+			var w := float(zone.to) - float(zone.from)
+			var lay := NightLevel.quicksand_layout(m.quicksand_wide, float(zone.from), w)
+			var k := float(lay.k)
+			check(k <= 1.0, "第 %d 夜流沙不放大" % (i + 1))
+			var band_h := 2.0 * (float(m.quicksand_wide.mid_y) - float(m.quicksand_wide.top_y)) * k
+			check(band_h >= NightLevel.QUICKSAND_MIN_BAND - 0.01, "第 %d 夜流沙沙帶高 %.0f 不小於 52" % [i + 1, band_h])
+			var band: Array = m.quicksand_wide.band_x
+			check(lay.pos.x + float(band[0]) * k <= float(zone.from) and lay.pos.x + float(band[1]) * k >= float(zone.to), "第 %d 夜流沙圖蓋滿流沙區" % (i + 1))
+		# 各夜的門：第二、三、五、六夜用自己的門，第四、七夜（退回重畫）用第一夜石門；未亮／發亮同尺寸同錨點；圖案高約 458；壓暗
+		var gkey := NightLevel.gate_key(i)
+		var want: String = NightLevel.GATE_ART.get(i, "stone_gate")
+		check(gkey == want, "第 %d 夜的門是 %s（得到 %s）" % [i + 1, want, gkey])
+		var gm := FxArt.meta(gkey)
+		var lm := FxArt.meta(gkey + "_lit")
+		check(int(gm.w) == int(lm.w) and int(gm.h) == int(lm.h) and FxArt.anchor(gkey, "base_center") == FxArt.anchor(gkey + "_lit", "base_center"), "第 %d 夜門的兩格同尺寸同錨點" % (i + 1))
+		var gk := NightLevel.gate_scale(gkey)
+		check(gk <= 1.0, "第 %d 夜門不放大" % (i + 1))
+		if gkey != "stone_gate":
+			var pattern := (float(gm.ground_y) - float(gm.top_y)) * gk
+			check(absf(pattern - 458.0) <= 6.0, "第 %d 夜門圖案高 %.0f 約 458" % [i + 1, pattern])
+		check(NightLevel.gate_tint(gkey).get_luminance() <= 0.5, "第 %d 夜門壓暗（%s）" % [i + 1, NightLevel.gate_tint(gkey)])
+	Night.load_night(0)
+	# 落石陰影：由小到大三格、預備一開始 alpha 就有 0.8 以上
+	check(StoneGate.rock_shadow_key(0.0) == "rock_shadow_1" and StoneGate.rock_shadow_key(0.5) == "rock_shadow_2" and StoneGate.rock_shadow_key(1.0) == "rock_shadow_3", "落石陰影由小到大")
+	check(FxArt.meta("rock_shadow_1").w < FxArt.meta("rock_shadow_2").w and FxArt.meta("rock_shadow_2").w < FxArt.meta("rock_shadow_3").w, "陰影圖一格比一格大")
+	check(StoneGate.rock_shadow_alpha(0.0) >= 0.5 and StoneGate.rock_shadow_alpha(1.0) <= 1.0, "陰影不透明度 0.5 以上")
+	# 不准程式幾何圖形：關卡和頭目的畫圖程式裡沒有 draw_rect／draw_line／draw_circle／draw_polygon
+	for path in ["res://scripts/level/night_level.gd", "res://scripts/boss/stone_gate.gd"]:
+		var src := FileAccess.get_file_as_string(path)
+		for fn in ["draw_rect(", "draw_line(", "draw_circle(", "draw_polygon(", "draw_colored_polygon("]:
+			check(not src.contains(fn), "%s 不用 %s" % [path.get_file(), fn])
 
 
 ## QA 複驗 P2：頭目戰提示放上方 y 196 時壓在頭目頭上。改成提示、橫幅、字幕共用技能欄上方那一行，一次只顯示一個；

@@ -12,6 +12,11 @@ const SHOT_DIR_ARG := "--shot-dir="
 const NIGHT_ARG := "--night="
 ## 截圖用：假裝讀到「本夜頭目已打倒、結尾還沒走完」的存檔，拍讀檔接結尾的畫面（只在 --smoke-frames 時有效）
 const RESUME_OUTRO_ARG := "--resume-outro"
+## 截圖用：地形巡禮（--terrain-tour，配合 --smoke-frames、--shot-dir），依序看這一夜的流沙、裂牆、蓮花石台、墨池、墨鉤、
+## 競技場石柱＋落石陰影、頭目場的門（未亮／發亮），每一站存一張原尺寸 fx_t_<站名>.png（Sprint 3 程式部第三輪 B）
+const TERRAIN_TOUR_ARG := "--terrain-tour"
+const TOUR_STEP_FRAMES := 40
+const TOUR_SHOT_AT := 30
 ## 指定夜晚只在第一次載入時套用，之後換夜靠 Night.load_night
 static var night_arg_used := false
 const SHOT_FRAMES := [30, 120, 200, 280, 330, 450, 600, 850]
@@ -65,6 +70,9 @@ var village_far: Parallax2D
 static var save_checked := false
 var resumed := false
 var fake_resume := false
+var terrain_tour := false
+var tour_stops: Array = []
+var tour_cam_x := -1.0
 
 
 func _ready() -> void:
@@ -80,6 +88,8 @@ func _ready() -> void:
 			Journey.start_at(Night.index)
 		elif arg == RESUME_OUTRO_ARG and not save_checked:
 			fake_resume = true
+		elif arg == TERRAIN_TOUR_ARG:
+			terrain_tour = true
 	if fake_resume and smoke_frames >= 0 and not save_checked:
 		Story.set_flag(BossOutro.boss_down_flag(Night.index))
 		resumed = true
@@ -797,6 +807,9 @@ func _on_player_down() -> void:
 func _autopilot(frame: int) -> void:
 	for action in ["jump", "attack", "starfire", "dash", "interact"]:
 		Input.action_release(action)
+	if terrain_tour:
+		_terrain_tour(frame)
+		return
 	var x := player.global_position.x
 	smoke_stats["max_x"] = maxf(smoke_stats.max_x, x)
 	if finished:
@@ -861,6 +874,9 @@ func _process(_delta: float) -> void:
 	if shot_dir == "" or smoke_total <= 0:
 		return
 	var frame := smoke_total - smoke_frames
+	if terrain_tour:
+		_terrain_tour_shot(frame)
+		return
 	# 夜殼藍光：頭目的夜殼長出來一下子（150 毫秒）後另外存一張 nightshell.png，檢查頭目條的藍光看得到、沒過曝（驗收 P3）
 	if _nightshell_in_view():
 		shell_trace.append("拍 nightshell f%d（長出後 %d 毫秒）" % [frame, int(now - shell_grown_at)])
@@ -1047,6 +1063,78 @@ func _update_traversal(delta_ms: float) -> void:
 
 
 ## 截圖用：這一夜第一個地形機關（墨鉤、水池、石牆、流沙）的位置，沒有就回傳 -1
+## 地形巡禮的站：[站名, 主角站的 x, 鏡頭 x]；主角站在安全的地面上，鏡頭對準要看的東西
+func _tour_stops() -> Array:
+	var stops: Array = []
+	var away := Night.ARENA_LEFT - 220.0
+	if not Night.QUICKSAND.is_empty():
+		var z: Dictionary = Night.QUICKSAND[0]
+		stops.append(["quicksand", float(z.from) - 160.0, (float(z.from) + float(z.to)) / 2.0])
+	for b in Night.BLOCKS:
+		var kind: String = "crack" if b.breakable else "lotus"
+		if not stops.any(func(st): return st[0] == kind):
+			stops.append([kind, float(b.x) - 240.0, float(b.x) + float(b.width) / 2.0])
+	if not Night.POOLS.is_empty():
+		var pool: Dictionary = Night.POOLS[0]
+		stops.append(["pool", float(pool.from) - 200.0, (float(pool.from) + float(pool.to)) / 2.0])
+	if not Night.HOOKS.is_empty():
+		var hx := (float(Night.HOOKS[0].x) + float(Night.HOOKS[Night.HOOKS.size() - 1].x)) / 2.0
+		stops.append(["hook", float(Night.HOOKS[0].x) - 200.0, hx])
+	stops.append(["arena_rock_early", away, Night.ARENA_LEFT + 160.0])
+	stops.append(["arena_rock_late", away, Night.ARENA_LEFT + 160.0])
+	var gate_x := NightLevel.gate_center_x(Night.STONE_GATE_X, Night.WIDTH)
+	stops.append(["gate", away, gate_x - 120.0])
+	stops.append(["gate_lit", away, gate_x - 120.0])
+	return stops
+
+
+## 巡禮：每 TOUR_STEP_FRAMES 格換一站。主角不進競技場（不叫醒頭目）；石柱是把競技場的牆畫出來看，落石陰影是直接放三顆
+func _terrain_tour(frame: int) -> void:
+	if tour_stops.is_empty():
+		tour_stops = _tour_stops()
+	var i := frame / TOUR_STEP_FRAMES
+	if dialogue_box.is_open() and frame % 6 == 0:
+		Input.action_press("interact")
+	if i >= tour_stops.size():
+		return
+	var stop: Array = tour_stops[i]
+	var stop_name: String = stop[0]
+	tour_cam_x = float(stop[2])
+	if frame % TOUR_STEP_FRAMES == 1:
+		player.global_position = Vector2(_safe_x(float(stop[1])), G - 4.0)
+		player.velocity = Vector2.ZERO
+		level.lock_arena(stop_name.begins_with("arena"))
+		boss.rocks.clear()
+		boss.telegraph_attack = ""
+		if stop_name == "gate_lit":
+			level.gate_lit_at = now - NightLevel.GATE_LIT_FADE_MS - 100.0
+		elif stop_name == "gate":
+			level.gate_lit_at = -1.0
+	if stop_name.begins_with("arena_rock"):
+		# 三顆落石的陰影：預備 15%（最小那格）或 85%（最大那格）
+		var p := 0.15 if stop_name == "arena_rock_early" else 0.85
+		boss.rocks.clear()
+		for dx in [90.0, 250.0, 420.0]:
+			boss.rocks.append({"x": Night.ARENA_LEFT + dx, "state": "shadow", "y": -60.0, "damage": 0, "done": false})
+		boss.telegraph_attack = "rockfall"
+		boss.telegraph_start = now - p * 1000.0
+		boss.telegraph_until = now + (1.0 - p) * 1000.0
+		boss.tick(now, 0.0, player)
+
+
+func _terrain_tour_shot(frame: int) -> void:
+	if tour_cam_x >= 0.0:
+		camera.position.x = tour_cam_x
+		camera.reset_smoothing()
+	var i := frame / TOUR_STEP_FRAMES
+	if i >= tour_stops.size() or frame % TOUR_STEP_FRAMES != TOUR_SHOT_AT:
+		return
+	var image := get_viewport().get_texture().get_image()
+	if image != null:
+		image.save_png("%s/fx_t_%s.png" % [shot_dir, tour_stops[i][0]])
+		image.save_png("%s/f_%04d.png" % [shot_dir, frame])
+
+
 func _first_feature_x() -> float:
 	var xs := []
 	for hook in Night.HOOKS:

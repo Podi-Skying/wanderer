@@ -35,21 +35,170 @@
   "note": "和 stone_gate 同尺寸同對位，只差符文和門縫發光；可以直接疊上去用 alpha 淡入"
  },
  "arena_pillar": {
-  "w": 287,
-  "h": 771,
+  "w": 444,
+  "h": 1405,
   "base_center": [
-   143,
-   745
+   222,
+   1380
   ],
-  "ground_y": 745,
-  "inner_edge_x": 227,
-  "source": "stone-gate-backdrop.png 左半左柱",
+  "ground_y": 1380,
+  "inner_edge_x": 419,
+  "top_y": 25,
+  "source": "incoming/sprint2/01-arena-pillar.png（Sprint 2 重畫）",
   "source_box": [
-   55,
-   223,
-   294,
-   946
+   290,
+   66,
+   734,
+   1471
   ],
-  "note": "右側（朝競技場內）是手動切的直邊；放在右邊牆時水平翻轉"
+  "note": "inner_edge_x 是底座右緣（最寬處），對齊競技場牆；藤蔓在左邊（外側）"
+ },
+ "gate_desert": {
+  "w": 767,
+  "h": 802,
+  "base_center": [
+   382,
+   777
+  ],
+  "ground_y": 777,
+  "door_seam_x": 382,
+  "top_y": 24,
+  "scale": 0.608,
+  "tint": [
+   0.36,
+   0.35,
+   0.36
+  ],
+  "source": "incoming/sprint2/08-gate-desert.png 左格未亮（窗口 x (20, 778)、y 100–900）"
+ },
+ "gate_desert_lit": {
+  "w": 767,
+  "h": 802,
+  "base_center": [
+   382,
+   777
+  ],
+  "ground_y": 777,
+  "door_seam_x": 382,
+  "top_y": 24,
+  "scale": 0.608,
+  "tint": [
+   0.36,
+   0.35,
+   0.36
+  ],
+  "source": "incoming/sprint2/08-gate-desert.png 右格發亮（窗口 x (762, 1520)、y 100–900）",
+  "note": "和 gate_desert 同尺寸同對位（位移 dx 0 dy 0，alpha 差 0.0029），只差發光；疊上去用 alpha 淡入"
+ },
+ "gate_sandgate": {
+  "w": 786,
+  "h": 830,
+  "base_center": [
+   392,
+   805
+  ],
+  "ground_y": 805,
+  "door_seam_x": 392,
+  "top_y": 24,
+  "scale": 0.586,
+  "tint": [
+   0.36,
+   0.34,
+   0.38
+  ],
+  "source": "incoming/sprint2/09-gate-sand.png 左格未亮（窗口 x (0, 768)、y 0–1024）"
+ },
+ "gate_sandgate_lit": {
+  "w": 786,
+  "h": 830,
+  "base_center": [
+   392,
+   805
+  ],
+  "ground_y": 805,
+  "door_seam_x": 392,
+  "top_y": 24,
+  "scale": 0.586,
+  "tint": [
+   0.36,
+   0.34,
+   0.38
+  ],
+  "source": "incoming/sprint2/09-gate-sand.png 右格發亮（窗口 x (768, 1536)、y 0–1024）",
+  "note": "和 gate_sandgate 同尺寸同對位（位移 dx 0 dy 0，alpha 差 0.0016），只差發光；疊上去用 alpha 淡入"
+ },
+ "gate_well": {
+  "w": 726,
+  "h": 855,
+  "base_center": [
+   363,
+   830
+  ],
+  "ground_y": 830,
+  "door_seam_x": 363,
+  "top_y": 25,
+  "scale": 0.569,
+  "tint": [
+   0.46,
+   0.48,
+   0.54
+  ],
+  "source": "incoming/sprint2/11-gate-well.png 左格未亮（窗口 x (0, 768)、y 0–1024）"
+ },
+ "gate_well_lit": {
+  "w": 726,
+  "h": 855,
+  "base_center": [
+   363,
+   830
+  ],
+  "ground_y": 830,
+  "door_seam_x": 363,
+  "top_y": 25,
+  "scale": 0.569,
+  "tint": [
+   0.46,
+   0.48,
+   0.54
+  ],
+  "source": "incoming/sprint2/11-gate-well.png 右格發亮（窗口 x (768, 1536)、y 0–1024）",
+  "note": "和 gate_well 同尺寸同對位（位移 dx 0 dy 0，alpha 差 0.0075），只差發光；疊上去用 alpha 淡入"
+ },
+ "gate_library": {
+  "w": 739,
+  "h": 825,
+  "base_center": [
+   370,
+   801
+  ],
+  "ground_y": 801,
+  "door_seam_x": 370,
+  "top_y": 25,
+  "scale": 0.59,
+  "tint": [
+   0.48,
+   0.48,
+   0.52
+  ],
+  "source": "incoming/sprint2/12-gate-library.png 左格未亮（窗口 x (0, 768)、y 0–1024）"
+ },
+ "gate_library_lit": {
+  "w": 739,
+  "h": 825,
+  "base_center": [
+   370,
+   801
+  ],
+  "ground_y": 801,
+  "door_seam_x": 370,
+  "top_y": 25,
+  "scale": 0.59,
+  "tint": [
+   0.48,
+   0.48,
+   0.52
+  ],
+  "source": "incoming/sprint2/12-gate-library.png 右格發亮（窗口 x (768, 1536)、y 0–1024）",
+  "note": "和 gate_library 同尺寸同對位（位移 dx 0 dy 0，alpha 差 0.0042），只差發光；疊上去用 alpha 淡入"
  }
 }

@@ -1,0 +1,78 @@
+{
+ "crack_wall_tall": {
+  "w": 328,
+  "h": 1444,
+  "top_y": 25,
+  "ground_y": 1420,
+  "body_x": [
+   63,
+   283
+  ],
+  "source": "incoming/sprint2/03-crack-wall-tall.png，裂縫光亮度 ×0.75、飽和度 ×0.8"
+ },
+ "lotus_block_tall": {
+  "w": 698,
+  "h": 1051,
+  "top_y": 25,
+  "ground_y": 1027,
+  "body_x": [
+   25,
+   673
+  ],
+  "source": "incoming/sprint2/04-lotus-block-tall.png，裁掉 y 1206 以下的底座"
+ },
+ "hook_ring": {
+  "w": 264,
+  "h": 486,
+  "ring_center": [
+   140,
+   144
+  ],
+  "chain_x": 141,
+  "chain_y": 379,
+  "source": "incoming/sprint2/05-hook-chain.png 頂端到第一個鏈環接頭（y 385），布條整條留著"
+ },
+ "hook_chain": {
+  "w": 98,
+  "h": 224,
+  "chain_x": 49,
+  "chain_tile": 224,
+  "link": [
+   0,
+   110
+  ],
+  "source": "incoming/sprint2/05-hook-chain.png y 716–940（兩節一個週期，上下都切在接頭，可以一直接下去；link 是單獨一節的範圍）",
+  "note": "上下不留透明邊：要接起來用"
+ },
+ "hook_tip": {
+  "w": 206,
+  "h": 387,
+  "chain_x": 100,
+  "chain_y": 24,
+  "bottom_y": 363,
+  "source": "incoming/sprint2/05-hook-chain.png 最後一個接頭（y 1162）以下：一節鏈、鐵箍、鉤和墨滴"
+ },
+ "ink_pool": {
+  "w": 1356,
+  "h": 428,
+  "surface_y": 86,
+  "floor_y": 349,
+  "water_x": [
+   165,
+   1190
+  ],
+  "bank_top_y": 27,
+  "source": "incoming/sprint2/06-ink-pool-wide.png，切掉水中段 x 840–1240（接縫 40 px 交叉淡化，兩刀都在池底石縫），石頭乘 (0.72, 0.74, 0.78)，兩岸只留靠水 112 px＋30 px 淡出"
+ },
+ "quicksand_wide": {
+  "w": 1532,
+  "h": 212,
+  "top_y": 33,
+  "mid_y": 105,
+  "band_x": [
+   25,
+   1508
+  ],
+  "source": "incoming/sprint2/14-quicksand-wide.png，蓋掉兩顆大石頭、飽和度 ×0.75、亮度 ×0.78"
+ }
+}

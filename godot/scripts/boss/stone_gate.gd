@@ -477,6 +477,11 @@ func _draw() -> void:
 		var c := Color(MIST_TINT, lerpf(0.25, MIST_ALPHA, progress))
 		FxArt.draw_at(self, "mist_wave", "base_center", Vector2(30.0, GROUND_LOCAL), k, c)
 		FxArt.draw_at(self, "mist_wave", "base_center", Vector2(-30.0, GROUND_LOCAL), k, c, true)
+	# 落石陰影（assets/fx 的 rock_shadow_1–3，Sprint 2 新圖）：預備時由小到大換格、越來越濃；落下中用最大那格
+	for rock in rocks:
+		var shadow_at := Vector2(float(rock.x) + origin.x, GROUND_LOCAL - 2.0)
+		var p := progress if rock.state == "shadow" else 1.0
+		FxArt.draw_at(self, rock_shadow_key(p), "center", shadow_at, ROCK_SHADOW_SCALE, Color(1, 1, 1, rock_shadow_alpha(p)))
 	for rock in rocks:
 		if rock.state == "falling":
 			var at := Vector2(float(rock.x) + origin.x, float(rock.y) + origin.y)
@@ -523,13 +528,7 @@ func _draw_glow(layer: CanvasItem) -> void:
 		var dir := (ahead - at).angle() if ahead != at else 0.0
 		FxArt.draw_at(layer, "gold_orb", "hot_spot", at, 0.4, Color.WHITE, false, dir)
 		FxArt.draw_at(layer, "ground_warn", "hot_spot", Vector2(float(shot.to) + origin.x, GROUND_LOCAL), 0.25, Color(1, 1, 1, 0.6 + 0.4 * t))
-	for rock in rocks:
-		var local_x: float = float(rock.x) + origin.x
-		# 落石陰影：還沒有正式的陰影圖，先用地面預警光條，隨預備長大、變亮
-		if rock.state == "shadow":
-			FxArt.draw_at(layer, "ground_warn", "hot_spot", Vector2(local_x, GROUND_LOCAL), lerpf(0.2, 0.3, progress), warn)
-		else:
-			FxArt.draw_at(layer, "ground_warn", "hot_spot", Vector2(local_x, GROUND_LOCAL), 0.3, Color.WHITE)
+	# 落石不再用地面預警光條：陰影圖畫在一般混色層（_draw），見 rock_shadow_key
 	# 門心：亮著的核心；有夜殼時外面一圈殼
 	if active():
 		var heart := Vector2(0, -look_height * HEART_RATIO)
@@ -544,6 +543,20 @@ func _draw_glow(layer: CanvasItem) -> void:
 			FxArt.draw_at(layer, "star_spark", "hot_spot", heart, float(fall.heart_k), Color(1, 1, 1, float(fall.heart_a)), false, -PI / 2.0)
 		if float(fall.spark_a) > 0.0:
 			FxArt.draw_at(layer, "hit_spark", "hot_spot", heart, 0.35, Color(1, 1, 1, float(fall.spark_a)))
+
+
+## 落石陰影：三格由小到大（rock_shadow_1 207、2 297、3 481 寬），同一個縮放，所以換格就是長大。
+## 顯示寬約 50 → 70 → 115 px（落石圖 0.33 倍約 106 寬）
+const ROCK_SHADOW_SCALE := 0.24
+
+
+static func rock_shadow_key(progress: float) -> String:
+	return "rock_shadow_%d" % (1 + clampi(int(progress * 3.0), 0, 2))
+
+
+## 陰影圖本身的 alpha 最高約 0.35–0.63，再乘這個：預備一開始 0.8、落下前 1
+static func rock_shadow_alpha(progress: float) -> float:
+	return lerpf(0.8, 1.0, clampf(progress, 0.0, 1.0))
 
 
 func _telegraph_progress() -> float:
