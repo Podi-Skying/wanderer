@@ -816,47 +816,112 @@
    ]
   },
   "hurt": {
-   "ms": 300,
+   "ms": 260,
    "loop": false,
    "keys": [
     {
      "t": 0,
-     "r": {}
+     "y": -16,
+     "r": {
+      "torso": -20,
+      "head": -26,
+      "upperF": -45,
+      "foreF": -30,
+      "upperB": -55,
+      "foreB": -5,
+      "lantern": -45,
+      "cloak": 12,
+      "thighF": -26,
+      "shinF": 18,
+      "bootF": -10,
+      "thighB": 12,
+      "shinB": 28,
+      "bootB": 0,
+      "tail": -24
+     }
     },
     {
-     "t": 0.3,
-     "y": -4,
+     "t": 0.2,
+     "y": -15,
      "r": {
-      "torso": -18,
-      "head": -22,
-      "upperF": -40,
-      "foreF": -30,
-      "upperB": -50,
-      "lantern": -40,
-      "cloak": 10,
+      "torso": -25,
+      "head": -32,
+      "upperF": -52,
+      "foreF": -34,
+      "upperB": -62,
+      "foreB": -8,
+      "lantern": -58,
+      "cloak": 16,
+      "thighF": -30,
+      "shinF": 16,
+      "bootF": -12,
+      "thighB": 14,
+      "shinB": 26,
+      "bootB": 0,
+      "tail": -30
+     }
+    },
+    {
+     "t": 0.55,
+     "y": 6,
+     "r": {
+      "torso": 8,
+      "head": 4,
+      "upperF": -8,
+      "foreF": -6,
+      "upperB": 6,
+      "foreB": 0,
+      "lantern": 20,
+      "cloak": -6,
       "thighF": -24,
       "shinF": 20,
+      "bootF": -10,
       "thighB": 10,
-      "shinB": 30,
-      "tail": -20
+      "shinB": 24,
+      "bootB": -8,
+      "tail": 8
+     }
+    },
+    {
+     "t": 0.8,
+     "y": -10,
+     "r": {
+      "torso": 3,
+      "head": 0,
+      "upperF": -2,
+      "foreF": 0,
+      "upperB": 2,
+      "foreB": 0,
+      "lantern": -6,
+      "cloak": -2,
+      "thighF": -6,
+      "shinF": 12,
+      "bootF": 0,
+      "thighB": 8,
+      "shinB": 18,
+      "bootB": -2,
+      "tail": 2
      }
     },
     {
      "t": 1,
-     "y": -2,
+     "y": 0,
      "r": {
-      "torso": -10,
-      "head": -12,
-      "upperF": -20,
-      "foreF": -14,
-      "upperB": -24,
-      "lantern": -14,
-      "cloak": 4,
-      "thighF": -14,
-      "shinF": 12,
-      "thighB": 6,
-      "shinB": 16,
-      "tail": -10
+      "torso": 0,
+      "head": 0,
+      "upperF": 0,
+      "foreF": 0,
+      "upperB": 0,
+      "foreB": 0,
+      "lantern": 3,
+      "cloak": 0,
+      "thighF": 0,
+      "shinF": 0,
+      "bootF": 0,
+      "thighB": 0,
+      "shinB": 0,
+      "bootB": 0,
+      "tail": -4
      }
     }
    ]
@@ -1010,6 +1075,117 @@
       "shinB": 40,
       "bootB": 30,
       "tail": -44
+     }
+    }
+   ]
+  },
+  "hurt_back": {
+   "ms": 260,
+   "loop": false,
+   "keys": [
+    {
+     "t": 0,
+     "y": -16,
+     "r": {
+      "torso": 20,
+      "head": 26,
+      "upperF": -45,
+      "foreF": -30,
+      "upperB": -55,
+      "foreB": -5,
+      "lantern": -45,
+      "cloak": 12,
+      "thighF": -26,
+      "shinF": 18,
+      "bootF": -10,
+      "thighB": 12,
+      "shinB": 28,
+      "bootB": 0,
+      "tail": -24
+     }
+    },
+    {
+     "t": 0.2,
+     "y": -15,
+     "r": {
+      "torso": 25,
+      "head": 32,
+      "upperF": -52,
+      "foreF": -34,
+      "upperB": -62,
+      "foreB": -8,
+      "lantern": -58,
+      "cloak": 16,
+      "thighF": -30,
+      "shinF": 16,
+      "bootF": -12,
+      "thighB": 14,
+      "shinB": 26,
+      "bootB": 0,
+      "tail": -30
+     }
+    },
+    {
+     "t": 0.55,
+     "y": -4,
+     "r": {
+      "torso": -8,
+      "head": -4,
+      "upperF": -8,
+      "foreF": -6,
+      "upperB": 6,
+      "foreB": 0,
+      "lantern": 20,
+      "cloak": -6,
+      "thighF": -24,
+      "shinF": 20,
+      "bootF": -10,
+      "thighB": 10,
+      "shinB": 24,
+      "bootB": -8,
+      "tail": 8
+     }
+    },
+    {
+     "t": 0.8,
+     "y": -10,
+     "r": {
+      "torso": -3,
+      "head": 0,
+      "upperF": -2,
+      "foreF": 0,
+      "upperB": 2,
+      "foreB": 0,
+      "lantern": -6,
+      "cloak": -2,
+      "thighF": -6,
+      "shinF": 12,
+      "bootF": 0,
+      "thighB": 8,
+      "shinB": 18,
+      "bootB": -2,
+      "tail": 2
+     }
+    },
+    {
+     "t": 1,
+     "y": 0,
+     "r": {
+      "torso": 0,
+      "head": 0,
+      "upperF": 0,
+      "foreF": 0,
+      "upperB": 0,
+      "foreB": 0,
+      "lantern": 3,
+      "cloak": 0,
+      "thighF": 0,
+      "shinF": 0,
+      "bootF": 0,
+      "thighB": 0,
+      "shinB": 0,
+      "bootB": 0,
+      "tail": -4
      }
     }
    ]

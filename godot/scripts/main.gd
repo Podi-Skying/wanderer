@@ -58,10 +58,30 @@ var gather_motes: Array = PlayerDeath.gather_spawns()
 const FORCE_DEATH_ARG := "--force-death"
 var force_death := false
 var death_trace := {"deaths": 0, "respawns": 0, "guard_blocked": 0, "hurt_after_guard": 0, "min_alpha": 1.0,
-	"half_alpha": 0, "air": false, "air_drop": -1.0, "rebuilt": "", "air_deaths": 0, "ground_deaths": 0}
+	"half_alpha": 0, "air": false, "air_drop": -1.0, "rebuilt": "", "air_deaths": 0, "ground_deaths": 0,
+	"deflects": 0, "guard_alpha_min": 1.0, "hurts": 0, "hurt_alpha_min": 1.0, "impact_torso": 0.0}
 ## 整個世界的暗度（死亡時一起暗一點）
 var dark: CanvasModulate
 var dark_base := Color.WHITE
+## 復活無敵的光環（A11）：骨架後面、前面各一層（主角的子節點，座標相對腳底），身後微光
+var ward_back_layer: FxLayer
+var ward_front_layer: FxLayer
+var ward_glow: PointLight2D
+## 無敵中擋下攻擊的閃光：{"pos"（世界座標）, "at"}；最近一次的時間（300 ms 內最多一次）
+var deflects: Array = []
+var last_deflect_at := -100000.0
+## 主角重擊受傷的揚塵：{"pos", "at", "dir"}
+var hurt_dusts: Array = []
+const HURT_SPARK_SCALE := 0.13
+const STEADFAST_SPARK_SCALE := 0.10
+const HURT_SPARK_MS := 160.0
+const HURT_SPARK_COLOR := Color(1.0, 0.84, 0.78)
+const HURT_DUST_SCALE := 0.12
+const HURT_DUST_ALPHA := 0.45
+const HURT_DUST_MS := 260.0
+const HURT_DUST_DRIFT := 12.0
+const HURT_SHAKE_PX := 3.0
+const HURT_SHAKE_MS := 140.0
 ## 命中火花（assets/fx/hit_spark.png）：{"pos", "at", "rot"}
 var sparks: Array = []
 var spark_layer: FxLayer
@@ -155,6 +175,17 @@ func _ready() -> void:
 	if plan.outro:
 		player.position.x = float(plan.x)
 	add_child(player)
+	# 光環後半圈在骨架後面（主角的第一個子節點），前半圈在骨架前面（最後一個）
+	ward_back_layer = FxArt.add_layer(player, _draw_ward_back, true)
+	player.move_child(ward_back_layer, 0)
+	ward_front_layer = FxArt.add_layer(player, _draw_ward_front, true)
+	ward_glow = PointLight2D.new()
+	ward_glow.texture = LightTexture.radial()
+	ward_glow.color = PlayerDeath.WARD_GLOW_COLOR
+	ward_glow.energy = 0.0
+	ward_glow.position = Vector2(0.0, PlayerDeath.WARD_GLOW_DY)
+	ward_glow.visible = false
+	player.add_child(ward_glow)
 	player.hit_window.connect(_on_hit_window)
 	player.swing.connect(func(_step): _passive_fired(passive.action("attack", now)))
 	player.dashed.connect(func(): _passive_fired(passive.action("dash", now)))
@@ -454,8 +485,9 @@ func _update_presentation() -> void:
 	var solid := Night.veiled_platform_solid(player.raised, player.last_raised_at, now)
 	var alpha := 1.0 if player.raised else (clampf(1.0 - (now - player.last_raised_at) / Tuning.FEEL.veiled_platform_linger_ms, 0.0, 1.0) * 0.65 + 0.35 if solid else 0.0)
 	level.tick(now, alpha)
-	sparks = sparks.filter(func(sp): return now - float(sp.at) < SPARK_MS)
+	sparks = sparks.filter(func(sp): return now - float(sp.at) < float(sp.get("ms", SPARK_MS)))
 	spark_layer.queue_redraw()
+	_ward_presentation()
 	hud.health_ratio = float(player.health) / float(Tuning.ACTION.max_health)
 	hud.energy_ratio = player.energy / float(Tuning.ACTION.max_energy)
 	hud.skills = [
@@ -687,8 +719,9 @@ func _spark(attack_box: Rect2, target_box: Rect2) -> void:
 
 func _draw_sparks(layer: CanvasItem) -> void:
 	for sp in sparks:
-		var t := clampf((now - float(sp.at)) / SPARK_MS, 0.0, 1.0)
-		FxArt.draw_at(layer, "hit_spark", "hot_spot", sp.pos, SPARK_SCALE * lerpf(0.85, 1.0, t), Color(1, 1, 1, 1.0 - t * t), false, float(sp.rot))
+		var t := clampf((now - float(sp.at)) / float(sp.get("ms", SPARK_MS)), 0.0, 1.0)
+		var tint: Color = sp.get("color", Color.WHITE)
+		FxArt.draw_at(layer, "hit_spark", "hot_spot", sp.pos, float(sp.get("scale", SPARK_SCALE)) * lerpf(0.85, 1.0, t), Color(tint, 1.0 - t * t), false, float(sp.rot))
 
 
 func _try_starfire() -> void:
@@ -734,7 +767,9 @@ func _update_starfires(delta_ms: float) -> void:
 	starfires = keep
 
 
-func _hurt_player(amount: int, from_x: float, ignore_invulnerable: bool = false) -> bool:
+## attacker：1 有攻擊者（敵人、頭目、荊棘），0 沒有（掉坑、流沙），-1 照 ignore_invulnerable 判斷（無視無敵的是掉坑這種）
+func _hurt_player(amount: int, from_x: float, ignore_invulnerable: bool = false, attacker: int = -1) -> bool:
+	var attacked := (not ignore_invulnerable) if attacker < 0 else attacker == 1
 	# 頭目崩落的 1.8 秒裡主角不受傷（任務 #14）
 	if BossOutro.protects_player(boss.defeated_at, now):
 		return false
@@ -742,6 +777,8 @@ func _hurt_player(amount: int, from_x: float, ignore_invulnerable: bool = false)
 	if player_damage_blocked(player.dying, now, player.respawned_at):
 		if not player.dying:
 			death_trace.guard_blocked += 1
+			if attacked:
+				_deflect(from_x)
 		return false
 	if not ignore_invulnerable and player.is_invulnerable(now):
 		# 閃避途中躲掉的攻擊：星辰被動算一次「精準閃避」
@@ -756,12 +793,113 @@ func _hurt_player(amount: int, from_x: float, ignore_invulnerable: bool = false)
 	if not player.hurt(int(taken.amount), from_x, now, ignore_invulnerable, taken.knockback):
 		return false
 	_passive_fired(passive.feed("hurt", now))
-	hitstop.request(Tuning.FEEL.hurt_hit_stop_ms)
+	var heavy := amount >= int(Tuning.FEEL.heavy_hurt_damage)
+	hitstop.request(Tuning.FEEL.heavy_hurt_hit_stop_ms if heavy else Tuning.FEEL.hurt_hit_stop_ms)
+	_hurt_fx(from_x, attacked, heavy and taken.knockback, taken.knockback)
 	if PlayerDeath.guarded(now, player.respawned_at + Tuning.FEEL.respawn_invulnerable_ms):
 		death_trace.hurt_after_guard += 1
 	if player.health <= 0:
 		_on_player_down()
 	return true
+
+
+## 主角被打到（A9）：淡玫瑰火花在胸口往攻擊者那側 10 px（閃色在 player.hurt 裡）；
+## 重擊（≥15、有擊退）後腳揚塵、震鏡頭 3 px；堅定守序擋下擊退那一下火花小一號；掉坑沒有攻擊者，只閃色
+func _hurt_fx(from_x: float, attacked: bool, heavy: bool, knockback: bool) -> void:
+	if attacked:
+		var side := signf(from_x - player.global_position.x)
+		var pos := player.global_position + Vector2(side * 10.0, -58.0)
+		sparks.append({"pos": pos, "at": now, "rot": randf() * TAU, "ms": HURT_SPARK_MS, "color": HURT_SPARK_COLOR,
+			"scale": HURT_SPARK_SCALE if knockback else STEADFAST_SPARK_SCALE})
+	if heavy:
+		var dir := signf(player.hurt_v0) if player.hurt_v0 != 0.0 else -float(player.facing)
+		var foot := player.global_position + Vector2(player.rig.bone_local("bootB").x if player.rig else 0.0, 2.0)
+		hurt_dusts.append({"pos": foot + Vector2(dir * 8.0, 0.0), "at": now, "dir": dir})
+		shake_at = now
+		shake_px = HURT_SHAKE_PX
+		shake_ms = HURT_SHAKE_MS
+
+
+## 復活無敵中擋下攻擊：接觸點閃一下、光環亮一下；300 ms 內最多一次
+func _deflect(from_x: float) -> void:
+	if not PlayerDeath.deflect_ready(now, last_deflect_at):
+		return
+	last_deflect_at = now
+	death_trace.deflects += 1
+	var side := signf(from_x - player.global_position.x)
+	deflects.append({"pos": player.global_position + Vector2(side * 14.0, -50.0), "at": now})
+
+
+## 光環、微光、擋下的閃光每格更新（頓幀中也畫）
+func _ward_presentation() -> void:
+	var rt := now - player.respawned_at
+	var on := not player.dying and PlayerDeath.ward_on(rt)
+	ward_glow.visible = on
+	if on:
+		ward_glow.energy = PlayerDeath.WARD_GLOW_ENERGY * PlayerDeath.ward_glow_k(rt)
+		ward_glow.texture_scale = lantern_light.texture_scale * PlayerDeath.WARD_GLOW_SCALE
+	deflects = deflects.filter(func(d): return now - float(d.at) < PlayerDeath.DEFLECT_MS)
+	if force_death and not player.dying and player.rig:
+		# 檢查跑：成形後到無敵結束主角不閃（A11）；一般受傷的無敵不低於 0.6（A10）
+		if rt >= PlayerDeath.WARD_FROM and rt < Tuning.FEEL.respawn_invulnerable_ms:
+			death_trace.guard_alpha_min = minf(float(death_trace.guard_alpha_min), player.rig.modulate.a)
+		elif now - player.hurt_at < Tuning.FEEL.hurt_invulnerable_ms:
+			death_trace.hurt_alpha_min = minf(float(death_trace.hurt_alpha_min), player.rig.modulate.a)
+	hurt_dusts = hurt_dusts.filter(func(d): return now - float(d.at) < HURT_DUST_MS)
+	ward_back_layer.queue_redraw()
+	ward_front_layer.queue_redraw()
+
+
+func _ward_bump_age() -> float:
+	return now - last_deflect_at if now - last_deflect_at < PlayerDeath.DEFLECT_BUMP_MS else -1.0
+
+
+## 光環的後半圈（骨架後面）：B11 有圖就畫 aura、ring_back；沒有就畫暫代星芒的後半圈
+func _draw_ward_back(layer: CanvasItem) -> void:
+	_draw_ward(layer, true)
+
+
+func _draw_ward_front(layer: CanvasItem) -> void:
+	_draw_ward(layer, false)
+	# 擋下的閃光（世界座標換成主角的區域座標）
+	for d in deflects:
+		var u := clampf((now - float(d.at)) / PlayerDeath.DEFLECT_MS, 0.0, 1.0)
+		var at: Vector2 = (d.pos as Vector2) - player.global_position
+		var piece := PlayerDeath.ward_piece("deflect")
+		if piece.has_area():
+			FxArt.draw_region(layer, PlayerDeath.WARD_KEY, piece, at, PlayerDeath.WARD_ART_SCALE * 0.5, Color(1, 1, 1, 1.0 - u * u))
+		else:
+			FxArt.draw_at(layer, "star_spark", "hot_spot", at, PlayerDeath.DEFLECT_SCALE * lerpf(0.8, 1.0, u), Color(PlayerDeath.WARD_COLOR, 1.0 - u * u), false, -PI / 2.0)
+
+
+func _draw_ward(layer: CanvasItem, back: bool) -> void:
+	if player.dying:
+		return
+	var rt := now - player.respawned_at
+	if not PlayerDeath.ward_on(rt) and PlayerDeath.ward_burst(rt).is_empty():
+		return
+	var bump := _ward_bump_age()
+	var alpha := PlayerDeath.ward_alpha(rt, bump)
+	var ring := PlayerDeath.ward_piece("ring_back" if back else "ring_front")
+	if ring.has_area():
+		var k := PlayerDeath.WARD_ART_SCALE * PlayerDeath.ward_size(rt)
+		var center := FxArt.anchor(PlayerDeath.WARD_KEY, "ring_center")
+		# ring_center 是兩件共同的中心（原圖座標）；換成這一件自己的中心偏移
+		var at := PlayerDeath.WARD_CENTER + (ring.get_center() - center) * k if center != Vector2.ZERO else PlayerDeath.WARD_CENTER
+		FxArt.draw_region(layer, PlayerDeath.WARD_KEY, ring, at, k, Color(1, 1, 1, alpha))
+		if back:
+			var aura := PlayerDeath.ward_piece("aura")
+			if aura.has_area():
+				FxArt.draw_region(layer, PlayerDeath.WARD_KEY, aura, Vector2(0.0, PlayerDeath.WARD_GLOW_DY), PlayerDeath.WARD_ART_SCALE,
+					Color(1, 1, 1, PlayerDeath.WARD_AURA_ALPHA * PlayerDeath.ward_glow_k(rt)))
+	else:
+		for sp in PlayerDeath.ward_sparks(rt, bump):
+			if bool(sp.back) == back:
+				FxArt.draw_at(layer, "star_spark", "hot_spot", sp.pos, PlayerDeath.WARD_SPARK_SCALE, Color(PlayerDeath.WARD_COLOR, float(sp.alpha)), false, -PI / 2.0)
+	if back:
+		return
+	for m in PlayerDeath.ward_motes(rt) + PlayerDeath.ward_burst(rt):
+		_draw_mote(layer, "mote", m.pos, PlayerDeath.WARD_MOTE_SCALE, Color(PlayerDeath.WARD_COLOR, float(m.alpha)))
 
 
 func _on_boss_hurt_player(amount: int, from_x: float) -> void:
@@ -918,6 +1056,12 @@ func _respawn_presentation() -> void:
 
 ## 倒下的地方：觸地灰塵（一般混色）
 func _draw_death_dust(layer: CanvasItem) -> void:
+	# 重擊受傷的揚塵（A9）：0.12 倍、不透明 0.45，260 ms ease-out 淡出、往擊退方向移 12 px
+	for d in hurt_dusts:
+		var u := clampf((now - float(d.at)) / HURT_DUST_MS, 0.0, 1.0)
+		var e := PlayerDeath.ease_out(u)
+		FxArt.draw_at(layer, "impact_dust", "base_center", (d.pos as Vector2) + Vector2(float(d.dir) * HURT_DUST_DRIFT * e, 0.0),
+			HURT_DUST_SCALE, Color(1, 1, 1, HURT_DUST_ALPHA * (1.0 - e)), float(d.dir) < 0.0)
 	if not player.dying:
 		return
 	var d := PlayerDeath.dust(player.death_t(now))
@@ -1086,7 +1230,15 @@ func _death_autopilot(frame: int) -> void:
 						break
 				death_stage = 3
 		3:
-			if now - respawned_at > Tuning.FEEL.respawn_invulnerable_ms + 300.0:
+			# 無敵結束 300 ms 後：從正面挨一下重擊（18），拍受傷 0 ms（頓幀中）和 140 ms，量衝擊姿勢
+			if now - respawned_at > Tuning.FEEL.respawn_invulnerable_ms + 300.0 and player.is_on_floor():
+				if _hurt_player(18, player.global_position.x + player.facing * 40.0, true, 1):
+					death_trace.hurts += 1
+					death_trace.impact_torso = rad_to_deg(player.rig.bone_transform("torso").get_rotation())
+				death_stage = 7
+				death_stage_frame = frame
+		7:
+			if frame - death_stage_frame >= 40:
 				player.global_position = Vector2(Night.ARENA_GATE_X + 60.0, G - 4.0)
 				death_stage = 4
 				death_stage_frame = frame
@@ -1108,11 +1260,15 @@ func _force_down() -> void:
 
 
 ## DEATH_TRACE 判定：地上、空中各倒下一次都重生了；半空中倒下有往下掉；死亡中沒有出現受傷閃爍的 0.45；
-## 骨架最後淡到 0；無敵期間擋下過小怪；頭目在平移後重建、回到沉睡
+## 骨架最後淡到 0；無敵期間擋下過小怪、放過擋下的閃光；頭目在平移後重建、回到沉睡；
+## 成形後到無敵結束主角不閃（A11，respawn_blink 打開時改成不低於 0.7）；一般受傷不低於 0.6（A10）；被打那一格就是後仰（A7）
 static func death_trace_ok(tr: Dictionary) -> bool:
+	var guard_floor := PlayerDeath.BLINK_LOW - 0.01 if bool(Tuning.FEEL.respawn_blink) else 0.99
 	return int(tr.deaths) >= 2 and int(tr.respawns) >= 2 and int(tr.ground_deaths) >= 1 and int(tr.air_deaths) >= 1 \
 		and float(tr.air_drop) > 0.0 and int(tr.half_alpha) == 0 and float(tr.min_alpha) <= 0.05 \
-		and int(tr.guard_blocked) > 0 and String(tr.rebuilt) == "dormant"
+		and int(tr.guard_blocked) > 0 and int(tr.get("deflects", 0)) > 0 and String(tr.rebuilt) == "dormant" \
+		and float(tr.get("guard_alpha_min", 0.0)) >= guard_floor and int(tr.get("hurts", 0)) >= 1 \
+		and float(tr.get("hurt_alpha_min", 0.0)) >= 0.59 and float(tr.get("impact_torso", 0.0)) <= -15.0
 
 
 func _process(_delta: float) -> void:
@@ -1202,7 +1358,10 @@ func _nightshell_in_view() -> bool:
 ## 截圖用：草偶出手、倒地到一半，頭目倒下 0.6／1.5／1.8 秒各截一張
 var fx_shots := {}
 ## 這幾張另外存原尺寸（看斜切、壓扁、拖影、面具有沒有裂開）
-const NAMED_FX_SHOTS := ["doll_strike", "doll", "boss_600", "boss_1500", "boss_1800", "death_600", "death_1200", "respawn_300"]
+const NAMED_FX_SHOTS := ["doll_strike", "doll", "boss_600", "boss_1500", "boss_1800", "death_600", "death_1200", "respawn_300",
+	"hurt_0", "hurt_140", "respawn_1500", "guard_2700"]
+## 受傷 0 ms（頓幀中）那張：被打後畫了兩格再拍，確定拍到的是頓幀停住的那一格
+var hurt_shot_wait := 0
 ## 截圖那一輪已經把第一隻小怪打倒了沒（拍死亡中段用）
 var shot_kill_done := false
 
@@ -1218,9 +1377,21 @@ func _fx_in_view() -> String:
 				fx_shots[mark[1]] = true
 				return String(mark[1])
 	var rt := now - respawned_at
-	if rt >= 300.0 and rt < 450.0 and not fx_shots.has("respawn_300"):
-		fx_shots["respawn_300"] = true
-		return "respawn_300"
+	for mark in [[300.0, "respawn_300"], [1500.0, "respawn_1500"], [Tuning.FEEL.respawn_invulnerable_ms - 300.0, "guard_2700"]]:
+		if rt >= float(mark[0]) and rt < float(mark[0]) + 150.0 and not fx_shots.has(mark[1]):
+			fx_shots[mark[1]] = true
+			return String(mark[1])
+	# 主角受傷（A7–A9）：頓幀停住的那一格、140 ms（踉蹌）
+	if not player.dying and now - player.hurt_at < 1000.0:
+		var ht := now - player.hurt_at
+		if not fx_shots.has("hurt_0") and ht <= 0.01 and hitstop.is_frozen():
+			hurt_shot_wait += 1
+			if hurt_shot_wait >= 2:
+				fx_shots["hurt_0"] = true
+				return "hurt_0"
+		if not fx_shots.has("hurt_140") and ht >= 140.0 and ht < 200.0:
+			fx_shots["hurt_140"] = true
+			return "hurt_140"
 	# 荊棘伸出、存檔燈臺還沒點亮、草偶出手預備（#35 起是後仰停住的姿勢，沒有地面預警）、頭目招式預備：各拍一張
 	if not fx_shots.has("thorns") and Night.thorns_out(now):
 		for row in Night.THORN_ROWS:

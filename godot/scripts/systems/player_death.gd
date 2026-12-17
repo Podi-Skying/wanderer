@@ -2,8 +2,9 @@ class_name PlayerDeath
 extends RefCounted
 ## 主角（白貓）死亡與重生的時間表（純計算：main.gd、player.gd 和測試共用）。
 ## 依據：美術總監 docs/studio/handoffs/sprint3-art-round2.md 第二部分 A1–A6；
-## 遊戲總監：重生後無敵 3 秒（Tuning.FEEL.respawn_invulnerable_ms，從 respawn 那一刻算）、前 350 ms 鎖輸入、
-## 無敵期間低干擾閃爍（透明度 1.0／0.7，週期 200 ms，最後 600 ms 加快）。
+## 遊戲總監：重生後無敵 3 秒（Tuning.FEEL.respawn_invulnerable_ms，從 respawn 那一刻算）、前 350 ms 鎖輸入。
+## 重生的畫面照同一份文件第四部分 A11（取代 A5 的閃爍）：350 ms 成形後主角不閃，改用腰間星砂光環＋身後微光，
+## 最後 600 ms 光環變快變淡，結束時散開。總監原本要的 1.0／0.7 閃爍留著，Tuning.FEEL.respawn_blink 打開就用。
 ##
 ## 時間 t：死亡時間，從致命一擊（頓幀結束後的遊戲時鐘）算；空中被打死時，扣掉停在後仰那一格等落地的時間。
 ## 時間 rt：重生時間，從 player.respawn() 那一刻算。
@@ -53,33 +54,78 @@ const MOTE_PEAK := 0.9
 const MOTE_FADE_IN_MS := 120.0
 const MOTE_FADE_OUT_MS := 400.0
 const MOTE_SWAY_PX := 4.0
-## 重生（A5）
+## 重生（A5；時間照 A11 壓進 350 ms：星砂 0–300 聚回來、骨架 150–350 淡入並舉燈、350 成形解鎖）
 const PAN_MS := 450.0
 const GATHER_COUNT := 12
-const GATHER_END := 450.0
+const GATHER_END := 300.0
+const GATHER_DUR := [250.0, 300.0]
 const GATHER_FROM_LAMP := 4
-const APPEAR_FROM := 250.0
-const APPEAR_TO := 450.0
-const CAST_AT := 250.0
-const FLARE_AT := 300.0
+const APPEAR_FROM := 150.0
+const APPEAR_TO := 350.0
+const CAST_AT := 150.0
+const CAST_MS := 360.0
+## 燈臺的星芒亮一下、提燈的光回來：成形那一刻（A11 把 A5 的 300 ms 移到 350 ms）
+const FLARE_AT := 350.0
 const FLARE_UP_MS := 150.0
 const FLARE_DOWN_MS := 300.0
 const LAMP_GLOW_SCALE := 0.12
 const LAMP_FLARE_SCALE := 0.2
-const LIGHT_BACK_AT := 300.0
+const LIGHT_BACK_AT := 350.0
 const LIGHT_BACK_MS := 400.0
 ## 主角身體中心：腳底往上 50 px（星砂聚過去的點）
 const BODY_CENTER_DY := -50.0
-## 無敵閃爍：聚回來（450 ms）之後才開始
-const BLINK_FROM := 450.0
+## Tuning.FEEL.respawn_blink 打開時才用的閃爍（遊戲總監原本的規格）：成形之後 1.0／0.7，週期 200 ms，最後 600 ms 加快
+const BLINK_FROM := 350.0
 const BLINK_PERIOD := 200.0
 const BLINK_FAST_PERIOD := 100.0
 const BLINK_FAST_LAST := 600.0
 const BLINK_LOW := 0.7
-## 美術總監之後可能給的無敵光環圖（fx.json 的 respawn_aura，mode glow）：有圖就畫在主角身後，閃爍照舊
-const AURA_KEY := "respawn_aura"
-const AURA_SCALE := 0.3
-const AURA_ALPHA := 0.55
+
+## A11 復活無敵的光環（主角本身不閃）。座標都是相對主角腳底
+const WARD_FROM := 350.0
+const WARD_IN_MS := 250.0
+const WARD_ALPHA := 0.55
+const WARD_BREATH := 0.1
+const WARD_SIZE_BREATH := 0.03
+const WARD_PERIOD := 1200.0
+const WARD_FAST_PERIOD := 300.0
+const WARD_FAST_LAST := 600.0
+const WARD_END_ALPHA := 0.2
+const WARD_OUT_MS := 150.0
+## 暫代光環：8 顆 star_spark 0.03 倍，排在腳底往上 45 px 的橫橢圓（半徑 30×9）上，2000 ms 繞一圈；
+## 後半圈（橢圓上半）畫在骨架後面、不透明 ×0.5
+const WARD_SPARKS := 8
+const WARD_CENTER := Vector2(0.0, -45.0)
+const WARD_RX := 30.0
+const WARD_RY := 9.0
+const WARD_SPIN_MS := 2000.0
+const WARD_SPARK_SCALE := 0.03
+const WARD_BACK_K := 0.5
+const WARD_COLOR := Color(1.0, 0.9, 0.7)
+## 身後微光（PointLight2D，用提燈的光貼圖）：energy 0 → 0.3，大小是提燈光的 0.4 倍
+const WARD_GLOW_ENERGY := 0.3
+const WARD_GLOW_COLOR := Color(1.0, 0.88, 0.65)
+const WARD_GLOW_SCALE := 0.4
+const WARD_GLOW_DY := -58.0
+## 飄星砂：350–2400 每 250 ms 一顆，從光環上隨機一點往上飄 20 px，700 ms，不透明 0 → 0.7 → 0
+const WARD_MOTE_EVERY := 250.0
+const WARD_MOTE_LIFE := 700.0
+const WARD_MOTE_RISE := 20.0
+const WARD_MOTE_SCALE := 0.025
+const WARD_MOTE_PEAK := 0.7
+## 結束那一刻散開：6 顆往外、往上 18–30 px，300 ms 淡出
+const WARD_BURST := 6
+const WARD_BURST_MS := 300.0
+## 無敵中被攻擊碰到：接觸點 star_spark 0.08 倍閃 180 ms，光環 +0.3 在 150 ms 退回；300 ms 內最多一次
+const DEFLECT_MS := 180.0
+const DEFLECT_SCALE := 0.08
+const DEFLECT_GAP := 300.0
+const DEFLECT_BUMP := 0.3
+const DEFLECT_BUMP_MS := 150.0
+## B11：fx.json 的 cat_ward（pieces 的 kind：ring_back、ring_front、aura、deflect；ring 兩件同尺寸、對齊同一個 ring_center）
+const WARD_KEY := "cat_ward"
+const WARD_ART_SCALE := 0.256
+const WARD_AURA_ALPHA := 0.25
 
 ## B7：白貓死亡分格圖（4 格橫排＋json：frames、w、h、base_y、foot_x；可選 stand_h＝第 1 格站姿身高）
 const SHEET_PNG := "res://assets/characters/cat/cat-death.png"
@@ -247,13 +293,14 @@ static func lamp_flare_scale(rt: float) -> float:
 	return lerpf(LAMP_GLOW_SCALE, LAMP_FLARE_SCALE, lamp_flare_k(rt))
 
 
-## 重生後主角的透明度：0–250 ms 看不見、250–450 ms 浮現（ease-out），之後是無敵閃爍，無敵結束回 1
-static func respawn_alpha(rt: float, guard_ms: float = -1.0) -> float:
+## 重生後主角的透明度：0–150 ms 看不見、150–350 ms 淡入（ease-out），之後一直是 1（A11：主角不閃，改看光環）。
+## blink（Tuning.FEEL.respawn_blink）打開時，成形之後照總監原本的 1.0／0.7 閃爍
+static func respawn_alpha(rt: float, guard_ms: float = -1.0, blink: bool = false) -> float:
 	if guard_ms < 0.0:
 		guard_ms = Tuning.FEEL.respawn_invulnerable_ms
 	if rt < BLINK_FROM:
 		return ease_out(_u(rt, APPEAR_FROM, APPEAR_TO))
-	if rt >= guard_ms:
+	if not blink or rt >= guard_ms:
 		return 1.0
 	var period := BLINK_FAST_PERIOD if guard_ms - rt <= BLINK_FAST_LAST else BLINK_PERIOD
 	return 1.0 if fposmod(rt - BLINK_FROM, period) < period / 2.0 else BLINK_LOW
@@ -261,7 +308,7 @@ static func respawn_alpha(rt: float, guard_ms: float = -1.0) -> float:
 
 ## 重生後播一次 cast（舉燈）的那段
 static func casting(rt: float) -> bool:
-	return rt >= CAST_AT and rt < CAST_AT + 360.0
+	return rt >= CAST_AT and rt < CAST_AT + CAST_MS
 
 
 static func input_locked(rt: float) -> bool:
@@ -274,17 +321,17 @@ static func guarded(now: float, respawned_at: float) -> bool:
 
 
 ## 12 顆聚回來的星砂（固定種子）：前 4 顆從燈臺頭出發，其他從主角周圍 60–90 px 的圓上；
-## 每顆 350–450 ms、ease-in，在 450 ms 前到。{"from"（lamp／ring）, "start", "dur", "angle", "radius", "jit", "scale"}
+## 每顆 250–300 ms、ease-in，在 300 ms 前到（A11）。{"from"（lamp／ring）, "start", "dur", "angle", "radius", "jit", "scale"}
 static func gather_spawns(seed_value: int = 11) -> Array:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed_value
 	var out: Array = []
 	for i in GATHER_COUNT:
-		var dur := rng.randf_range(350.0, 450.0)
+		var dur := rng.randf_range(GATHER_DUR[0], GATHER_DUR[1])
 		out.append({
 			"from": "lamp" if i < GATHER_FROM_LAMP else "ring",
 			"dur": dur,
-			"start": maxf(0.0, GATHER_END - dur - rng.randf_range(0.0, 50.0)),
+			"start": maxf(0.0, GATHER_END - dur - rng.randf_range(0.0, 30.0)),
 			"angle": TAU * float(i) / float(GATHER_COUNT) + rng.randf_range(-0.2, 0.2),
 			"radius": rng.randf_range(60.0, 90.0),
 			"jit": Vector2(rng.randf_range(-8.0, 8.0), rng.randf_range(-8.0, 8.0)),
@@ -306,6 +353,125 @@ static func gather_state(spawn: Dictionary, rt: float, lamp_point: Vector2, targ
 	var u := age / dur
 	var alpha := MOTE_PEAK * clampf(age / 80.0, 0.0, 1.0) * clampf((dur - age) / 60.0, 0.0, 1.0)
 	return {"pos": from.lerp(target, ease_in(u)), "alpha": alpha, "scale": float(spawn.scale) * lerpf(1.0, 0.6, u)}
+
+
+# ---- A11 復活無敵的光環（rt） ----
+
+## 光環整體不透明：350 起 250 ms ease-out 到 0.55，之後 1200 ms 呼吸 ±0.1；結束前 600 ms 週期縮到 300、降到 0.2；
+## 結束後 150 ms 收掉。bump_age：最近一次擋下攻擊過了多久（-1 沒有），光環 +0.3 在 150 ms 退回
+static func ward_alpha(rt: float, bump_age: float = -1.0, guard_ms: float = -1.0) -> float:
+	if guard_ms < 0.0:
+		guard_ms = Tuning.FEEL.respawn_invulnerable_ms
+	if rt < WARD_FROM:
+		return 0.0
+	if rt >= guard_ms:
+		return WARD_END_ALPHA * (1.0 - _u(rt, guard_ms, guard_ms + WARD_OUT_MS))
+	var base := WARD_ALPHA
+	if guard_ms - rt <= WARD_FAST_LAST:
+		base = lerpf(WARD_ALPHA, WARD_END_ALPHA, _u(rt, guard_ms - WARD_FAST_LAST, guard_ms))
+	var a := base + WARD_BREATH * (base / WARD_ALPHA) * sin(ward_phase(rt, guard_ms))
+	a *= ease_out(_u(rt, WARD_FROM, WARD_FROM + WARD_IN_MS))
+	if bump_age >= 0.0 and bump_age < DEFLECT_BUMP_MS:
+		a += DEFLECT_BUMP * (1.0 - bump_age / DEFLECT_BUMP_MS)
+	return clampf(a, 0.0, 1.0)
+
+
+## 呼吸的相位：前段週期 1200 ms，最後 600 ms 週期 300 ms（相位接續，不跳）
+static func ward_phase(rt: float, guard_ms: float = -1.0) -> float:
+	if guard_ms < 0.0:
+		guard_ms = Tuning.FEEL.respawn_invulnerable_ms
+	var fast_from := guard_ms - WARD_FAST_LAST
+	if rt < fast_from:
+		return TAU * (rt - WARD_FROM) / WARD_PERIOD
+	return TAU * (fast_from - WARD_FROM) / WARD_PERIOD + TAU * (rt - fast_from) / WARD_FAST_PERIOD
+
+
+static func ward_size(rt: float) -> float:
+	return 1.0 + WARD_SIZE_BREATH * sin(ward_phase(rt))
+
+
+static func ward_on(rt: float, guard_ms: float = -1.0) -> bool:
+	if guard_ms < 0.0:
+		guard_ms = Tuning.FEEL.respawn_invulnerable_ms
+	return rt >= WARD_FROM and rt < guard_ms + WARD_OUT_MS
+
+
+## 身後微光的強度 0–1：和光環一起出現（250 ms ease-out），結束時 150 ms 收掉
+static func ward_glow_k(rt: float, guard_ms: float = -1.0) -> float:
+	if guard_ms < 0.0:
+		guard_ms = Tuning.FEEL.respawn_invulnerable_ms
+	if rt < WARD_FROM:
+		return 0.0
+	return ease_out(_u(rt, WARD_FROM, WARD_FROM + WARD_IN_MS)) * (1.0 - _u(rt, guard_ms, guard_ms + WARD_OUT_MS))
+
+
+## 暫代光環的 8 顆星芒：[{"pos"（相對腳底）, "back"（後半圈）, "alpha"}]
+static func ward_sparks(rt: float, bump_age: float = -1.0) -> Array:
+	var out: Array = []
+	var a := ward_alpha(rt, bump_age)
+	if a <= 0.0:
+		return out
+	var k := ward_size(rt)
+	for i in WARD_SPARKS:
+		var th := TAU * float(i) / float(WARD_SPARKS) + TAU * rt / WARD_SPIN_MS
+		var back := sin(th) < 0.0
+		out.append({"pos": WARD_CENTER + Vector2(cos(th) * WARD_RX, sin(th) * WARD_RY) * k, "back": back,
+			"alpha": a * (WARD_BACK_K if back else 1.0)})
+	return out
+
+
+## 飄星砂：[{"pos"（相對腳底）, "alpha"}]（350–2400 每 250 ms 放一顆，位置用編號算，每次一樣）
+static func ward_motes(rt: float, guard_ms: float = -1.0) -> Array:
+	if guard_ms < 0.0:
+		guard_ms = Tuning.FEEL.respawn_invulnerable_ms
+	var out: Array = []
+	var last_spawn := guard_ms - WARD_FAST_LAST
+	var first := maxi(0, int(ceil((rt - WARD_MOTE_LIFE - WARD_FROM) / WARD_MOTE_EVERY)))
+	var i := first
+	while true:
+		var born := WARD_FROM + float(i) * WARD_MOTE_EVERY
+		if born > rt or born >= last_spawn:
+			break
+		var age := rt - born
+		if age <= WARD_MOTE_LIFE:
+			var th := fposmod(float(i) * 2.399963, TAU)
+			var start := WARD_CENTER + Vector2(cos(th) * WARD_RX, sin(th) * WARD_RY)
+			var u := age / WARD_MOTE_LIFE
+			out.append({"pos": start + Vector2(0.0, -WARD_MOTE_RISE * ease_out(u)), "alpha": WARD_MOTE_PEAK * (1.0 - absf(2.0 * u - 1.0))})
+		i += 1
+	return out
+
+
+## 結束那一刻散開的 6 顆：[{"pos", "alpha"}]
+static func ward_burst(rt: float, guard_ms: float = -1.0) -> Array:
+	if guard_ms < 0.0:
+		guard_ms = Tuning.FEEL.respawn_invulnerable_ms
+	var out: Array = []
+	var age := rt - guard_ms
+	if age < 0.0 or age >= WARD_BURST_MS:
+		return out
+	var u := age / WARD_BURST_MS
+	for i in WARD_BURST:
+		var th := PI + PI * (float(i) + 0.5) / float(WARD_BURST)
+		var dist := lerpf(18.0, 30.0, fposmod(float(i) * 0.618, 1.0))
+		var start := WARD_CENTER + Vector2(cos(th) * WARD_RX, sin(th) * WARD_RY)
+		out.append({"pos": start + Vector2(cos(th), sin(th) - 0.6).normalized() * dist * ease_out(u), "alpha": 0.8 * (1.0 - u)})
+	return out
+
+
+## 擋下攻擊的閃光要不要放（300 ms 內最多一次）
+static func deflect_ready(now: float, last_at: float) -> bool:
+	return now - last_at >= DEFLECT_GAP
+
+
+## B11 光環圖的一件（沒有就回傳空的 Rect2）
+static func ward_piece(kind: String) -> Rect2:
+	if not FxArt.has(WARD_KEY):
+		return Rect2()
+	for piece in FxArt.pieces(WARD_KEY):
+		if String(piece.kind) == kind:
+			return piece.rect
+	return Rect2()
 
 
 # ---- B7、B8 新圖接口 ----

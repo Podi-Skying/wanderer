@@ -81,6 +81,8 @@ func _init() -> void:
 	_run("主角死亡：down 動作跪地貼地、燈熄、星砂淡出、鏡頭平移、閃爍只有 1.0／0.7（sprint3 美術 A1–A6）", _test_player_death_timeline)
 	_run("復活無敵 3 秒：敵人、頭目、陷阱都傷不到，前 350 毫秒鎖輸入，3 秒後恢復（遊戲總監）", _test_respawn_guard)
 	_run("死亡新圖接口：B7 倒地分格圖、B8 星砂和燈熄圖（圖到了自動換）", _test_death_art_hooks)
+	_run("主角受傷：第一格就後仰、擊退減速 60 px、淡玫瑰閃色、無敵不閃到半透明（美術 A7–A10）", _test_player_hurt)
+	_run("復活無敵光環：主角不閃、腰間星砂光環呼吸、最後 600 ms 變快變淡、結束散開、擋下閃光（美術 A11）", _test_respawn_ward)
 	print("")
 	print("通過 %d 項，失敗 %d 項" % [passes, failures])
 	quit(1 if failures > 0 else 0)
@@ -311,7 +313,7 @@ func _test_level_gaps() -> void:
 func _test_rig_data() -> void:
 	var rig := CatRig.load_rig()
 	check(not rig.is_empty(), "讀得到 cat-rig.json")
-	for clip in ["idle", "run", "jump", "fall", "dash", "attack1", "attack2", "attack3", "cast", "hurt"]:
+	for clip in ["idle", "run", "jump", "fall", "dash", "attack1", "attack2", "attack3", "cast", "hurt", "hurt_back", "down"]:
 		check(rig.clips.has(clip), "缺動作 %s" % clip)
 	check(rig.bones.size() == 18, "18 根骨頭，得到 %s" % rig.bones.size())
 	var frames = JSON.parse_string(FileAccess.get_file_as_string("res://assets/characters/cat/cat-parts.json"))
@@ -1767,7 +1769,7 @@ func _test_hud_art_only() -> void:
 		check(Rect2(0, 0, 1280, 720).encloses(box), "%s 框在畫面裡" % name)
 		extents[name] = box
 	# 左上：生命和燈火同一個框，整組在左上一角
-	check(Rect2(0, 0, 440, 130).encloses(extents.vitals), "生命和燈火在左上一角（%s）" % extents.vitals)
+	check(Rect2(0, 0, 460, 130).encloses(extents.vitals), "生命和燈火在左上一角（%s）" % extents.vitals)
 	var vk: float = extents.vitals.size.y / float(frames.bar_long.h)
 	near(vk, 1.0, "左上框 1 倍不縮放", 0.02)
 	# 兩條槽、分隔線都在框的槽裡，左右對齊，上下不重疊
@@ -1949,8 +1951,12 @@ func _test_player_death_timeline() -> void:
 	var k := float(rig.scale)
 	var w0 := CatRig.solve(rig, CatRig.sample_clip(rig, "down", 0.0))
 	var w600 := CatRig.solve(rig, CatRig.sample_clip(rig, "down", minf(600.0 / ms, 1.0)))
+	# 美術文件 A6 寫「頭 y 至少差 10 px」，是照跪姿 y 100 估的；骨架的裙子是硬的一整片，y 100 裙擺會陷地 7 px，
+	# 改成 y 52（裙擺貼地）後頭只低 5–6 px，所以這裡量頭低 ≥ 5 px、身體轉了 ≥ 25 度（不是凍結的）
 	var drop := (float(w600.head.y) - float(w0.head.y)) * k
-	check(drop >= 10.0, "0 和 600 毫秒頭的高度差 ≥ 10 px（%s）" % drop)
+	check(drop >= 5.0, "0 和 600 毫秒頭的高度差 ≥ 5 px（%s）" % drop)
+	var turn := absf(float(w600.torso.rotation) - float(w0.torso.rotation))
+	check(turn >= 25.0, "0 和 600 毫秒身體轉了 ≥ 25 度（%s）" % turn)
 	# 跪地後：腰往下沉、兩隻靴子的關節貼近地面（不浮空、不陷地；部件外形另外看截圖）
 	var idle := CatRig.solve(rig, CatRig.sample_clip(rig, "idle", 0.0))
 	for t01 in [PlayerDeath.KNEEL_AT / ms + 0.2, 1.0]:
@@ -1991,14 +1997,21 @@ func _test_player_death_timeline() -> void:
 	var mid := PlayerDeath.camera_pan(PlayerDeath.PAN_MS / 2.0, from, to)
 	check(mid.x > from.x and mid.x < to.x, "平移中間")
 	check(PlayerDeath.panning(0.0) and not PlayerDeath.panning(PlayerDeath.PAN_MS), "平移時間")
-	# 重生後：250–450 浮現，之後只在 1.0／0.7 交替，最後 600 毫秒加快，3 秒後恢復；沒有舊的 0.45 閃
+	# 重生後：150–350 淡入；預設（美術 A11）成形後一直是 1.0，不閃
 	check(PlayerDeath.respawn_alpha(0.0) <= 0.01, "剛重生還看不到")
 	var guard := float(Tuning.FEEL.respawn_invulnerable_ms)
+	check(not bool(Tuning.FEEL.respawn_blink), "預設照美術 A11：主角不閃，用光環")
+	var steady := true
+	for rt in range(int(PlayerDeath.APPEAR_TO), int(guard) + 200, 5):
+		if not is_equal_approx(PlayerDeath.respawn_alpha(float(rt)), 1.0):
+			steady = false
+	check(steady, "成形（350 ms）之後主角一直是不透明的")
+	# 總監原本的閃爍留著（respawn_blink 打開）：只在 1.0／0.7 交替，最後 600 毫秒加快，3 秒後恢復；沒有舊的 0.45 閃
 	var flips_slow := 0
 	var flips_fast := 0
 	var prev := 1.0
 	for rt in range(int(PlayerDeath.BLINK_FROM), int(guard), 5):
-		var a := PlayerDeath.respawn_alpha(float(rt))
+		var a := PlayerDeath.respawn_alpha(float(rt), -1.0, true)
 		check(is_equal_approx(a, 1.0) or is_equal_approx(a, PlayerDeath.BLINK_LOW), "閃爍只有 1.0 和 0.7（%s：%s）" % [rt, a])
 		if not is_equal_approx(a, prev):
 			if guard - float(rt) <= PlayerDeath.BLINK_FAST_LAST:
@@ -2011,9 +2024,12 @@ func _test_player_death_timeline() -> void:
 	var slow_span := guard - PlayerDeath.BLINK_FAST_LAST - PlayerDeath.BLINK_FROM
 	check(absf(flips_slow - slow_span / 100.0) <= 2.0, "前段每 100 毫秒換一次（%d 次）" % flips_slow)
 	check(flips_fast >= int(PlayerDeath.BLINK_FAST_LAST / (PlayerDeath.BLINK_FAST_PERIOD / 2.0)) - 1, "最後 600 毫秒加快（%d 次）" % flips_fast)
-	near(PlayerDeath.respawn_alpha(guard), 1.0, "3 秒後不閃")
+	near(PlayerDeath.respawn_alpha(guard, -1.0, true), 1.0, "3 秒後不閃")
 	check(PlayerDeath.casting(300.0) and not PlayerDeath.casting(100.0) and not PlayerDeath.casting(700.0), "重生後舉一次燈")
-	check(PlayerDeath.light_back_k(0.0) <= 0.01 and PlayerDeath.light_back_k(800.0) >= 0.99, "提燈的光 300 毫秒起回來")
+	check(PlayerDeath.light_back_k(340.0) <= 0.01 and PlayerDeath.light_back_k(800.0) >= 0.99, "提燈的光 350 毫秒（成形）起回來")
+	near(PlayerDeath.APPEAR_TO, float(Tuning.FEEL.respawn_input_lock_ms), "成形那一刻就是解鎖那一刻（A11）")
+	for sp: Dictionary in PlayerDeath.gather_spawns():
+		check(float(sp.start) + float(sp.dur) <= PlayerDeath.GATHER_END + 0.01, "聚回來的星砂 300 ms 前到")
 	# 頭目戰中倒下：平移完才重建頭目，比無敵結束早
 	check(PlayerDeath.boss_rebuild_at(1000.0) >= 1000.0 + PlayerDeath.PAN_MS - 0.01, "平移完才重建頭目")
 	check(PlayerDeath.boss_rebuild_at(1000.0) < 1000.0 + guard, "重建頭目在無敵時間裡")
@@ -2130,6 +2146,152 @@ func _test_death_art_hooks() -> void:
 	if not FxArt.has(PlayerDeath.MOTES_KEY):
 		check(PlayerDeath.mote_piece("mote_big") == Rect2(), "B8 星砂圖還沒到：用 star_spark")
 	check(FxArt.has("star_spark"), "星砂暫代用的 star_spark 在")
+
+
+## 美術總監第四部分 A7–A10：主角被打中的那一下
+func _test_player_hurt() -> void:
+	var rig := CatRig.load_rig()
+	for clip in ["hurt", "hurt_back"]:
+		check(rig.clips.has(clip), "骨架有 %s 動作" % clip)
+	if not rig.clips.has("hurt") or not rig.clips.has("hurt_back"):
+		return
+	near(float(rig.clips.hurt.ms), float(Tuning.FEEL.hurt_anim_ms), "hurt 動作 260 ms")
+	check(not bool(rig.clips.hurt.get("loop", true)), "hurt 不循環")
+	# 第一格就是衝擊姿勢：身體往後仰 ≥ 15 度（背後被打的 hurt_back 往前撲）
+	var w0 := CatRig.solve(rig, CatRig.sample_clip(rig, "hurt", 0.0))
+	check(float(w0.torso.rotation) <= -15.0, "hurt 第一格就後仰（%s 度）" % w0.torso.rotation)
+	var b0 := CatRig.solve(rig, CatRig.sample_clip(rig, "hurt_back", 0.0))
+	check(float(b0.torso.rotation) >= 15.0, "hurt_back 第一格往前撲（%s 度）" % b0.torso.rotation)
+	# 最後一格等於待機第一格，接回去不跳
+	var end := CatRig.solve(rig, CatRig.sample_clip(rig, "hurt", 1.0))
+	var idle := CatRig.solve(rig, CatRig.sample_clip(rig, "idle", 0.0))
+	var worst := 0.0
+	for bone in rig.bones:
+		worst = maxf(worst, Vector2(float(end[bone.name].x), float(end[bone.name].y)).distance_to(Vector2(float(idle[bone.name].x), float(idle[bone.name].y))))
+	check(worst * float(rig.scale) < 0.5, "hurt 最後一格接回待機（差 %s px）" % (worst * float(rig.scale)))
+	# 踉蹌那一格兩腳還在地上：靴子關節和待機差不到 4 px
+	var w55 := CatRig.solve(rig, CatRig.sample_clip(rig, "hurt", 0.55))
+	for boot in ["bootF", "bootB"]:
+		var dy := (float(w55[boot].y) - float(idle[boot].y)) * float(rig.scale)
+		check(absf(dy) <= 4.0, "踉蹌時 %s 貼地（差 %s px）" % [boot, dy])
+	# 正面被打播 hurt、背後被打播 hurt_back（不改朝向）
+	check(Player.hurt_clip(-1.0, 1) == "hurt" and Player.hurt_clip(1.0, -1) == "hurt", "面向攻擊者被打退：後仰")
+	check(Player.hurt_clip(1.0, 1) == "hurt_back" and Player.hurt_clip(-1.0, -1) == "hurt_back", "背後被打：往前撲")
+	# 擊退：60 fps 一格一格走，180 ms 總距離 58–62 px，前 60 ms 比後 60 ms 走得多（減速）
+	var v0 := 2.0 * float(Tuning.FEEL.hurt_knockback_px) / 0.18
+	var dt := 1000.0 / 60.0
+	var dist := 0.0
+	var early := 0.0
+	var late := 0.0
+	var ms := dt
+	while ms <= Player.KNOCK_MS:
+		var step := Player.knock_vx(v0, ms - dt / 2.0) * dt / 1000.0
+		dist += step
+		if ms <= 60.0:
+			early += step
+		elif ms > Player.KNOCK_MS - 60.0:
+			late += step
+		ms += dt
+	check(dist >= 58.0 and dist <= 62.0, "擊退總距離 58–62 px（%s）" % dist)
+	check(early > late * 2.0, "一開始快、最後停穩（前 60 ms %s、後 60 ms %s）" % [early, late])
+	near(Player.knock_vx(v0, Player.KNOCK_MS), 0.0, "180 ms 停住")
+	# 一般受傷的無敵：0–180 ms 不透明，之後在 0.6–1.0 柔和起伏，不出現 0.45
+	var lowest := 1.0
+	var changes := 0
+	var prev := 1.0
+	for t in range(0, int(Tuning.FEEL.hurt_invulnerable_ms), 5):
+		var a := Player.hurt_alpha(float(t))
+		if float(t) < Player.HURT_STEADY_MS:
+			check(is_equal_approx(a, 1.0), "硬直中不透明（%s ms）" % t)
+		lowest = minf(lowest, a)
+		if (a < 0.8) != (prev < 0.8):
+			changes += 1
+		prev = a
+	check(lowest >= 0.6 - 0.001, "受傷無敵不低於 0.6（最低 %s）" % lowest)
+	check(changes <= 6, "起伏每秒不到 3 次（%d 次穿過 0.8）" % changes)
+	# 閃色：淡玫瑰、峰值 0.4，120 ms 退到 0；堅定守序 0.3
+	near(Player.hurt_flash(0.0, Player.HURT_FLASH_PEAK), 0.4, "閃色峰值 0.4")
+	near(Player.hurt_flash(60.0, Player.HURT_FLASH_PEAK), 0.2, "60 ms 退一半")
+	near(Player.hurt_flash(120.0, Player.HURT_FLASH_PEAK), 0.0, "120 ms 退完")
+	check(Player.HURT_FLASH_COLOR.r > Player.HURT_FLASH_COLOR.g and Player.HURT_FLASH_COLOR.g > 0.6, "閃色偏淡玫瑰，不是正紅")
+	near(Player.STEADFAST_FLASH_PEAK, 0.3, "堅定守序擋下擊退閃 0.3")
+	# 主角本身（不加進場景樹）：被打那一刻記下擊退初速和動作時間；堅定守序不擊退
+	var p := Player.new()
+	p.global_position = Vector2(500.0, 600.0)
+	check(p.hurt(10, 460.0, 1000.0), "被打到")
+	near(p.hurt_v0, v0, "擊退初速往攻擊者反方向 %s" % v0, 0.5)
+	near(p.hurt_until, 1000.0 + Player.KNOCK_MS, "硬直 180 ms")
+	near(p.hurt_anim_until, 1000.0 + float(Tuning.FEEL.hurt_anim_ms), "受傷動作 260 ms")
+	near(p.velocity.x, v0, "被打那一刻往右飛", 0.5)
+	var q := Player.new()
+	q.global_position = Vector2(500.0, 600.0)
+	check(q.hurt(10, 540.0, 1000.0, false, false), "堅定守序也扣血")
+	check(q.hurt_until <= 0.0 and is_equal_approx(q.velocity.x, 0.0), "堅定守序不被打退")
+	near(q.hurt_flash_peak, Player.STEADFAST_FLASH_PEAK, "堅定守序閃 0.3")
+	p.free()
+	q.free()
+	# 重擊門檻 15：頓幀 110（在上限 120 內）
+	check(int(Tuning.FEEL.heavy_hurt_damage) == 15, "重擊門檻 15")
+	check(float(Tuning.FEEL.heavy_hurt_hit_stop_ms) > float(Tuning.FEEL.hurt_hit_stop_ms) and float(Tuning.FEEL.heavy_hurt_hit_stop_ms) <= HitStop.MAX_MS, "重擊頓幀 110 ms")
+
+
+## 美術總監第四部分 A11：復活無敵 3 秒的光環（主角不閃）
+func _test_respawn_ward() -> void:
+	var guard := float(Tuning.FEEL.respawn_invulnerable_ms)
+	check(PlayerDeath.ward_alpha(300.0) == 0.0 and not PlayerDeath.ward_on(300.0), "成形前沒有光環")
+	near(PlayerDeath.WARD_FROM, float(Tuning.FEEL.respawn_input_lock_ms), "光環在解鎖那一刻出現")
+	check(PlayerDeath.ward_alpha(PlayerDeath.WARD_FROM + PlayerDeath.WARD_IN_MS + 10.0) > 0.4, "250 ms 內亮到 0.55 左右")
+	# 呼吸 0.55 ± 0.1；最後 600 ms 變快變淡
+	var lo := 1.0
+	var hi := 0.0
+	for rt in range(int(PlayerDeath.WARD_FROM + PlayerDeath.WARD_IN_MS), int(guard - PlayerDeath.WARD_FAST_LAST), 10):
+		var a := PlayerDeath.ward_alpha(float(rt))
+		lo = minf(lo, a)
+		hi = maxf(hi, a)
+	check(lo >= 0.44 and hi <= 0.66 and hi - lo >= 0.15, "前段呼吸 0.45–0.65（%s–%s）" % [lo, hi])
+	var tail_hi := 0.0
+	for rt in range(int(guard - 200.0), int(guard), 5):
+		tail_hi = maxf(tail_hi, PlayerDeath.ward_alpha(float(rt)))
+	check(tail_hi < 0.4, "最後 200 ms 淡到 0.4 以下（%s）" % tail_hi)
+	var slow_d := PlayerDeath.ward_phase(1500.0) - PlayerDeath.ward_phase(1400.0)
+	var fast_d := PlayerDeath.ward_phase(guard - 100.0) - PlayerDeath.ward_phase(guard - 200.0)
+	check(fast_d > slow_d * 3.0, "最後 600 ms 呼吸變快（%s > %s）" % [fast_d, slow_d])
+	near(PlayerDeath.ward_phase(guard - PlayerDeath.WARD_FAST_LAST + 0.01), PlayerDeath.ward_phase(guard - PlayerDeath.WARD_FAST_LAST - 0.01), "變快那一刻相位不跳", 0.01)
+	# 結束：150 ms 收掉、6 顆散開 300 ms
+	check(PlayerDeath.ward_on(guard + 100.0) and not PlayerDeath.ward_on(guard + 300.0), "無敵結束後 150 ms 收掉，300 ms 後沒畫")
+	check(PlayerDeath.ward_alpha(guard + 300.0) == 0.0 and PlayerDeath.ward_glow_k(guard + 300.0) == 0.0, "300 ms 後光環和微光都沒了")
+	check(PlayerDeath.ward_burst(guard + 50.0).size() == PlayerDeath.WARD_BURST, "結束時散開 6 顆")
+	check(PlayerDeath.ward_burst(guard + PlayerDeath.WARD_BURST_MS).is_empty() and PlayerDeath.ward_burst(guard - 10.0).is_empty(), "散開只有 300 ms")
+	for m: Dictionary in PlayerDeath.ward_burst(guard + 200.0):
+		check((m.pos as Vector2).y < PlayerDeath.WARD_CENTER.y + 1.0, "散開往上")
+	# 暫代光環：8 顆，後半圈在骨架後面、不透明減半，2000 ms 一圈
+	var sparks := PlayerDeath.ward_sparks(1000.0)
+	check(sparks.size() == 8, "光環 8 顆")
+	var backs := 0
+	for sp: Dictionary in sparks:
+		var rel: Vector2 = (sp.pos as Vector2) - PlayerDeath.WARD_CENTER
+		check(absf(rel.x) <= PlayerDeath.WARD_RX * 1.04 and absf(rel.y) <= PlayerDeath.WARD_RY * 1.04, "星芒在腰間的橢圓上")
+		if bool(sp.back):
+			backs += 1
+			check(rel.y <= 0.01, "後半圈是橢圓上半")
+	check(backs >= 3 and backs <= 5, "大約一半在後面（%d）" % backs)
+	# 飄星砂：350–2400 每 250 ms 一顆，往上飄，最後 600 ms 不再放
+	check(not PlayerDeath.ward_motes(1200.0).is_empty(), "中段有飄星砂")
+	check(PlayerDeath.ward_motes(guard - 10.0).size() < PlayerDeath.ward_motes(1500.0).size() or PlayerDeath.ward_motes(guard - 10.0).is_empty(), "最後 600 ms 不再放新的")
+	check(PlayerDeath.ward_motes(guard - PlayerDeath.WARD_FAST_LAST + PlayerDeath.WARD_MOTE_LIFE + 10.0).is_empty(), "最後一顆飄完就沒了")
+	# 擋下攻擊：300 ms 內最多一次，光環亮一下 150 ms 退回
+	check(PlayerDeath.deflect_ready(1000.0, -100000.0) and not PlayerDeath.deflect_ready(1200.0, 1000.0) and PlayerDeath.deflect_ready(1300.0, 1000.0), "擋下的閃光 300 ms 最多一次")
+	check(PlayerDeath.ward_alpha(1000.0, 0.0) > PlayerDeath.ward_alpha(1000.0) + 0.25, "擋下那一刻光環亮 +0.3")
+	near(PlayerDeath.ward_alpha(1000.0, PlayerDeath.DEFLECT_BUMP_MS), PlayerDeath.ward_alpha(1000.0), "150 ms 退回")
+	# B11 還沒到：用 star_spark 暫代
+	if not FxArt.has(PlayerDeath.WARD_KEY):
+		check(PlayerDeath.ward_piece("ring_back") == Rect2(), "B11 還沒到：用暫代星芒")
+	check(FxArt.has("star_spark") and FxArt.has("hit_spark") and FxArt.has("impact_dust"), "受傷、光環暫代用的特效圖都在")
+	# 主角在無敵中：被打不扣血、不播受傷、不閃色
+	var p := Player.new()
+	p.respawn(800.0, 1000.0)
+	check(not p.hurt(14, 760.0, 1500.0) and p.hurt_at < 0.0 and p.hurt_flash_peak == 0.0, "無敵中被打：不扣血、不受傷、不閃色")
+	p.free()
 
 
 func _layer(layers: Array, name: String) -> Array:

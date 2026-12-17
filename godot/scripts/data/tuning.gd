@@ -45,6 +45,13 @@ const FEEL := {
 	"respawn_invulnerable_ms": 3000.0,
 	"respawn_input_lock_ms": 350.0,
 	"fatal_hit_stop_ms": 140.0,
+	# 重生無敵的畫面：美術總監 A11 是「主角不閃、腰間星砂光環」（預設）；改成 true 就用遊戲總監原本的 1.0／0.7 閃爍
+	"respawn_blink": false,
+	# 主角受傷（美術總監 A7–A10）：hurt 動作 260 ms（硬直 180 ms 後沒輸入就播完回穩）；
+	# 傷害 ≥ 15 算重擊：頓幀 110 ms（一般 80）、後腳揚塵、鏡頭震 3 px／140 ms
+	"hurt_anim_ms": 260.0,
+	"heavy_hurt_damage": 15,
+	"heavy_hurt_hit_stop_ms": 110.0,
 	"minimum_telegraph_ms": 350.0,
 	# 小怪普通攻擊的三段節奏（#35，EnemyRhythm）：預備＝後仰（coil）＋停住（hold），出手（strike），收招（settle 垂頭＋return 回待機）。
 	# 預備總長照資料的 windup_ms，停住那段盡量 enemy_hold_ms，後仰在 min–max 之間；停住一開始閃一下白。

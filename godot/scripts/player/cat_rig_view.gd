@@ -26,6 +26,9 @@ var _image_scale := 2.0
 ## 提燈部件的原本取圖、熄掉的燈籠取圖（B8：cat-parts.json 有 lantern_out 部件才有，同尺寸同關節點）
 var _lantern_region := Rect2()
 var _lantern_out_region := Rect2()
+## 受傷閃色（A9）：HitFlash 的 shader 掛在這個節點，各部件用 use_parent_material 共用；顏色是淡玫瑰
+var _flash_mat: ShaderMaterial
+var _flash_amount := 0.0
 
 
 func _ready() -> void:
@@ -57,6 +60,9 @@ func _ready() -> void:
 
 
 func _build_sprites() -> void:
+	_flash_mat = HitFlash.material()
+	_flash_mat.set_shader_parameter("flash_color", Player.HURT_FLASH_COLOR)
+	material = _flash_mat
 	var atlas: Texture2D = load(ATLAS_PATH)
 	var frames_data = JSON.parse_string(FileAccess.get_file_as_string(FRAMES_PATH))
 	var frames: Dictionary = frames_data.frames
@@ -74,6 +80,7 @@ func _build_sprites() -> void:
 		sprite.texture = region
 		sprite.centered = false
 		sprite.offset = -Vector2(float(bone_def.pivot[0]), float(bone_def.pivot[1])) * atlas_scale
+		sprite.use_parent_material = true
 		if bone_def.get("back", false):
 			sprite.modulate = BACK_TINT
 		add_child(sprite)
@@ -144,6 +151,18 @@ func set_lantern(tint: Color, out: bool) -> void:
 		sprite.modulate = Color.WHITE
 	else:
 		sprite.modulate = tint
+
+
+## 受傷閃色的強度（0 = 原色）
+func set_flash(amount: float) -> void:
+	if _flash_mat == null or is_equal_approx(amount, _flash_amount):
+		return
+	_flash_amount = amount
+	_flash_mat.set_shader_parameter("amount", amount)
+
+
+func flash_amount() -> float:
+	return _flash_amount
 
 
 func has_lantern_out_art() -> bool:

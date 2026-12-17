@@ -56,6 +56,25 @@ var respawned_at := -100000.0
 ## B7 死亡分格圖（有圖才建）
 var death_sheet: Sprite2D
 var death_sheet_prev: Sprite2D
+## 受傷（美術總監 A7–A10）：被打那一刻、hurt 動作播到哪時、擊退初速（帶方向）、這一下閃色的峰值
+var hurt_at := -100000.0
+var hurt_anim_until := 0.0
+var hurt_v0 := 0.0
+var hurt_flash_peak := 0.0
+
+## 受傷閃色：淡玫瑰（和敵人的暖白分開），峰值 0.4（堅定守序擋下擊退那一下 0.3），120 ms 線性退到 0
+const HURT_FLASH_COLOR := Color(0.95, 0.66, 0.60)
+const HURT_FLASH_PEAK := 0.4
+const STEADFAST_FLASH_PEAK := 0.3
+const HURT_FLASH_MS := 120.0
+## 擊退：180 ms 內 vx = v0 × (1 − u)，v0 = 2 × hurt_knockback_px / 0.18，總距離不變、一開始快最後停穩
+const KNOCK_MS := 180.0
+## 一般受傷的無敵：0–180 ms 不透明，180–760 ms 在 1.0 和 0.6 之間柔和起伏（週期 340 ms），之後 1.0
+const HURT_STEADY_MS := 180.0
+const HURT_WAVE_TO := 760.0
+const HURT_WAVE_MS := 340.0
+## 受傷動作被輸入打斷時切到下一個動作的混合時間
+const HURT_EXIT_BLEND := 90.0
 
 
 func _ready() -> void:
@@ -154,7 +173,9 @@ func physics_step(now: float, delta: float) -> void:
 		velocity = Vector2(dash_direction * Tuning.dash_speed(), 0.0)
 	else:
 		velocity.y = minf(velocity.y + Tuning.GRAVITY * delta, 900.0)
-		if now >= hurt_until and now >= fling_until:
+		if now < hurt_until:
+			velocity.x = knock_vx(hurt_v0, now - hurt_at - delta_ms / 2.0)
+		elif now >= fling_until:
 			var speed: float = Tuning.ACTION.walk_speed * speed_mult * passive_speed
 			if combo.is_striking() and grounded:
 				speed *= 0.25
@@ -211,7 +232,7 @@ func respawn_guarded(now: float) -> bool:
 
 
 ## 受傷：擊退、無敵、打斷連擊。回傳是否真的受傷。
-## knockback = false 時（堅定守序）不被打退、不打斷連擊
+## knockback = false 時（堅定守序）不被打退、不打斷連擊、不播 hurt，只閃色
 func hurt(amount: int, from_x: float, now: float, ignore_invulnerable: bool = false, knockback: bool = true) -> bool:
 	if dying or respawn_guarded(now):
 		return false
@@ -219,14 +240,47 @@ func hurt(amount: int, from_x: float, now: float, ignore_invulnerable: bool = fa
 		return false
 	health = maxi(0, health - amount)
 	invulnerable_until = now + Tuning.FEEL.hurt_invulnerable_ms
+	hurt_at = now
+	hurt_flash_peak = HURT_FLASH_PEAK if knockback else STEADFAST_FLASH_PEAK
+	if rig:
+		rig.set_flash(hurt_flash_peak)
 	if not knockback:
 		return true
-	hurt_until = now + 180.0
+	hurt_until = now + KNOCK_MS
 	var away := 1.0 if global_position.x >= from_x else -1.0
-	velocity = Vector2(away * Tuning.FEEL.hurt_knockback_px / 0.18, -180.0)
+	hurt_v0 = away * 2.0 * Tuning.FEEL.hurt_knockback_px / (KNOCK_MS / 1000.0)
+	velocity = Vector2(hurt_v0, -180.0)
 	combo.reset()
-	rig.play("hurt", now, -1.0, 60.0, true)
+	hurt_anim_until = now + Tuning.FEEL.hurt_anim_ms
+	if rig:
+		# 第一格就是衝擊姿勢（混合 0），馬上算一次姿勢：頓幀停住的那一格就是被打到的樣子（A7）
+		rig.play(hurt_clip(away, facing), now, -1.0, 0.0, true)
+		rig.update_pose(now)
 	return true
+
+
+## 攻擊者在面前（被往後打退）播 hurt 後仰；從背後被打（往前打退）播 hurt_back 往前撲（A7 的替代做法，不改朝向）
+static func hurt_clip(away: float, face: int) -> String:
+	return "hurt" if signf(away) != float(face) else "hurt_back"
+
+
+## 擊退的水平速度（A8）：ms 是被打後過了多久（取這一格的中點，60 fps 下總距離約 60 px）
+static func knock_vx(v0: float, ms: float) -> float:
+	return v0 * maxf(0.0, 1.0 - ms / KNOCK_MS)
+
+
+## 一般受傷無敵的透明度（A10）
+static func hurt_alpha(t: float) -> float:
+	if t < HURT_STEADY_MS or t >= HURT_WAVE_TO:
+		return 1.0
+	return 0.8 + 0.2 * cos(TAU * (t - HURT_STEADY_MS) / HURT_WAVE_MS)
+
+
+## 受傷閃色的強度
+static func hurt_flash(age: float, peak: float) -> float:
+	if age < 0.0 or age >= HURT_FLASH_MS:
+		return 0.0
+	return peak * (1.0 - age / HURT_FLASH_MS)
 
 
 ## 倒下（main._on_player_down）：從受傷那一格接骨架的 down 動作，輸入、連擊、舉燈都停
@@ -263,7 +317,10 @@ func death_step(now: float, delta: float) -> void:
 		death_air_wait = minf(PlayerDeath.AIR_WAIT_MAX_MS, death_air_wait + frame_ms)
 		t = death_t(now)
 	velocity.y = minf(velocity.y + Tuning.GRAVITY * delta, 900.0)
-	if grounded and now >= hurt_until:
+	if now < hurt_until:
+		# 致命那一下的擊退照樣減速（A8）
+		velocity.x = knock_vx(hurt_v0, now - hurt_at - frame_ms / 2.0)
+	elif grounded:
 		velocity.x = move_toward(velocity.x, 0.0, PlayerDeath.GROUND_FRICTION * delta)
 	move_and_slide()
 	global_position.x = clampf(global_position.x, 20.0, Night.WIDTH - 20.0)
@@ -272,6 +329,7 @@ func death_step(now: float, delta: float) -> void:
 	rig.scale.x = -1.0 if facing < 0 else 1.0
 	rig.position.y = sink
 	rig.update_pose(now, 0.0 if hold else 1.0)
+	rig.set_flash(hurt_flash(now - hurt_at, hurt_flash_peak))
 	var sheet := death_sheet != null
 	rig.modulate.a = PlayerDeath.rig_alpha(t, sheet)
 	rig.set_lantern(PlayerDeath.lantern_tint(t), PlayerDeath.lamp_out(t))
@@ -289,6 +347,8 @@ func respawn(x: float, now: float) -> void:
 	# 重生無敵 3 秒（遊戲總監），從這一刻算
 	invulnerable_until = now + Tuning.FEEL.respawn_invulnerable_ms
 	hurt_until = 0.0
+	hurt_anim_until = 0.0
+	hurt_at = -100000.0
 	dash_until = 0.0
 	fling_until = 0.0
 	raised = false
@@ -338,28 +398,34 @@ func _update_rig(now: float, dashing: bool) -> void:
 	rig.scale.x = -1.0 if facing < 0 else 1.0
 	rig.position.y = sink
 	var grounded := is_on_floor()
+	var rt := now - respawned_at
+	# 硬直 180 ms 內一定播 hurt；之後沒有輸入（站著不動、沒出招、沒閃避、沒舉燈）就讓 260 ms 的回穩播完（A7）
+	var in_hurt := rig.clip == "hurt" or rig.clip == "hurt_back"
+	var blend_out := HURT_EXIT_BLEND if in_hurt else -1.0
 	if now < hurt_until:
+		pass
+	elif in_hurt and now < hurt_anim_until and combo.step == 0 and not dashing and grounded and absf(velocity.x) <= 20.0 and not raised:
 		pass
 	elif combo.step > 0:
 		rig.play("attack%d" % combo.step, now, Tuning.FEEL.combo_windup_ms + Tuning.FEEL.combo_active_ms + Tuning.FEEL.combo_recovery_ms, 40.0)
 	elif dashing:
 		rig.play("dash", now, Tuning.FEEL.dash_duration_ms, 50.0)
 	elif not grounded:
-		rig.play("jump" if velocity.y < 0.0 else "fall", now, -1.0, 120.0)
+		rig.play("jump" if velocity.y < 0.0 else "fall", now, -1.0, blend_out if blend_out > 0.0 else 120.0)
 	elif absf(velocity.x) > 20.0:
-		rig.play("run", now, -1.0, 120.0)
-	elif raised or PlayerDeath.casting(now - respawned_at):
-		# 重生 250 ms 起舉燈一次（360 ms）再回待機
-		rig.play("cast", now, -1.0, 160.0)
+		rig.play("run", now, -1.0, blend_out if blend_out > 0.0 else 120.0)
+	elif raised or PlayerDeath.casting(rt):
+		# 重生 150 ms 起舉燈一次（360 ms）再回待機
+		rig.play("cast", now, -1.0, blend_out if blend_out > 0.0 else 160.0)
 	else:
-		rig.play("idle", now, -1.0, 160.0)
-	var rt := now - respawned_at
+		rig.play("idle", now, -1.0, blend_out if blend_out > 0.0 else 160.0)
 	rig.update_pose(now)
+	rig.set_flash(hurt_flash(now - hurt_at, hurt_flash_peak))
 	if respawn_guarded(now):
-		# 重生無敵：聚回來（0–450 ms 浮現）之後是低干擾閃爍 1.0／0.7
-		rig.modulate.a = PlayerDeath.respawn_alpha(rt)
+		# 重生無敵：150–350 ms 淡入，成形之後主角不閃（光環由 main 畫）；燈 350 ms 起亮回來
+		rig.modulate.a = PlayerDeath.respawn_alpha(rt, -1.0, bool(Tuning.FEEL.respawn_blink))
 		if rt < PlayerDeath.LIGHT_BACK_AT + PlayerDeath.LIGHT_BACK_MS + 100.0:
 			rig.set_lantern(PlayerDeath.lantern_back_tint(rt), rt < PlayerDeath.LIGHT_BACK_AT)
 		return
-	var flicker := now < invulnerable_until and not dashing and int(now / 70.0) % 2 == 0
-	rig.modulate.a = 0.45 if flicker else 1.0
+	# 一般受傷的無敵：不閃到半透明，0.6–1.0 柔和起伏；閃避無敵不改透明度（A10）
+	rig.modulate.a = 1.0 if dashing or now >= invulnerable_until else hurt_alpha(now - hurt_at)
