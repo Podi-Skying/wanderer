@@ -98,3 +98,32 @@ static func height_px(rig: Dictionary) -> float:
 		var w: Dictionary = world[bone.name]
 		top = minf(top, float(w.y) - float(bone.pivot[1]) * float(w.scale))
 	return -top * float(rig.scale)
+
+
+## 某個部件在這個姿勢下最低的不透明像素在哪（原圖像素，腳底為 0、往下為正）。
+## image：cat-parts.png；frame：cat-parts.json 裡這個部件的 frame。step：每幾個部件圖像素取一點（越大越快、越粗）。
+## 測試用來量靴底貼地、裙擺離地（骨頭關節點量不到部件的外形）。
+static func part_bottom(rig: Dictionary, world: Dictionary, bone_name: String, image: Image, frame: Dictionary, step: int = 2) -> float:
+	var bone_def: Dictionary = {}
+	for b in rig.bones:
+		if b.name == bone_name:
+			bone_def = b
+	var w: Dictionary = world[bone_name]
+	var atlas_scale := float(rig.atlasScale)
+	var rad := deg_to_rad(float(w.rotation))
+	var c := cos(rad)
+	var s := sin(rad)
+	var k := float(w.scale)
+	var px := float(bone_def.pivot[0])
+	var py := float(bone_def.pivot[1])
+	var lowest := -INF
+	var fx := int(frame.x)
+	var fy := int(frame.y)
+	for v in range(0, int(frame.h), step):
+		for u in range(0, int(frame.w), step):
+			if image.get_pixel(fx + u, fy + v).a < 0.16:
+				continue
+			var ox := float(u) / atlas_scale - px
+			var oy := float(v) / atlas_scale - py
+			lowest = maxf(lowest, float(w.y) + (ox * s + oy * c) * k)
+	return lowest

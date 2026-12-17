@@ -83,6 +83,7 @@ func _init() -> void:
 	_run("死亡新圖接口：B7 倒地分格圖、B8 星砂和燈熄圖（圖到了自動換）", _test_death_art_hooks)
 	_run("主角受傷：第一格就後仰、擊退減速 60 px、淡玫瑰閃色、無敵不閃到半透明（美術 A7–A10）", _test_player_hurt)
 	_run("復活無敵光環：主角不閃、腰間星砂光環呼吸、最後 600 ms 變快變淡、結束散開、擋下閃光（美術 A11）", _test_respawn_ward)
+	_run("白貓骨架：頭和兜帽畫在披肩前、頭不朝天、燈籠不倒立、站姿兩腳分開、後手臂垂下、靴底貼地、後側顏色（美術 sprint3-art-cat A1–A10）", _test_cat_rig_art)
 	print("")
 	print("通過 %d 項，失敗 %d 項" % [passes, failures])
 	quit(1 if failures > 0 else 0)
@@ -2973,3 +2974,49 @@ func _test_new_art_hooks() -> void:
 	print("    （B 類圖：倒下四格 %s、草偶攻擊 %s、草偶死亡 %s、面具碎片 %s、刀光 %s）" % [
 		ResourceLoader.exists("res://assets/bosses/night1-fall/fall_1.png"), ResourceLoader.exists(StrawDoll.ATTACK_PATH),
 		ResourceLoader.exists(StrawDoll.DEATH_PATH), FxArt.has("doll_pieces"), FxArt.has("sickle_slash")])
+
+
+## 美術總監 sprint3-art-cat 第二節 A 類：每一條都是總監截圖裡看得到的問題（問題編號照美術文件第一節）
+func _test_cat_rig_art() -> void:
+	var rig := CatRig.load_rig()
+	var order: Array = rig.drawOrder
+	# 問題 1、2：兜帽、頭畫在披肩之前（披肩高領蓋住頸下那撮毛），兜帽在頭後面；前手臂還是畫在披肩上面
+	check(order.find("hood") < order.find("head"), "兜帽畫在頭後面")
+	check(order.find("head") < order.find("cloak"), "頭畫在披肩之前（脖子埋進領口）")
+	check(order.find("cloak") < order.find("upperF"), "前手臂畫在披肩上面")
+	var scale := float(rig.scale)
+	for clip_name in rig.clips:
+		var clip: Dictionary = rig.clips[clip_name]
+		for i in 61:
+			var t01 := float(i) / 60.0
+			var w := CatRig.solve(rig, CatRig.sample_clip(rig, clip_name, minf(t01, 0.999999) if clip["loop"] else t01))
+			# 問題 3：頭的世界角度（身體＋頭）不超過約 25 度往上仰，垂頭最多 36 度（down 跪定 34）
+			var head := float(w.head.rotation)
+			check(head >= -26.0 and head <= 36.0, "%s %.2f 頭的世界角度 %.1f 在 -26..36" % [clip_name, t01, head])
+			# 問題 8：燈籠（hang，世界角度）不倒立
+			var lantern := float(w.lantern.rotation)
+			check(absf(lantern) <= 70.0, "%s %.2f 燈籠 %.1f 度不倒立" % [clip_name, t01, lantern])
+			# 問題 9a：沒事做的後手臂垂下（前臂世界角度 30–120，0 = 水平往前會從胸前冒出一隻爪）
+			if clip_name in ["idle", "cast", "hurt", "hurt_back", "jump"]:
+				var fore := float(w.foreB.rotation)
+				check(fore >= 30.0 and fore <= 120.0, "%s %.2f 後前臂往下垂（%.1f 度）" % [clip_name, t01, fore])
+			# 問題 10：站著兩隻靴子前後錯開（原本 3.5 px，幾乎疊在一起）
+			if clip_name == "idle":
+				var sep := absf(float(w.bootF.x) - float(w.bootB.x)) * scale
+				check(sep >= 6.0, "idle %.2f 兩靴錯開 %.1f px（≥ 6）" % [t01, sep])
+	# 問題 10、10b：該踩在地上的靴底貼地（用部件圖的不透明像素量，±8 原圖像素 ≈ ±1.2 px）
+	var image := (load("res://assets/characters/cat/cat-parts.png") as Texture2D).get_image()
+	var frames: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://assets/characters/cat/cat-parts.json")).frames
+	var by_name := {}
+	for b in rig.bones:
+		by_name[b.name] = b
+	var planted := [["idle", 0.0, ["bootF", "bootB"]], ["idle", 0.5, ["bootF", "bootB"]], ["run", 0.0, ["bootF"]], ["run", 0.5, ["bootB"]],
+		["cast", 0.0, ["bootF", "bootB"]], ["cast", 0.35, ["bootB"]], ["hurt", 0.55, ["bootF", "bootB"]], ["hurt", 1.0, ["bootF", "bootB"]],
+		["attack1", 0.0, ["bootB"]], ["down", 0.0, ["bootB"]], ["down", 1.0, ["bootF", "bootB"]]]
+	for item in planted:
+		var w := CatRig.solve(rig, CatRig.sample_clip(rig, item[0], minf(float(item[1]), 0.999999) if rig.clips[item[0]]["loop"] else float(item[1])))
+		for boot: String in item[2]:
+			var bottom := CatRig.part_bottom(rig, w, boot, image, frames[by_name[boot].part].frame, 1)
+			check(absf(bottom) <= 8.0, "%s %s %s 靴底貼地（%.1f 原圖像素，+ 陷地、- 浮空）" % [item[0], item[1], boot, bottom])
+	# 問題 9b：後側手腳只暗一點（乘 0.76），不是近黑
+	check(CatRigView.BACK_TINT.r >= 0.74 and CatRigView.BACK_TINT.b >= CatRigView.BACK_TINT.r, "後側顏色乘 ≥ 0.74、偏冷（%s）" % CatRigView.BACK_TINT)

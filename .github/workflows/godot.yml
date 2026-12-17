@@ -97,6 +97,12 @@ jobs:
           ls shots_d
           python3 .github/scripts/shots_montage.py shots_d d- hud
 
+          # 白貓骨架動作（sprint3 程式部：頭部與四肢）：部件原始像素 1:1 擺 19 個動作格＋遊戲大小一排
+          mkdir -p "$PWD/catposes"
+          timeout 120 xvfb-run -a -s "-screen 0 1280x720x24" godot --path godot --rendering-driver opengl3 -s res://tools/cat_pose_sheet.gd -- "--shot-dir=$PWD/catposes" 2>&1 | grep -E "CAT_POSES|SCRIPT ERROR|Parse Error|ERROR" || true
+          ls catposes
+          python3 .github/scripts/cat_sheet.py catposes cat-
+
       - name: 匯出網頁版
         run: |
           set -o pipefail

@@ -8,7 +8,9 @@ extends Node2D
 
 const ATLAS_PATH := "res://assets/characters/cat/cat-parts.png"
 const FRAMES_PATH := "res://assets/characters/cat/cat-parts.json"
-const BACK_TINT := Color8(0xa4, 0xa4, 0xb2)
+## 後側手腳的顏色（美術 sprint3-art-cat A6）：乘 0.76、偏一點冷。原本 #A4A4B2（乘 0.64）白毛變中灰、靴子近黑，
+## 讀起來像另一種材質；改淡後是「在後面、比較暗」
+const BACK_TINT := Color8(0xc2, 0xc2, 0xcc)
 const BAKE_FPS := 60.0
 const SKELETON_NAME := "Skeleton"
 
@@ -90,6 +92,14 @@ func _build_sprites() -> void:
 	if frames.has("lantern_out"):
 		var out_frame: Dictionary = frames.lantern_out.frame
 		_lantern_out_region = Rect2(out_frame.x, out_frame.y, out_frame.w, out_frame.h)
+
+
+## 直接擺到某個動作的某一格（不混合、不往前推）。截圖工具 tools/cat_pose_sheet.gd 用；遊戲裡照舊用 play()
+func show_pose(clip_name: String, t01: float) -> void:
+	clip = clip_name
+	player.play(clip_name, 0.0)
+	player.seek(clampf(t01, 0.0, 1.0) * player.current_animation_length, true)
+	_sync_sprites()
 
 
 ## 換動作。同一個循環動作重複呼叫不會重來；restart=true 一定重頭播（連擊每一下）。
