@@ -1,0 +1,399 @@
+{
+ "fall_rock": {
+  "w": 321,
+  "h": 509,
+  "center": [
+   160,
+   254
+  ],
+  "mass_center": [
+   165,
+   323
+  ],
+  "base_center": [
+   160,
+   485
+  ],
+  "source": "boss-vfx.png",
+  "source_box": [
+   105,
+   20,
+   378,
+   481
+  ],
+  "mode": "solid",
+  "rock_center": [
+   167,
+   328
+  ],
+  "rock_size": [
+   213,
+   272
+  ]
+ },
+ "rock_chips": {
+  "w": 405,
+  "h": 277,
+  "center": [
+   202,
+   138
+  ],
+  "mass_center": [
+   220,
+   131
+  ],
+  "base_center": [
+   202,
+   252
+  ],
+  "source": "boss-vfx.png",
+  "source_box": [
+   476,
+   218,
+   833,
+   447
+  ],
+  "mode": "solid"
+ },
+ "mist_wave": {
+  "w": 680,
+  "h": 316,
+  "center": [
+   340,
+   158
+  ],
+  "mass_center": [
+   370,
+   192
+  ],
+  "base_center": [
+   340,
+   287
+  ],
+  "source": "boss-vfx.png",
+  "source_box": [
+   874,
+   190,
+   1506,
+   458
+  ],
+  "mode": "glow"
+ },
+ "slam_crack": {
+  "w": 545,
+  "h": 153,
+  "center": [
+   272,
+   76
+  ],
+  "mass_center": [
+   264,
+   76
+  ],
+  "base_center": [
+   272,
+   128
+  ],
+  "source": "boss-vfx.png",
+  "source_box": [
+   27,
+   726,
+   524,
+   831
+  ],
+  "mode": "glow",
+  "hot_spot": [
+   277,
+   82
+  ],
+  "line_y": 76
+ },
+ "gold_orb": {
+  "w": 412,
+  "h": 187,
+  "center": [
+   206,
+   93
+  ],
+  "mass_center": [
+   293,
+   94
+  ],
+  "base_center": [
+   206,
+   162
+  ],
+  "source": "boss-vfx.png",
+  "source_box": [
+   557,
+   681,
+   921,
+   820
+  ],
+  "mode": "glow",
+  "hot_spot": [
+   349,
+   105
+  ]
+ },
+ "impact_dust": {
+  "w": 492,
+  "h": 314,
+  "center": [
+   246,
+   157
+  ],
+  "mass_center": [
+   247,
+   186
+  ],
+  "base_center": [
+   246,
+   282
+  ],
+  "source": "boss-vfx.png",
+  "source_box": [
+   1030,
+   594,
+   1474,
+   860
+  ],
+  "mode": "key",
+  "hot_spot": [
+   298,
+   172
+  ]
+ },
+ "star_spark": {
+  "w": 439,
+  "h": 272,
+  "center": [
+   219,
+   136
+  ],
+  "mass_center": [
+   282,
+   136
+  ],
+  "base_center": [
+   219,
+   242
+  ],
+  "source": "small-vfx.png",
+  "source_box": [
+   50,
+   166,
+   441,
+   390
+  ],
+  "mode": "glow",
+  "hot_spot": [
+   313,
+   137
+  ]
+ },
+ "straw_scraps": {
+  "w": 487,
+  "h": 344,
+  "center": [
+   243,
+   172
+  ],
+  "mass_center": [
+   305,
+   164
+  ],
+  "base_center": [
+   243,
+   319
+  ],
+  "source": "small-vfx.png",
+  "source_box": [
+   511,
+   136,
+   950,
+   432
+  ],
+  "mode": "solid"
+ },
+ "night_shell": {
+  "w": 531,
+  "h": 502,
+  "center": [
+   265,
+   251
+  ],
+  "mass_center": [
+   259,
+   265
+  ],
+  "base_center": [
+   265,
+   476
+  ],
+  "source": "small-vfx.png",
+  "source_box": [
+   1011,
+   45,
+   1494,
+   499
+  ],
+  "mode": "glow",
+  "ring_center": [
+   263,
+   270
+  ],
+  "ring_radius": 182
+ },
+ "ground_warn": {
+  "w": 488,
+  "h": 174,
+  "center": [
+   244,
+   87
+  ],
+  "mass_center": [
+   241,
+   117
+  ],
+  "base_center": [
+   244,
+   144
+  ],
+  "source": "small-vfx.png",
+  "source_box": [
+   37,
+   697,
+   477,
+   823
+  ],
+  "mode": "glow",
+  "hot_spot": [
+   246,
+   125
+  ],
+  "line_y": 126
+ },
+ "hit_spark": {
+  "w": 412,
+  "h": 350,
+  "center": [
+   206,
+   175
+  ],
+  "mass_center": [
+   224,
+   171
+  ],
+  "base_center": [
+   206,
+   321
+  ],
+  "source": "small-vfx.png",
+  "source_box": [
+   555,
+   597,
+   919,
+   899
+  ],
+  "mode": "glow",
+  "hot_spot": [
+   240,
+   178
+  ]
+ },
+ "moth_dust": {
+  "w": 530,
+  "h": 358,
+  "center": [
+   265,
+   179
+  ],
+  "mass_center": [
+   285,
+   168
+  ],
+  "base_center": [
+   265,
+   322
+  ],
+  "source": "small-vfx.png",
+  "source_box": [
+   1018,
+   585,
+   1500,
+   895
+  ],
+  "mode": "glow",
+  "hot_spot": [
+   360,
+   211
+  ]
+ },
+ "thorns_down": {
+  "w": 1052,
+  "h": 507,
+  "ground_y": 482,
+  "base_center": [
+   526,
+   482
+  ],
+  "art_left": 40,
+  "art_right": 1012,
+  "source": "thorn-bramble.png",
+  "source_box": [
+   35,
+   416,
+   1007,
+   565
+  ],
+  "mode": "key",
+  "note": "thorns_down 和 thorns_up 同畫布、同地面線，換圖時 Rect 不用變"
+ },
+ "thorns_down_tile": {
+  "w": 719,
+  "h": 507,
+  "ground_y": 482,
+  "base_center": [
+   359,
+   482
+  ],
+  "tile_x": true,
+  "source": "thorn-bramble.png",
+  "mode": "key",
+  "note": "左右兩端可無縫接，故意碰到左右邊（例外：只有上下留 16 px 以上）"
+ },
+ "thorns_up": {
+  "w": 1052,
+  "h": 507,
+  "ground_y": 482,
+  "base_center": [
+   526,
+   482
+  ],
+  "art_left": 24,
+  "art_right": 1028,
+  "source": "thorn-bramble.png",
+  "source_box": [
+   1134,
+   106,
+   2138,
+   565
+  ],
+  "mode": "key",
+  "note": "thorns_down 和 thorns_up 同畫布、同地面線，換圖時 Rect 不用變"
+ },
+ "thorns_up_tile": {
+  "w": 757,
+  "h": 507,
+  "ground_y": 482,
+  "base_center": [
+   378,
+   482
+  ],
+  "tile_x": true,
+  "source": "thorn-bramble.png",
+  "mode": "key",
+  "note": "左右兩端可無縫接，故意碰到左右邊（例外：只有上下留 16 px 以上）"
+ }
+}
