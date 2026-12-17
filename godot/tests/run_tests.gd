@@ -2037,9 +2037,14 @@ func _test_player_death_timeline() -> void:
 	check(float(Tuning.FEEL.fatal_hit_stop_ms) > HitStop.MAX_MS, "致命停頓比一般上限長")
 	# 自動試玩的死亡紀錄：條件寫錯會抓到
 	var main_script: GDScript = load("res://scripts/main.gd")
-	var ok := {"deaths": 2, "respawns": 2, "ground_deaths": 1, "air_deaths": 1, "air_drop": 40.0, "half_alpha": 0, "min_alpha": 0.0, "guard_blocked": 3, "rebuilt": "dormant"}
+	var ok := {"deaths": 2, "respawns": 2, "ground_deaths": 1, "air_deaths": 1, "air_drop": 40.0, "half_alpha": 0, "min_alpha": 0.0, "guard_blocked": 3, "rebuilt": "dormant",
+		"deflects": 1, "guard_alpha_min": 1.0, "hurts": 1, "hurt_alpha_min": 0.62, "impact_torso": -21.0}
 	check(main_script.death_trace_ok(ok), "死亡紀錄齊全時算過")
-	for key in ["deaths", "air_deaths", "guard_blocked"]:
+	for bad_case in [["guard_alpha_min", 0.7], ["hurt_alpha_min", 0.45], ["impact_torso", 0.0]]:
+		var bad := ok.duplicate()
+		bad[bad_case[0]] = bad_case[1]
+		check(not main_script.death_trace_ok(bad), "死亡紀錄 %s = %s 時不算過" % bad_case)
+	for key in ["deaths", "air_deaths", "guard_blocked", "deflects", "hurts"]:
 		var bad := ok.duplicate()
 		bad[key] = 0
 		check(not main_script.death_trace_ok(bad), "死亡紀錄 %s 是 0 時不算過" % key)
