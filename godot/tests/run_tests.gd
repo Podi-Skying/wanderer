@@ -115,6 +115,8 @@ func _init() -> void:
 	_run("全城切片資料：城門區 17 間＋鏡市 2 間、資料檢查全過、走得到每一間也都走得回營地（不卡死）、沒有影偶突進只差倉庫和鏡市", _test_city_slice_data)
 	_run("全城切片路線：main 走過 19 間、low 走活門那條；每一跳跳得上去、往下的洞至少 240 寬、燈臺和起點離危險區 80 px 以上", _test_city_slice_routes)
 	_run("危險區和機關：深流沙有沙行不算、水有星潛不算、扣 18；機關打開給旗標、條件 a+b、壞資料抓得到；鐵柵站對邊夠近才開；圖的擺法", _test_city_hazards_mechs)
+	_run("打擊感規格（Gemini WO-001）：8 種事件頓幀、主角停多久敵人多停多久、頓幀中按攻擊不丟、震動範圍和取最大值、閃白 ≤ 0.40、擊退距離和微浮空、音效各播一次、手把參數夾住、設定關掉歸零", _test_hit_feel_spec)
+	_run("打擊感接線：main 命中、受傷、格擋、頭目轉階段都走 HitFeel；鏡頭震動走同一個；暫停和倒下停手把；影偶單獨多停、微浮空、照時間擊退", _test_hit_feel_wiring)
 	print("")
 	print("通過 %d 項，失敗 %d 項" % [passes, failures])
 	quit(1 if failures > 0 else 0)
@@ -2827,7 +2829,7 @@ func _test_boss_fall_timeline() -> void:
 	var gate_src := FileAccess.get_file_as_string("res://scripts/boss/stone_gate.gd")
 	check(gate_src.contains("sprite.rotation = float(fall.rot)") and gate_src.contains("base_scale * float(fall.sx), base_scale * float(fall.sy)"), "守像倒下照 boss_fall 擺（不轉、等比）")
 	var main_src := FileAccess.get_file_as_string("res://scripts/main.gd")
-	check(main_src.contains("hitstop.request(EnemyFx.BOSS_DEFEAT_HITSTOP_MS)") and main_src.contains("camera.offset = EnemyFx.camera_shake("), "main 接上打倒頓幀和鏡頭震動")
+	check(main_src.contains("hitstop.request(EnemyFx.BOSS_DEFEAT_HITSTOP_MS)") and main_src.contains("camera.offset = feel.offset(now)"), "main 接上打倒頓幀和鏡頭震動")
 
 
 func _test_boss_debris() -> void:
@@ -4600,3 +4602,159 @@ func _test_city_hazards_mechs() -> void:
 	var gp := RoomLevel.lamp_glow_point(lamp_meta, Vector2(1300, 600))
 	check(gp.y < 600.0 - 60.0 and absf(gp.x - 1300.0) < 80.0, "燈光在燈頭（%s）" % gp)
 	check(RoomLevel.LAMP_ENERGY <= 0.6, "燈臺的燈不過亮")
+
+
+func _test_hit_feel_spec() -> void:
+	GameSettings.reset()
+	var events := ["light", "finisher", "starfire", "hurt", "hurt_heavy", "kill", "boss_hit", "boss_shell", "boss_phase", "block"]
+	for e in events:
+		check(not HitFeel.spec(e).is_empty(), "有 %s 這個事件" % e)
+	# 1. 頓幀（60 FPS ±1 格）
+	var hs := HitStop.new()
+	hs.request(HitFeel.global_stop("light"))
+	check(hs.frozen_left_ms >= 45.0 and hs.frozen_left_ms <= 55.0, "普通攻擊停 45–55 ms（%s）" % hs.frozen_left_ms)
+	hs.reset()
+	hs.request(HitFeel.global_stop("finisher"))
+	check(hs.frozen_left_ms >= 80.0 and hs.frozen_left_ms <= 90.0, "終結技停 80–90 ms（%s）" % hs.frozen_left_ms)
+	hs.reset()
+	hs.request(HitFeel.global_stop("hurt_heavy"))
+	check(hs.frozen_left_ms >= 105.0 and hs.frozen_left_ms <= 115.0, "主角重傷停 105–115 ms")
+	near(float(Tuning.FEEL.fatal_hit_stop_ms), 140.0, "致命一擊停 140 ms", 5.0)
+	near(HitFeel.global_stop("hurt"), float(Tuning.FEEL.hurt_hit_stop_ms), "一般受傷和 Tuning 一樣")
+	near(HitFeel.global_stop("hurt_heavy"), float(Tuning.FEEL.heavy_hurt_hit_stop_ms), "重傷和 Tuning 一樣")
+	near(HitFeel.global_stop("light"), float(Tuning.FEEL.hit_stop_ms), "普通攻擊和 Tuning 一樣")
+	near(HitFeel.global_stop("finisher"), float(Tuning.FEEL.finisher_hit_stop_ms), "終結技和 Tuning 一樣")
+	var block := HitFeel.global_stop("block")
+	check(block >= 40.0 and block <= 50.0, "格擋：主角只停 40–50 ms")
+	var enemy_total := block + HitFeel.local_freeze("block")
+	check(enemy_total >= 105.0 and enemy_total <= 115.0, "格擋：敵人總共停 105–115 ms（%s）" % enemy_total)
+	near(HitFeel.global_stop("starfire"), 0.0, "星火遠程不卡主角")
+	near(HitFeel.local_freeze("starfire"), 55.0, "星火打中的敵人停 55 ms")
+	near(HitFeel.local_freeze("light"), 15.0, "普通攻擊被打的多停 15 ms")
+	near(HitFeel.local_freeze("hurt"), 0.0, "主角被打時敵人不多停")
+	for e in events:
+		check(HitFeel.global_stop(e) <= float(Tuning.FEEL.fatal_hit_stop_ms), "%s 頓幀不超過致命一擊" % e)
+	# 2. 頓幀中按攻擊不丟
+	var hs2 := HitStop.new()
+	var combo := Combo.new()
+	combo.press(hs2.clock_ms)
+	while hs2.clock_ms < 250.0:
+		hs2.advance(1000.0 / 60.0)
+		combo.advance(hs2.clock_ms)
+	check(combo.phase == "recovery" and combo.step == 1, "第 1 段收招中")
+	hs2.request(HitFeel.global_stop("light"))
+	var clock_before := hs2.clock_ms
+	check(hs2.advance(1000.0 / 60.0) and hs2.is_frozen() and hs2.clock_ms == clock_before, "停頓中時鐘不走")
+	combo.press(hs2.clock_ms)
+	check(combo.queued, "停頓中按攻擊先記住")
+	var swung := false
+	var guard := 0
+	while not swung and guard < 60:
+		guard += 1
+		if not hs2.advance(1000.0 / 60.0):
+			for ev in combo.advance(hs2.clock_ms):
+				if ev.type == "swing" and int(ev.step) == 2:
+					swung = true
+	check(swung, "解凍後接上第 2 段")
+	# 3. 鏡頭震動
+	var feel := HitFeel.new()
+	feel.hit("light", 1000.0)
+	var o := feel.offset(1016.0).length()
+	check(o >= 0.5 and o <= 2.5, "普通攻擊命中後震 0.5–2.5 px（%.2f）" % o)
+	check(feel.offset(1000.0 + 90.0 + 17.0) == Vector2.ZERO, "90 ms＋1 格後回到原位")
+	var feel3 := HitFeel.new()
+	var biggest := 0.0
+	for i in 3:
+		feel3.hit("finisher", 2000.0)
+	for f in 12:
+		biggest = maxf(biggest, feel3.offset(2000.0 + f * 16.0).length())
+	check(biggest <= 4.5 * 1.05 and biggest <= HitFeel.SHAKE_CAP_PX, "同時打中 3 隻不疊加（最大 %.2f）" % biggest)
+	var weak := HitFeel.new()
+	weak.hit("finisher", 0.0)
+	weak.hit("light", 10.0)
+	near(weak.shake_px, 4.5, "小的不蓋掉大的")
+	var cap := HitFeel.new()
+	cap.request_shake(0.0, 30.0, 300.0)
+	var cap_max := 0.0
+	for f in 20:
+		cap_max = maxf(cap_max, cap.offset(f * 16.0).length())
+	check(cap_max <= HitFeel.SHAKE_CAP_PX * 1.01, "震動上限 8 px（%.2f）" % cap_max)
+	near(HitFeel.shake_k("ease_out_quad", 0.5), 0.25, "ease_out_quad 曲線")
+	check(HitFeel.shake_k("exp_decay", 0.5) < HitFeel.shake_k("linear", 0.5), "exp_decay 掉得比線性快")
+	GameSettings.set_value("shake", 0)
+	var off := HitFeel.new()
+	var rumbles_before := int(off.trace.rumbles)
+	for e in events:
+		off.hit(e, 3000.0)
+		check(off.offset(3016.0) == Vector2.ZERO, "畫面震動關：%s 不震" % e)
+	check(int(off.trace.rumbles) == rumbles_before, "畫面震動關：手把也不震")
+	GameSettings.reset()
+	# 4. 閃白
+	for e in events:
+		var fl: Array = HitFeel.flash_of(e)
+		check(float(fl[2]) <= HitFeel.FLASH_CAP, "%s 閃白 ≤ 0.40" % e)
+		var c: Color = fl[0]
+		check(not (c.r > 0.9 and c.g < 0.3 and c.b < 0.3), "%s 不用純紅閃光" % e)
+		check(float(fl[1]) > 0.0 and float(fl[1]) <= 160.0, "%s 閃白長度合理" % e)
+	near(HitFlash.amount(0.0, 80.0, 0.32, 80.0), 0.32, "閃白可以用事件自己的峰值和長度")
+	check(HitFlash.amount(0.0, 200.0, 0.9, 200.0) <= HitFeel.FLASH_CAP, "閃白峰值夾在 0.40")
+	GameSettings.set_value("flash", 0)
+	near(HitFlash.amount(0.0, 80.0, 0.32, 80.0), 0.0, "受擊閃爍關：不閃")
+	GameSettings.reset()
+	# 5. 擊退與微浮空
+	for pair in [["light", 24.0, 2.0], ["finisher", 52.0, 3.0], ["kill", 36.0, 2.0], ["starfire", 28.0, 2.0], ["block", 44.0, 2.0]]:
+		var kn: Array = HitFeel.knock_of(String(pair[0]))
+		var mo := HitFeel.knock_motion(float(kn[0]), float(kn[1]))
+		var v := mo.x
+		var moved := 0.0
+		for f in 60:
+			var st: Array = HitFeel.knock_step(v, mo.y, 1.0 / 60.0)
+			moved += float(st[0])
+			v = float(st[1])
+		near(moved, float(pair[1]), "%s 擊退 %s px" % [pair[0], pair[1]], float(pair[2]))
+		near(v, 0.0, "%s 擊退停住" % pair[0])
+	near(float(HitFeel.knock_of("light")[2]), 0.0, "普通攻擊不浮空")
+	near(float(HitFeel.knock_of("finisher")[2]), -150.0, "終結技往上初速 −150")
+	var back: Array = HitFeel.knock_step(-300.0, 2000.0, 1.0 / 60.0)
+	check(float(back[0]) < 0.0 and float(back[1]) < 0.0 and float(back[1]) > -300.0, "往左擊退也照樣減速")
+	# 6. 音效各一次、手把參數夾住
+	var sf := HitFeel.new()
+	sf.hit("finisher", 1000.0)
+	check(sf.due_cues(1000.0) == ["hit_heavy"], "命中那一格播重斬")
+	check(sf.due_cues(1000.0).is_empty(), "同一個音效不重複")
+	check(sf.due_cues(1025.0) == ["hit_heavy_tail"], "+25 ms 播尾音")
+	sf.hit("light", 2000.0)
+	check(sf.due_cues(2000.0) == ["hit_light"], "普通攻擊命中只播斬中音（揮空音在出手時播，不在命中時補）")
+	check(HitFeel.pre_cues("light") == [["swing", -70.0]], "揮空音在命中前 70 ms")
+	for e in events:
+		var r: Array = HitFeel.rumble_args(e)
+		check(float(r[0]) >= 0.0 and float(r[0]) <= 1.0 and float(r[1]) >= 0.0 and float(r[1]) <= 1.0, "%s 手把強度在 0–1" % e)
+		check(float(r[2]) > 0.0 and float(r[2]) <= 0.4, "%s 手把震動 ≤ 0.4 秒" % e)
+	var rf := HitFeel.new()
+	rf.hit("block", 0.0)
+	check(int(rf.trace.rumbles) == 1 and rf.trace.last_rumble.size() == 3, "格擋震手把一次")
+	rf.stop_rumble()
+	check(int(rf.trace.rumble_stops) == 1, "停手把")
+	# 7. 火花
+	for e in events:
+		var sp: Array = HitFeel.spark_burst(e, 1.0, 3)
+		check(sp.size() == int(HitFeel.spec(e).sparks[0]), "%s 火花顆數" % e)
+		for one in sp:
+			check(float(one.ms) <= HitFeel.SPARK_LIFE_MAX_MS, "%s 火花 320 ms 內淡完" % e)
+	var right: Array = HitFeel.spark_burst("light", 1.0, 5)
+	var left: Array = HitFeel.spark_burst("light", -1.0, 5)
+	check(right.all(func(x): return x.dir.x > 0.0) and left.all(func(x): return x.dir.x < 0.0), "普通攻擊火花往揮擊方向散")
+
+
+func _test_hit_feel_wiring() -> void:
+	var main_src := FileAccess.get_file_as_string("res://scripts/main.gd")
+	var doll_src := FileAccess.get_file_as_string("res://scripts/enemies/straw_doll.gd")
+	check(main_src.contains("var feel := HitFeel.new()"), "main 有一個 HitFeel")
+	check(main_src.contains("camera.offset = feel.offset(now)"), "鏡頭震動走 HitFeel")
+	for e in ["\"light\"", "\"finisher\"", "\"starfire\"", "\"hurt_heavy\"", "\"kill\"", "\"boss_hit\"", "\"boss_shell\"", "\"boss_phase\"", "\"block\""]:
+		check(main_src.contains(e), "main 用到 %s" % e)
+	check(main_src.count("feel.stop_rumble()") >= 3, "暫停、地圖、倒下都停手把")
+	check(not main_src.contains("Engine.time_scale"), "不用 Engine.time_scale 做頓幀")
+	check(main_src.contains("feel.due_cues(now)"), "每格取出到時間的音效")
+	check(doll_src.contains("freeze_until") and doll_src.contains("hop_vy") and doll_src.contains("HitFeel.knock_step("), "影偶會單獨多停、微浮空、照時間擊退")
+	check(doll_src.contains("HitFlash.amount(now, hit_flash_until, flash_peak, flash_ms)"), "影偶閃白用事件的峰值和長度")

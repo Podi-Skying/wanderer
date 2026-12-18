@@ -29,6 +29,8 @@ const SHOT_FRAMES := [30, 120, 200, 280, 330, 450, 600, 850]
 
 var now := 0.0
 var hitstop := HitStop.new()
+## 打擊感（Gemini WO-001）：各命中事件的鏡頭震動、音效時間點、手把震動
+var feel := HitFeel.new()
 ## 星辰人格的群組被動（群組由 Personality 決定）
 var passive := StarPassive.new()
 var level: NightLevel
@@ -89,8 +91,6 @@ const HURT_DUST_SCALE := 0.12
 const HURT_DUST_ALPHA := 0.45
 const HURT_DUST_MS := 260.0
 const HURT_DUST_DRIFT := 12.0
-const HURT_SHAKE_PX := 3.0
-const HURT_SHAKE_MS := 140.0
 ## 命中火花（assets/fx/hit_spark.png）：{"pos", "at", "rot"}
 var sparks: Array = []
 var spark_layer: FxLayer
@@ -100,10 +100,6 @@ const SPARK_SCALE := 0.2
 const LANTERN_ENERGY := 0.9
 ## 頭目崩落動畫播完的時間；播完才接這一夜的結尾對話
 var boss_fall_done_at := -1.0
-## 鏡頭震動（頭目倒下落地那一下，#33 A1）：從 shake_at 起 shake_px、shake_ms 內衰減，加在 camera.offset
-var shake_at := -9999.0
-var shake_px := 0.0
-var shake_ms := 0.0
 var smoke_frames := -1
 var smoke_total := 0
 var shot_dir := ""
@@ -488,6 +484,8 @@ func _physics_process(delta: float) -> void:
 	var frozen := hitstop.advance(delta_ms)
 	now = hitstop.clock_ms
 	EventLog.night_ms = now
+	# 到時間的命中音效（音效系統接上前只取出、不播）
+	feel.due_cues(now)
 	# 對話框打開時 HUD 收起技能欄、提示、字幕（對話時本來就不能用技能）
 	hud.dialogue_open = dialogue_box.is_open()
 	hud.dialogue_top = dialogue_box.top
@@ -656,7 +654,7 @@ func _aim_camera() -> float:
 		cam_x = lerpf(p.x, boss.position.x, 0.5)
 	camera.position = Vector2(cam_x, BossOutro.camera_y(boss_view, p.y))
 	# 設定「畫面震動」：關 0、弱 0.5、標準 1（menus.md 3.3）
-	camera.offset = EnemyFx.camera_shake(now - shake_at, shake_px, shake_ms) * GameSettings.shake_k()
+	camera.offset = feel.offset(now)
 	# 頭目戰和崩落中鏡頭左邊界鎖在競技場（崩落時不會突然跟著主角往左甩）
 	camera.limit_left = BossOutro.camera_left(arena_locked, boss.defeated_at, now, Night.ARENA_LEFT)
 	return cam_x
@@ -851,6 +849,7 @@ func _open_map() -> bool:
 		map_screen.closed.connect(_on_map_closed)
 	map_screen.open_map(rooms, room_id, player.global_position)
 	get_tree().paused = true
+	feel.stop_rumble()
 	hud.set_gear_shown(false)
 	return true
 
@@ -887,6 +886,7 @@ func _open_pause() -> bool:
 		pause_menu.page_changed.connect(_on_pause_page)
 	pause_menu.setup_pause("%s・%s" % [Night.def.ordinal, Night.def.area], Night.index, checkpoint_x)
 	get_tree().paused = true
+	feel.stop_rumble()
 	dark_before_pause = dark.color
 	dark.color = Color(dark.color.r * 0.5, dark.color.g * 0.5, dark.color.b * 0.5, 1.0)
 	hud.set_dim(0.45)
@@ -1203,30 +1203,45 @@ func _on_hit_window(step: int) -> void:
 	var strike := passive.strike_mult()
 	var damage := int(round(Combo.damage_for(step) * strike))
 	var finisher := Combo.is_finisher(step)
-	var knock: float = Tuning.FEEL.enemy_knockback_finisher_px if finisher else Tuning.FEEL.enemy_knockback_px
+	var heavy := finisher or strike > 1.0
+	# 打擊感事件：連段 1–2 段 light、第 3 段（或看穿弱點）finisher；打倒小怪 kill；打中頭目 boss_hit；被夜殼彈開 boss_shell
+	var ev := "finisher" if heavy else "light"
 	var landed := false
+	var killed := false
+	var boss_dealt := false
+	var shell_bounce := false
 	for doll in enemies:
 		if doll.alive() and doll.hurt_box().intersects(box):
-			if _hit_doll(doll, damage, knock):
-				_spark(box, doll.hurt_box())
+			if _hit_doll(doll, damage, ev):
+				_spark(box, doll.hurt_box(), "kill" if not doll.alive() else ev)
 				landed = true
+				killed = killed or not doll.alive()
 	for moth in moths:
 		if moth.alive() and moth.hurt_box().intersects(box):
 			moth.damage(damage, now)
-			_spark(box, moth.hurt_box())
+			_spark(box, moth.hurt_box(), ev)
 			landed = true
+			killed = killed or not moth.alive()
 	_strike_npcs(box)
 	if boss.active() and boss.hurt_box().intersects(box):
 		var result := boss.take_hit(damage, now)
 		if result.dealt > 0:
-			_spark(box, boss.hurt_box())
+			_spark(box, boss.hurt_box(), "boss_hit")
+			boss_dealt = true
 		landed = landed or result.dealt > 0
 		if result.blocked_by_shell:
 			hud.show_banner("打不動　・　舉燈照門心的夜殼", now, 1200.0)
+			shell_bounce = true
+	if not landed and shell_bounce:
+		_spark(box, boss.hurt_box(), "boss_shell")
+		hitstop.request(feel.hit("boss_shell", now).stop)
 	if landed:
 		player.energy = minf(Tuning.ACTION.max_energy, player.energy + 6.0)
-		var heavy := finisher or strike > 1.0
-		hitstop.request(Tuning.FEEL.finisher_hit_stop_ms if heavy else Tuning.FEEL.hit_stop_ms)
+		if killed:
+			ev = "kill"
+		elif boss_dealt and not heavy:
+			ev = "boss_hit"
+		hitstop.request(feel.hit(ev, now).stop)
 		if strike > 1.0:
 			passive.consume_strike()
 			hud.show_banner(_passive_label("看穿了弱點"), now, 900.0)
@@ -1235,14 +1250,18 @@ func _on_hit_window(step: int) -> void:
 			_passive_fired(passive.feed("finisher", now))
 
 
-func _hit_doll(doll: StrawDoll, damage: int, knock: float) -> bool:
+## ev 是打擊感事件（light／finisher／starfire）；打倒時照 kill 的擊退和閃白
+func _hit_doll(doll: StrawDoll, damage: int, ev: String) -> bool:
 	var result: Dictionary = doll.brain.damage(damage, now)
 	if result.blocked_by_shell:
 		hud.show_banner("打不動　・　舉燈照它 1.2 秒", now, 1200.0)
 		return false
-	doll.hit_flash_until = now + 90.0
+	var fe := "kill" if result.killed else ev
+	var fl: Array = HitFeel.flash_of(fe)
+	var kn: Array = HitFeel.knock_of(fe)
+	doll.feel_hit(now, now + float(fl[1]), float(fl[2]), float(fl[1]), HitFeel.local_freeze(fe))
 	doll.on_hurt(now)
-	doll.knock(signf(doll.position.x - player.global_position.x), knock)
+	doll.knock(signf(doll.position.x - player.global_position.x), float(kn[0]), float(kn[1]), float(kn[2]))
 	if result.killed:
 		_passive_fired(passive.feed("kill", now))
 		player.energy = minf(Tuning.ACTION.max_energy, player.energy + Tuning.FEEL.lamp_shard_energy * doll.brain.arch.lamp_shards)
@@ -1251,10 +1270,18 @@ func _hit_doll(doll: StrawDoll, damage: int, knock: float) -> bool:
 
 
 ## 命中那一刻在攻擊框和受擊框交會的地方冒一下火花
-func _spark(attack_box: Rect2, target_box: Rect2) -> void:
+func _spark(attack_box: Rect2, target_box: Rect2, ev: String = "light") -> void:
 	var at := attack_box.intersection(target_box)
 	var pos := at.get_center() if at.has_area() else target_box.get_center()
 	sparks.append({"pos": pos, "at": now, "rot": fmod(now * 0.37 + pos.x, TAU)})
+	# 打擊感：沿揮擊方向再散幾顆小火花（顆數照事件），320 ms 內淡完
+	var dir := signf(target_box.get_center().x - player.global_position.x)
+	var burst := HitFeel.spark_burst(ev, dir if dir != 0.0 else float(player.facing), int(now) + int(pos.x))
+	for i in range(1, burst.size()):
+		var b: Dictionary = burst[i]
+		var off: Vector2 = b.dir * float(b.speed) * 0.12
+		sparks.append({"pos": pos + off, "at": now, "rot": fmod(now * 0.37 + pos.x + i, TAU), "ms": float(b.ms),
+			"scale": SPARK_SCALE * 0.45 * float(b.scale)})
 
 
 func _draw_sparks(layer: CanvasItem) -> void:
@@ -1291,19 +1318,23 @@ func _update_starfires(delta_ms: float) -> void:
 		var hit := false
 		for doll in enemies:
 			if not hit and doll.alive() and doll.hurt_box().intersects(box):
-				if _hit_doll(doll, Tuning.FEEL.starfire_damage, Tuning.FEEL.enemy_knockback_px):
-					_spark(box, doll.hurt_box())
+				if _hit_doll(doll, Tuning.FEEL.starfire_damage, "starfire"):
+					_spark(box, doll.hurt_box(), "starfire")
+					# 遠程不卡主角：打倒也只震鏡頭、手把，不全場頓幀
+					feel.hit("kill" if not doll.alive() else "starfire", now)
 				hit = true
 		for moth in moths:
 			if not hit and moth.alive() and moth.hurt_box().intersects(box):
 				moth.damage(Tuning.FEEL.starfire_damage, now)
-				_spark(box, moth.hurt_box())
+				_spark(box, moth.hurt_box(), "starfire")
+				feel.hit("starfire", now)
 				hit = true
 		if not hit and _strike_npcs(box):
 			hit = true
 		if not hit and boss.active() and boss.hurt_box().intersects(box):
 			if boss.take_hit(Tuning.FEEL.starfire_damage, now).dealt > 0:
-				_spark(box, boss.hurt_box())
+				_spark(box, boss.hurt_box(), "starfire")
+				feel.hit("starfire", now)
 			hit = true
 		if hit or now - float(shot.born) > 900.0:
 			node.queue_free()
@@ -1340,6 +1371,9 @@ func _hurt_player(amount: int, from_x: float, ignore_invulnerable: bool = false,
 	_passive_fired(passive.feed("hurt", now))
 	var heavy := amount >= int(Tuning.FEEL.heavy_hurt_damage)
 	hitstop.request(Tuning.FEEL.heavy_hurt_hit_stop_ms if heavy else Tuning.FEEL.hurt_hit_stop_ms)
+	# 打擊感：受傷震動和手把（沒有攻擊者的掉坑只閃色，不震）
+	if attacked:
+		feel.hit("hurt_heavy" if heavy else "hurt", now)
 	_hurt_fx(from_x, attacked, heavy and taken.knockback, taken.knockback)
 	if PlayerDeath.guarded(now, player.respawned_at + Tuning.FEEL.respawn_invulnerable_ms):
 		death_trace.hurt_after_guard += 1
@@ -1360,9 +1394,6 @@ func _hurt_fx(from_x: float, attacked: bool, heavy: bool, knockback: bool) -> vo
 		var dir := signf(player.hurt_v0) if player.hurt_v0 != 0.0 else -float(player.facing)
 		var foot := player.global_position + Vector2(player.rig.bone_local("bootB").x if player.rig else 0.0, 2.0)
 		hurt_dusts.append({"pos": foot + Vector2(dir * 8.0, 0.0), "at": now, "dir": dir})
-		shake_at = now
-		shake_px = HURT_SHAKE_PX
-		shake_ms = HURT_SHAKE_MS
 
 
 ## 復活無敵中擋下攻擊：接觸點閃一下、光環亮一下；300 ms 內最多一次
@@ -1373,6 +1404,17 @@ func _deflect(from_x: float) -> void:
 	death_trace.deflects += 1
 	var side := signf(from_x - player.global_position.x)
 	deflects.append({"pos": player.global_position + Vector2(side * 14.0, -50.0), "at": now})
+	# 打擊感：格擋成功。主角只停 45 ms，打過來的那隻多停、往後彈開
+	hitstop.request(feel.hit("block", now).stop)
+	var nearest: StrawDoll = null
+	for doll in enemies:
+		if doll.alive() and absf(doll.position.x - from_x) < 120.0:
+			if nearest == null or absf(doll.position.x - from_x) < absf(nearest.position.x - from_x):
+				nearest = doll
+	if nearest != null:
+		var kn: Array = HitFeel.knock_of("block")
+		nearest.freeze_until = maxf(nearest.freeze_until, now + HitFeel.local_freeze("block"))
+		nearest.knock(signf(nearest.position.x - player.global_position.x), float(kn[0]), float(kn[1]))
 
 
 ## 光環、微光、擋下的閃光每格更新（頓幀中也畫）
@@ -1452,6 +1494,9 @@ func _on_boss_hurt_player(amount: int, from_x: float) -> void:
 
 
 func _on_boss_phase(phase: int) -> void:
+	# 打擊感：轉階段全場凝住 110 ms、往下砸的震動、手把前強後弱
+	if phase >= 2:
+		hitstop.request(feel.hit("boss_phase", now).stop)
 	if phase == 2:
 		hud.show_banner(Night.BOSS_LINES.phase_two, now, 2600.0)
 	elif phase == 3:
@@ -1474,9 +1519,7 @@ func _on_boss_defeated() -> void:
 func _on_boss_fall_impact(hitstop_ms: float, px: float, ms: float) -> void:
 	if hitstop_ms > 0.0:
 		hitstop.request(hitstop_ms)
-	shake_at = now
-	shake_px = px
-	shake_ms = ms
+	feel.request_shake(now, px, ms, "linear", 1.0, 0.5)
 
 
 func _after_boss_fall() -> void:
@@ -1511,6 +1554,7 @@ func _finish_night() -> void:
 
 func _on_player_down() -> void:
 	smoke_stats["downs"] += 1
+	feel.stop_rumble()
 	# 致命那一下頓 140 ms（一般受傷 80），讓玩家知道這是最後一下（A1）
 	hitstop.request(Tuning.FEEL.fatal_hit_stop_ms, Tuning.FEEL.fatal_hit_stop_ms)
 	player.start_death(now)
@@ -1749,7 +1793,7 @@ func _autopilot(frame: int) -> void:
 				if (since_strike >= 140.0 and since_strike < 3000.0) or frame >= 285:
 					shot_kill_done = true
 					doll.brain.shell_intact = false
-					_hit_doll(doll, doll.brain.health + 999, Tuning.FEEL.enemy_knockback_finisher_px)
+					_hit_doll(doll, doll.brain.health + 999, "finisher")
 				break
 	# 走得太慢就往前送，確保頭目戰也跑得到。倒下中不送（倒下要走完 1.5 秒，重生會回到燈臺，
 	# 送過去等於白送；第四夜大缺口前常在倒下中，之前在這一格送過去又被重生拉回來，頭目戰沒跑到）
@@ -2546,7 +2590,7 @@ func _talk_autopilot(frame: int) -> void:
 		for doll in enemies:
 			if doll.alive():
 				doll.brain.shell_intact = false
-				_hit_doll(doll, doll.brain.health + 999, Tuning.FEEL.enemy_knockback_finisher_px)
+				_hit_doll(doll, doll.brain.health + 999, "finisher")
 		var ids: Array = talk_spots.keys()
 		ids.sort_custom(func(a, b): return float(talk_spots[a].x) < float(talk_spots[b].x))
 		talk_queue = ids

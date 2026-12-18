@@ -29,6 +29,15 @@ var home_left := 0.0
 var home_right := 0.0
 var size_scale := 1.0
 var push_velocity := 0.0
+## 擊退減速度（px/s²）：HitFeel.knock_motion 算的，時間到正好停在擊退距離
+var push_decel := 820.0
+## 打擊感：全域頓幀結束後這隻再多停到 freeze_until（原地抖 2 px）；微浮空只動圖、不動判定
+var freeze_until := 0.0
+var hop_vy := 0.0
+var hop_y := 0.0
+## 這次受擊閃白的峰值和長度（事件不同）
+var flash_peak := HitFlash.PEAK
+var flash_ms := HitFlash.MS
 var telegraph_until := 0.0
 var telegraph_start := 0.0
 var shell_progress := 0.0
@@ -176,14 +185,27 @@ func tick(now: float, delta_ms: float, player: Player) -> Array:
 	_now = now
 	if not alive():
 		return []
+	if now < freeze_until:
+		# 單獨多停：不動腦、不移動，原地抖一下
+		var face0 := -1.0 if brain.facing < 0 else 1.0
+		_animate(now, face0, 0.0)
+		sprite.position.x += sin(now * 0.9) * HitFeel.LOCAL_JITTER_PX
+		sprite.position.y += hop_y
+		sprite.modulate = (Color8(0x9f, 0xb0, 0xb4) if brain.shell_intact else Color.WHITE) * tint
+		HitFlash.set_amount(sprite, HitFlash.amount(now, hit_flash_until, flash_peak, flash_ms))
+		queue_redraw()
+		glow_layer.queue_redraw()
+		return []
 	var result := brain.step({
 		"now": now, "x": position.x, "player_x": player.global_position.x, "player_y": player.global_position.y,
 		"enemy_y": position.y, "home_left": home_left, "home_right": home_right,
 	})
 	var dt := delta_ms / 1000.0
 	var before := position.x
-	position.x += (float(result.velocity_x) + push_velocity) * dt
-	push_velocity = move_toward(push_velocity, 0.0, 820.0 * dt)
+	var knock: Array = HitFeel.knock_step(push_velocity, push_decel, dt)
+	position.x += float(result.velocity_x) * dt + float(knock[0])
+	push_velocity = float(knock[1])
+	_hop_step(dt)
 	position.x = clampf(position.x, home_left - 40.0, home_right + 40.0)
 	for event in result.events:
 		if event.type == "telegraph":
@@ -199,10 +221,11 @@ func tick(now: float, delta_ms: float, player: Player) -> Array:
 	var face := -1.0 if brain.facing < 0 else 1.0
 	var walked := absf(position.x - before) if absf(push_velocity) < 1.0 else 0.0
 	_animate(now, face, walked)
+	sprite.position.y += hop_y
 	var base := (Color8(0x9f, 0xb0, 0xb4) if brain.shell_intact else Color.WHITE) * tint
 	sprite.modulate = base
 	# 受擊暖白閃（之前整隻染正紅）；預備停住那一刻也閃一下白（#35），取兩個較亮的
-	HitFlash.set_amount(sprite, maxf(HitFlash.amount(now, hit_flash_until), EnemyRhythm.tell_flash(_rhythm(now))))
+	HitFlash.set_amount(sprite, maxf(HitFlash.amount(now, hit_flash_until, flash_peak, flash_ms), EnemyRhythm.tell_flash(_rhythm(now))))
 	queue_redraw()
 	glow_layer.queue_redraw()
 	return result.events
@@ -320,12 +343,35 @@ func tick_dead(now: float) -> bool:
 	sprite.scale = Vector2(_base_scale * float(d.sx) * _death_face, _base_scale * float(d.sy))
 	sprite.offset.x = -_frame_width() * pivot_x()
 	sprite.modulate = Color(tint.r * 0.8, tint.g * 0.78, tint.b * 0.74, float(d.alpha))
-	HitFlash.set_amount(sprite, HitFlash.amount(now, hit_flash_until))
+	HitFlash.set_amount(sprite, HitFlash.amount(now, hit_flash_until, flash_peak, flash_ms))
 	return true
 
 
-func knock(direction: float, px: float) -> void:
-	push_velocity = direction * px / 0.12
+## 擊退 px，在 ms 內減速停下；vy < 0 時微浮空（只動圖）。ms 不給就照普通攻擊的 140 ms
+func knock(direction: float, px: float, ms: float = 140.0, vy: float = 0.0) -> void:
+	var motion := HitFeel.knock_motion(px, ms)
+	push_velocity = direction * motion.x
+	push_decel = motion.y if motion.y > 0.0 else 820.0
+	if vy < 0.0:
+		hop_vy = vy
+
+
+## 被打中那一刻：閃白用事件自己的峰值和長度，另外多停 local_ms
+func feel_hit(now: float, flash_until: float, peak: float, ms: float, local_ms: float) -> void:
+	hit_flash_until = flash_until
+	flash_peak = peak
+	flash_ms = ms
+	freeze_until = maxf(freeze_until, now + local_ms)
+
+
+func _hop_step(dt: float) -> void:
+	if hop_vy == 0.0 and hop_y == 0.0:
+		return
+	hop_y += hop_vy * dt
+	hop_vy += 1100.0 * dt
+	if hop_y >= 0.0:
+		hop_y = 0.0
+		hop_vy = 0.0
 
 
 ## 一般混色：倒地散出的稻草和面具碎片、腳邊灰塵、夜殼、血條（精靈設成 show_behind_parent，這些畫在身體前面）
