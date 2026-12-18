@@ -6,7 +6,7 @@
    "name": "阿梭",
    "role": "child",
    "attackable": false,
-   "x": 370,
+   "x": 388,
    "art": "rabbit",
    "h": 85
   },
@@ -14,7 +14,7 @@
    "name": "禾嫂",
    "role": "caretaker",
    "attackable": false,
-   "x": 260,
+   "x": 284,
    "art": "fox",
    "h": 110,
    "talk": "camp"
@@ -23,7 +23,7 @@
    "name": "小禾",
    "role": "child",
    "attackable": false,
-   "x": 470,
+   "x": 475,
    "art": "rabbit",
    "h": 70
   },

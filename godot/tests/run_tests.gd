@@ -4123,6 +4123,7 @@ func _test_talk_spots() -> void:
 	Night.load_night(2)
 	hesao = TalkSpot.spots(Dialogue.story_for(2), 2).get("camp", {})
 	check(not hesao.is_empty() and TalkSpot.npc_between(float(hesao.x), float(hesao.npc_x), "hesao", TalkSpot.obstacles(Dialogue.story_for(2), 2)) == "", "第三夜營地：白貓直接站在禾嫂前面（%s）" % [hesao])
+	check(not hesao.is_empty() and float(hesao.x) > Night.HERO_START_X, "第三夜營地：站位在出生點右邊，不會一出生就往回走、開對話（%s）" % [hesao])
 	Night.load_night(0)
 	check(TalkSpot.in_reach(float(moren.x) - 100.0, moren) and not TalkSpot.in_reach(float(moren.x) - 400.0, moren), "站位左邊 160 以內按 E 才算")
 	# 自動走去站位：到了就停
