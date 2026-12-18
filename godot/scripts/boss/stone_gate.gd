@@ -10,11 +10,15 @@ signal announce(text: String)
 signal awakened
 signal phase_changed(phase: int)
 signal defeated
+## 倒下落地那一下（#33 A1）：main 照這個頓幀、震鏡頭
+signal fall_impact(hitstop_ms: float, shake_px: float, shake_ms: float)
 
 const TEXTURE_PATH := "res://assets/enemies/stone-gate-front.png"
 const LOOK_HEIGHT := 400.0
 ## 第一夜石門守像的五個施法姿勢（ChatGPT 畫）：待機、舉拳、砸地、浮石、跪地
 const CAST_DIR := "res://assets/bosses/night1-cast/"
+## B 類新圖（還沒到）：倒下四格 fall_1–fall_4 ＋ fall.json（欄位和 poses.json 一樣），有就用，沒有就換 pose_5
+const FALL_DIR := "res://assets/bosses/night1-fall/"
 var poses := {}
 var pose_meta := {}
 var pose_name := ""
@@ -64,6 +68,14 @@ var strike_attack := ""
 ## 受擊晃一下、被打倒後的崩落動畫（EnemyFx）
 var hurt_at := -9999.0
 var defeated_at := -1.0
+## 倒下怎麼畫：EnemyFx.FALL_SINGLE（只有一張圖）／FALL_POSE（換 pose_5）／FALL_ART（倒下四格）
+var fall_mode := EnemyFx.FALL_SINGLE
+## 被打倒那一刻的姿勢（倒下前 450 ms 停在這一格）
+var defeat_pose := ""
+var _fall_prev := -1.0
+var _fall_pieces: Array = []
+## 一般混色、畫在守像前面的特效層：倒下的碎石和落地灰塵（第二波從拱門掉下來，畫在後面會被身體擋住）
+var front_layer: FxLayer
 
 
 func _ready() -> void:
@@ -92,10 +104,30 @@ func _ready() -> void:
 		# 待機姿勢的高度對齊原本的 400，其他姿勢照同一個比例（舉手的會比較高）
 		base_scale = look_height / float(pose_meta.pose_1.base_y)
 		_set_pose("pose_1")
+		fall_mode = EnemyFx.FALL_POSE
+		# 倒下四格（B1、B2）：和施法姿勢共用 base_scale（切圖時 fall_2 跪姿高度對齊 pose_5）
+		if FileAccess.file_exists(FALL_DIR + "fall.json"):
+			var fall_meta: Variant = JSON.parse_string(FileAccess.get_file_as_string(FALL_DIR + "fall.json"))
+			if fall_meta is Dictionary and has_fall_frames(fall_meta):
+				for key in fall_meta:
+					if ResourceLoader.exists(FALL_DIR + key + ".png"):
+						pose_meta[key] = fall_meta[key]
+						poses[key] = load(FALL_DIR + key + ".png")
+				fall_mode = EnemyFx.FALL_ART
 	add_child(sprite)
 	sprite.material = HitFlash.material()
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	front_layer = FxArt.add_layer(self, _draw_front, false)
 	glow_layer = FxArt.add_layer(self, _draw_glow, true)
+
+
+## fall.json 裡 fall_1–fall_4 四格都要有 base_x、base_y 才換成倒下四格
+static func has_fall_frames(meta: Dictionary) -> bool:
+	for i in range(1, 5):
+		var m: Variant = meta.get("fall_%d" % i)
+		if not (m is Dictionary) or not m.has("base_x") or not m.has("base_y"):
+			return false
+	return true
 
 
 func _set_pose(key: String) -> void:
@@ -184,8 +216,6 @@ func tick(now: float, delta_ms: float, player: Player) -> void:
 	var tint := base_tint  # 新圖本身已經上好色
 	if brain.mode == "stagger" or brain.mode == "kneel":
 		tint = Color8(0xff, 0xd8, 0xb0)
-	if brain.mode == "defeated":
-		tint = Color8(0x90, 0x94, 0x92)
 	sprite.modulate = tint
 	# 受擊：暖白閃（HitFlash），不再整隻染紅（美術總監 P3）
 	HitFlash.set_amount(sprite, HitFlash.amount(now, flash_until))
@@ -202,21 +232,47 @@ func tick(now: float, delta_ms: float, player: Player) -> void:
 	# 受擊：被打中那一下往後晃、往後仰、壓扁一點（頭目很重，只有小兵的一半）
 	var hp := EnemyFx.hurt_pose(now - hurt_at)
 	var back := hurt_offset(now - hurt_at, face)
+	var sc := body_scale(pz, hp, motion)
 	sprite.position = Vector2(float(pz.shake) * face + float(back.x), -float(pz.lift) * motion)
 	sprite.rotation = float(pz.lean) * face * motion + float(back.rot)
-	sprite.scale = Vector2(base_scale * float(pz.sx) * (1.0 + (float(hp.sx) - 1.0) * 0.5), base_scale * float(pz.sy) * (1.0 + (float(hp.sy) - 1.0) * 0.5))
+	sprite.scale = Vector2(base_scale * sc.x, base_scale * sc.y)
 	if brain.mode == "defeated":
-		# 崩落：先劇烈震動，再往下沉、變暗，碎石和灰塵在 _draw 裡畫
-		var fall := EnemyFx.boss_fall(now - defeated_at if defeated_at >= 0.0 else EnemyFx.BOSS_FALL_MS)
-		sprite.rotation = float(fall.rot) * face
-		# 底部對齊地面：往下沉改成壓扁（sy），傾斜時把翹起那一側的腳底抬回地面線（美術總監 P3，之前沉進地面約 45 px）
-		sprite.position = Vector2(float(fall.shake), -EnemyFx.tilt_lift(float(fall.rot), box_w / 2.0))
-		sprite.scale = Vector2(base_scale, base_scale * float(fall.sy))
-		var dim := float(fall.dim)
-		sprite.modulate = Color(tint.r * dim, tint.g * dim, tint.b * dim)
+		_tick_fall(now, face)
 	impacts = impacts.filter(func(h): return now - float(h.at) < IMPACT_MS)
 	queue_redraw()
 	glow_layer.queue_redraw()
+
+
+## 倒下（#33 A1）：不旋轉、不壓扁、不斜抬；停住 → 晃 → 換跪地（或倒下四格）抬起再砸到地面 → 彈一下 → 靜止當殘骸。
+## 顏色往冷灰漸變（最暗 0.72），落地那一下發 fall_impact 讓 main 頓幀、震鏡頭；碎石和灰塵在 _draw_front
+func _tick_fall(now: float, face: float) -> void:
+	var since := now - defeated_at if defeated_at >= 0.0 else EnemyFx.BOSS_FALL_MS
+	var fall := EnemyFx.boss_fall(since, fall_mode)
+	if not poses.is_empty():
+		var frame := String(fall.frame)
+		if frame == "":
+			frame = defeat_pose if defeat_pose != "" else "pose_5"
+		_set_pose(frame)
+	sprite.rotation = float(fall.rot)
+	sprite.position = Vector2(float(fall.shake) + float(fall.recoil) * face, -float(fall.lift))
+	sprite.scale = Vector2(base_scale * float(fall.sx), base_scale * float(fall.sy))
+	sprite.modulate = EnemyFx.boss_fall_tint(base_tint, float(fall.grey))
+	for hit in EnemyFx.boss_fall_impacts(fall_mode):
+		if EnemyFx.crossed(_fall_prev, since, float(hit.at)):
+			fall_impact.emit(float(hit.hitstop), float(hit.shake_px), float(hit.shake_ms))
+	_fall_prev = since
+	front_layer.queue_redraw()
+
+
+## 身體的等比／壓扁倍率（A7）：同一時間只取一組變形——受擊那 180 ms 只用受擊的（頭目減半），
+## 不和施法的相乘；有姿勢圖時施法的壓扁也只留三成；任何時候都夾在 ±6%
+static func body_scale(pz: Dictionary, hp: Dictionary, motion: float) -> Vector2:
+	var sx := 1.0 + (float(pz.sx) - 1.0) * motion
+	var sy := 1.0 + (float(pz.sy) - 1.0) * motion
+	if bool(hp.get("active", false)):
+		sx = 1.0 + (float(hp.sx) - 1.0) * 0.5
+		sy = 1.0 + (float(hp.sy) - 1.0) * 0.5
+	return Vector2(EnemyFx.clamp_squash(sx), EnemyFx.clamp_squash(sy))
 
 
 ## 頭目的施法姿勢。每招蓄力不同：
@@ -322,6 +378,9 @@ func _handle(event: Dictionary, now: float, player) -> void:
 			phase_changed.emit(int(event.phase))
 		"defeated":
 			defeated_at = now
+			defeat_pose = pose_name
+			_fall_prev = -1.0
+			_fall_pieces = EnemyFx.boss_pieces(box_w / 2.0, look_height, fall_mode)
 			rocks.clear()
 			wave = null
 			charge = null
@@ -418,6 +477,10 @@ func _draw() -> void:
 		var c := Color(MIST_TINT, lerpf(0.25, MIST_ALPHA, progress))
 		FxArt.draw_at(self, "mist_wave", "base_center", Vector2(30.0, GROUND_LOCAL), k, c)
 		FxArt.draw_at(self, "mist_wave", "base_center", Vector2(-30.0, GROUND_LOCAL), k, c, true)
+	# 落石陰影（assets/fx 的 rock_shadow_1–3，Sprint 2 新圖）：預備時由小到大換格、越來越濃；落下中用最大那格
+	for rock in rocks:
+		var p := progress if rock.state == "shadow" else 1.0
+		_draw_rock_shadow(Vector2(float(rock.x) + origin.x, GROUND_LOCAL), p)
 	for rock in rocks:
 		if rock.state == "falling":
 			var at := Vector2(float(rock.x) + origin.x, float(rock.y) + origin.y)
@@ -431,8 +494,20 @@ func _draw() -> void:
 		FxArt.draw_at(self, "impact_dust", "base_center", at, lerpf(0.3, 0.42, t), Color(DUST_TINT, sin((1.0 - t) * PI * 0.5) * 0.7))
 		if hit.chips:
 			FxArt.draw_at(self, "rock_chips", "center", at + Vector2(0, -20.0 * t - 10.0), 0.3, Color(1, 1, 1, 1.0 - t), int(hit.x) % 2 == 0)
-	if brain.mode == "defeated" and defeated_at >= 0.0:
-		_draw_fall()
+
+
+## 落石陰影貼在地面頂上：壓扁成地上的橢圓（ROCK_SHADOW_SQUASH），同一張疊兩次，
+## 不然 0.35–0.63 的透明度在暗色地面上幾乎看不見（CI 50072483519 截圖只差 10–16 灰階）
+func _draw_rock_shadow(at: Vector2, p: float) -> void:
+	var key := rock_shadow_key(p)
+	var tex := FxArt.texture(key)
+	if tex == null:
+		return
+	var k := FxArt.fit_scale(ROCK_SHADOW_SCALE)
+	draw_set_transform(at, 0.0, Vector2(k, k * ROCK_SHADOW_SQUASH))
+	for _i in ROCK_SHADOW_LAYERS:
+		draw_texture(tex, -FxArt.anchor(key, "center"), Color(1, 1, 1, rock_shadow_alpha(p)))
+	draw_set_transform_matrix(Transform2D.IDENTITY)
 
 
 ## 相加混色的特效（畫在守像前面）：砸地裂紋、衝撞和落點預警、光球、門心、夜殼、施法光環
@@ -466,13 +541,7 @@ func _draw_glow(layer: CanvasItem) -> void:
 		var dir := (ahead - at).angle() if ahead != at else 0.0
 		FxArt.draw_at(layer, "gold_orb", "hot_spot", at, 0.4, Color.WHITE, false, dir)
 		FxArt.draw_at(layer, "ground_warn", "hot_spot", Vector2(float(shot.to) + origin.x, GROUND_LOCAL), 0.25, Color(1, 1, 1, 0.6 + 0.4 * t))
-	for rock in rocks:
-		var local_x: float = float(rock.x) + origin.x
-		# 落石陰影：還沒有正式的陰影圖，先用地面預警光條，隨預備長大、變亮
-		if rock.state == "shadow":
-			FxArt.draw_at(layer, "ground_warn", "hot_spot", Vector2(local_x, GROUND_LOCAL), lerpf(0.2, 0.3, progress), warn)
-		else:
-			FxArt.draw_at(layer, "ground_warn", "hot_spot", Vector2(local_x, GROUND_LOCAL), 0.3, Color.WHITE)
+	# 落石不再用地面預警光條：陰影圖畫在一般混色層（_draw），見 rock_shadow_key
 	# 門心：亮著的核心；有夜殼時外面一圈殼
 	if active():
 		var heart := Vector2(0, -look_height * HEART_RATIO)
@@ -480,10 +549,30 @@ func _draw_glow(layer: CanvasItem) -> void:
 		if brain.shell_intact:
 			FxArt.draw_at(layer, "night_shell", "ring_center", heart, 40.0 / NIGHT_SHELL_RADIUS, Color(1, 1, 1, 0.35 + shell_progress * 0.6))
 	elif brain.mode == "defeated" and defeated_at >= 0.0:
-		# 崩落：門心的光一閃就熄
-		var fade := clampf(1.0 - (_now - defeated_at) / 500.0, 0.0, 1.0)
-		if fade > 0.0:
-			FxArt.draw_at(layer, "star_spark", "hot_spot", Vector2(0, -look_height * HEART_RATIO), lerpf(0.3, 0.12, fade), Color(1, 1, 1, 0.8 * fade), false, -PI / 2.0)
+		# 倒下：門心一開始放大到 0.3 全亮、hit_spark 一閃，之後縮小變暗，450–600 熄滅（A1）
+		var fall := EnemyFx.boss_fall(_now - defeated_at, fall_mode)
+		var heart := _heart_local()
+		if float(fall.heart_a) > 0.0:
+			FxArt.draw_at(layer, "star_spark", "hot_spot", heart, float(fall.heart_k), Color(1, 1, 1, float(fall.heart_a)), false, -PI / 2.0)
+		if float(fall.spark_a) > 0.0:
+			FxArt.draw_at(layer, "hit_spark", "hot_spot", heart, 0.35, Color(1, 1, 1, float(fall.spark_a)))
+
+
+## 落石陰影：三格由小到大（rock_shadow_1 207、2 297、3 481 寬），同一個縮放，所以換格就是長大。
+## 顯示寬約 50 → 70 → 115 px（落石圖 0.33 倍約 106 寬）
+const ROCK_SHADOW_SCALE := 0.26
+## 陰影壓扁成地上的橢圓（高度 × 0.75）、疊兩層
+const ROCK_SHADOW_SQUASH := 0.75
+const ROCK_SHADOW_LAYERS := 2
+
+
+static func rock_shadow_key(progress: float) -> String:
+	return "rock_shadow_%d" % (1 + clampi(int(progress * 3.0), 0, 2))
+
+
+## 陰影圖本身的 alpha 最高約 0.35–0.63，再乘這個：預備一開始 0.8、落下前 1
+static func rock_shadow_alpha(progress: float) -> float:
+	return lerpf(0.8, 1.0, clampf(progress, 0.0, 1.0))
 
 
 func _telegraph_progress() -> float:
@@ -526,19 +615,26 @@ func _draw_cast_aura(layer: CanvasItem, p: float) -> void:
 		FxArt.draw_at(layer, "star_spark", "hot_spot", at, 0.05 + 0.03 * (1.0 - t), Color(col, (1.0 - t) * p), false, -PI / 2.0)
 
 
-## 崩落：石塊從身上剝落、腳邊揚起灰塵（門心熄掉在 _draw_glow）
-func _draw_fall() -> void:
+## 門心在畫面上的位置（本地座標）：跟著現在這一格姿勢的高度和位移（跪地時門心比較低）
+func _heart_local() -> Vector2:
+	var h := look_height
+	if pose_meta.has(pose_name):
+		h = float(pose_meta[pose_name].base_y) * base_scale
+	return Vector2(sprite.position.x, sprite.position.y - h * HEART_RATIO)
+
+
+## 畫在守像前面的一般混色特效：倒下的碎石（rock_chips 切出的單顆，A2）和落地灰塵（impact_dust，A3）
+func _draw_front(layer: CanvasItem) -> void:
+	if brain.mode != "defeated" or defeated_at < 0.0:
+		return
 	var since := _now - defeated_at
-	var fall := EnemyFx.boss_fall(since)
-	if since > 200.0:
-		var i := 0
-		for bit in EnemyFx.debris(7, 6, since - 200.0, box_w * 0.9, look_height, EnemyFx.BOSS_FALL_MS):
-			FxArt.draw_at(self, "rock_chips", "center", bit.pos, 0.2, Color(0.85, 0.86, 0.82, float(bit.alpha)), i % 2 == 0, float(bit.rot) * 0.3)
-			i += 1
-	var dust := float(fall.dust)
-	if dust > 0.0:
-		# 灰塵是淡灰白，夜裡太搶眼：壓暗一點、最濃 0.65
-		var a := 0.65 * sin(dust * PI)
-		for side: float in [-1.0, 1.0]:
-			var at := Vector2(side * (box_w * 0.35 + 90.0 * dust), GROUND_LOCAL)
-			FxArt.draw_at(self, "impact_dust", "base_center", at, lerpf(0.5, 0.6, dust), Color(DUST_TINT, a), side < 0.0)
+	for st in EnemyFx.pieces_at(_fall_pieces, since):
+		var a := float(st.alpha)
+		if a <= 0.0:
+			continue
+		var pos: Vector2 = st.pos
+		FxArt.draw_region(layer, "rock_chips", st.src, Vector2(pos.x, GROUND_LOCAL + pos.y), float(st.scale),
+			Color(EnemyFx.ROCK_TINT, a), false, float(st.rot))
+	for d in EnemyFx.boss_dust(since, box_w / 2.0, look_height, fall_mode):
+		FxArt.draw_at(layer, "impact_dust", "base_center", Vector2(float(d.x), GROUND_LOCAL), float(d.scale),
+			Color(DUST_TINT, float(d.alpha)), bool(d.flip))

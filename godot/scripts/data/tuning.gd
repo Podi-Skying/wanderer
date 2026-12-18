@@ -40,7 +40,33 @@ const FEEL := {
 	"hurt_hit_stop_ms": 80.0,
 	"hurt_knockback_px": 60.0,
 	"hurt_invulnerable_ms": 800.0,
+	# 死亡重生（Sprint 3 第三輪，遊戲總監）：重生後無敵 3 秒（從 respawn 那一刻算，敵人、陷阱、頭目、掉坑都不扣血），
+	# 前 350 ms 鎖輸入（燈臺前星砂聚回來的表現）；致命那一下頓幀 140 ms（一般受傷 80）
+	"respawn_invulnerable_ms": 3000.0,
+	"respawn_input_lock_ms": 350.0,
+	"fatal_hit_stop_ms": 140.0,
+	# 重生無敵的畫面：美術總監 A11 是「主角不閃、腰間星砂光環」（預設）；改成 true 就用遊戲總監原本的 1.0／0.7 閃爍
+	"respawn_blink": false,
+	# 主角受傷（美術總監 A7–A10）：hurt 動作 260 ms（硬直 180 ms 後沒輸入就播完回穩）；
+	# 傷害 ≥ 15 算重擊：頓幀 110 ms（一般 80）、後腳揚塵、鏡頭震 3 px／140 ms
+	"hurt_anim_ms": 260.0,
+	"heavy_hurt_damage": 15,
+	"heavy_hurt_hit_stop_ms": 110.0,
 	"minimum_telegraph_ms": 350.0,
+	# 小怪普通攻擊的三段節奏（#35，EnemyRhythm）：預備＝後仰（coil）＋停住（hold），出手（strike），收招（settle 垂頭＋return 回待機）。
+	# 預備總長照資料的 windup_ms，停住那段盡量 enemy_hold_ms，後仰在 min–max 之間；停住一開始閃一下白。
+	# Sprint 3 第二輪（美術總監 A6）：出手 220 ms（前 70 ms 把 lunge_px 補間走完，之後定住）、
+	# 收招垂頭 230 ms、剩下到 recover_ms 結束慢慢回待機；停住最後 100 ms 抖 1.5 px。只改畫面，不改判定時機
+	"enemy_hold_ms": 350.0,
+	"enemy_coil_min_ms": 120.0,
+	"enemy_coil_max_ms": 250.0,
+	"enemy_tell_flash": 0.22,
+	"enemy_tell_flash_ms": 160.0,
+	"enemy_strike_ms": 220.0,
+	"enemy_lunge_ms": 70.0,
+	"enemy_settle_ms": 230.0,
+	"enemy_hold_shake_ms": 100.0,
+	"enemy_hold_shake_px": 1.5,
 	"starfire_cost": 20.0,
 	"starfire_damage": 14,
 	"starfire_speed": 760.0,

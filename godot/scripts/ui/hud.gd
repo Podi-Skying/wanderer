@@ -1,6 +1,9 @@
 class_name Hud
 extends CanvasLayer
-## 畫面上的資訊：生命、燈火、頭目血條、操作提示、對話。
+## 畫面上的資訊：生命、燈火、頭目血條、操作提示、對話；右上的設定齒輪（按下去開暫停，menus.md 第 4 節）。
+
+## 點了右上的齒輪（main.gd 開暫停選單）
+signal gear_pressed
 
 var health_ratio := 1.0
 var energy_ratio := 1.0
@@ -8,6 +11,8 @@ var energy_ratio := 1.0
 var star_ratio := -1.0
 var star_active := false
 var boss_ratio := -1.0
+## 主角倒下、燈熄了（PlayerDeath A3）：徽章裡的燈籠暗到 0.55、燈光收掉，重生 300 ms 後亮回來
+var lantern_out := false
 var boss_name := ""
 var boss_shell := false
 ## 技能欄：每格 {"key", "name", "icon", "cd"（0 好了，1 剛用掉）, "usable"}，main.gd 每格更新
@@ -30,7 +35,9 @@ var subtitle_backing := false
 var line_until := 0.0
 var hint_until := 0.0
 var banner_until := 0.0
-## 角落的淡顯小字（讀檔接結尾時的「按 Backspace 重來」）：對話框開著也看得到
+## 橫幅最後幾毫秒淡出（0 = 不淡出，時間到就消失；倒下的「燈火熄了……」用）
+var banner_fade_ms := 0.0
+## 角落的淡顯小字（目前沒有使用者：Backspace 重來改到標題的「新的旅程」）：對話框開著也看得到
 var corner_from := 0.0
 var corner_until := 0.0
 
@@ -47,10 +54,10 @@ const ABILITY_STAND_INS := {
 	"puppetThrust": {"art": "res://assets/enemies/shadow-puppet-side.png", "region": Rect2(40, 0, 119, 119), "tint": Color(1, 1, 1)},
 	"starDive": {"art": "res://assets/fx/star_spark.png", "region": Rect2(248, 72, 130, 130), "tint": Color(0.9, 0.88, 0.85)},
 }
-## 能力圓章：26×26，從燈火條左端 +10 起每 30 一個，中心 y（燈火框下緣以下）
+## 能力圓章：26×26，從燈火條左端 +10 起每 30 一個，中心 y（Sprint 3 第三輪：整組框底從 97 變 71，圓章從 116 上移到 100）
 const ABILITY_SIZE := 26.0
 const ABILITY_STEP := 30.0
-const ABILITY_Y := 116.0
+const ABILITY_Y := 100.0
 ## 暫代圓章的比例（以圓章寬為 1）：外環內緣半徑 0.40（ability 圖 96 像素裡約 38.5）、
 ## 圓心美術的正方形半寬 0.42（比內緣大一點，四角由圓形遮掉，不會看到方形的邊）
 const STAND_IN_INNER_R := 0.40
@@ -99,10 +106,8 @@ const STAR_CHARM := "res://assets/ui/panels/star_charm.png"
 const STAR_CHARM_K := 0.14
 const STAR_CHARM_CENTER := Vector2(128, 129)
 const STAR_CHARM_SIZE := Vector2(256, 260)
-## 圓章中心離燈火條右端多遠：燈火框右端菱形到條外 32，圓章看得到的部分從中心往左約 14，留一點空
-const STAR_CHARM_GAP := 50.0
-## 圓章往下 4：上緣才不會碰到生命條框的下橫桿（圓章已經移到生命條右端底下）
-const STAR_CHARM_DY := 4.0
+## 星辰圓章中心（Sprint 3 第三輪）：放在整組框右邊菱形尖端外 8 px，和框的中線對齊
+const STAR_CHARM_AT := Vector2(469, 43)
 ## 畫面上主角腳底最低到 y 576：鏡頭 y 夾在 300–420、拉近 1.2 倍，地面 600 → 360 + (600 − 420) × 1.2
 const HERO_FEET_SCREEN_MAX := 576.0
 ## 字型行高（約 1.3 倍字級）
@@ -134,6 +139,16 @@ var _banner: Label
 var _center: Label
 var _corner: Label
 var _banner_size := BANNER_SIZE
+## 右上齒輪：gear_shown 由 main.gd 每格設（暫停、轉場時不顯示）；_gear_hit 是點擊區（1180, 0, 100, 96）
+var gear_shown := true
+var _gear_hit: Control
+var _gear_ring: TextureRect
+var _gear_layer: Control
+var _gear_hover := false
+var _gear_down := false
+## 齒輪的暫代（M7 settings_icon 還沒到）：能力圓章 ability_4 的外環＋石板底（同一個暫代 shader，圓心不放美術），中間程式字型「‖」
+const GEAR_GLYPH := "‖"
+const GEAR_ALPHA := 0.8
 
 
 func _ready() -> void:
@@ -172,6 +187,141 @@ func _ready() -> void:
 	_corner.autowrap_mode = TextServer.AUTOWRAP_OFF
 	_corner.visible = false
 	_make_stand_ins()
+	_make_gear()
+
+
+## 右上齒輪：點擊區（吃滑鼠、觸控，不吃鍵盤焦點）＋暫代圓章
+func _make_gear() -> void:
+	_gear_hit = Control.new()
+	_gear_hit.position = MenuFlow.GEAR_HIT.position
+	_gear_hit.size = MenuFlow.GEAR_HIT.size
+	_gear_hit.mouse_filter = Control.MOUSE_FILTER_STOP
+	_gear_hit.focus_mode = Control.FOCUS_NONE
+	_gear_hit.gui_input.connect(_on_gear_input)
+	_gear_hit.mouse_entered.connect(func(): _gear_hover = true)
+	_gear_hit.mouse_exited.connect(func():
+		_gear_hover = false
+		_gear_down = false)
+	add_child(_gear_hit)
+	if not MenuArt.has("settings_icon"):
+		_make_gear_ring()
+	# 齒輪圖／暫代的「‖」畫在外環上面
+	_gear_layer = Control.new()
+	_gear_layer.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_gear_layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_gear_layer.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	_gear_layer.draw.connect(func(): _draw_gear(_gear_layer, _gear_layer.get_theme_default_font()))
+	add_child(_gear_layer)
+
+
+func _make_gear_ring() -> void:
+	var ring_path := UI_DIR + "ability_%d.png" % ABILITY_RING_BASE
+	if not ResourceLoader.exists(ring_path) or not ui.has("panel"):
+		return
+	var ring: Texture2D = load(ring_path)
+	var shader := Shader.new()
+	shader.code = STAND_IN_SHADER
+	var mat := ShaderMaterial.new()
+	mat.shader = shader
+	# 圓心不放美術：取外環圖左上角全透明的一小塊，圓心就只剩石板底
+	mat.set_shader_parameter("art_tex", ring)
+	mat.set_shader_parameter("art_region", stand_in_uv(Rect2(0, 0, 4, 4), ring.get_size()))
+	mat.set_shader_parameter("art_tint", Vector4(1, 1, 1, 1))
+	mat.set_shader_parameter("slate_tex", ui.panel)
+	mat.set_shader_parameter("slate_region", stand_in_uv(SLOT_BACK_SRC, (ui.panel as Texture2D).get_size()))
+	mat.set_shader_parameter("slate_tint", Vector4(STAND_IN_SLATE_TINT.r, STAND_IN_SLATE_TINT.g, STAND_IN_SLATE_TINT.b, 1.0))
+	mat.set_shader_parameter("inner_r", STAND_IN_INNER_R)
+	mat.set_shader_parameter("art_half", STAND_IN_ART_HALF)
+	_gear_ring = TextureRect.new()
+	_gear_ring.texture = ring
+	_gear_ring.material = mat
+	_gear_ring.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_gear_ring.stretch_mode = TextureRect.STRETCH_SCALE
+	_gear_ring.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_gear_ring.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	_gear_ring.position = MenuFlow.GEAR_RECT.position
+	_gear_ring.size = MenuFlow.GEAR_RECT.size
+	add_child(_gear_ring)
+
+
+func _on_gear_input(event: InputEvent) -> void:
+	if not gear_shown:
+		return
+	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
+		if event.pressed:
+			_gear_down = true
+		elif _gear_down:
+			_gear_down = false
+			gear_pressed.emit()
+		_gear_hit.accept_event()
+
+
+## 齒輪這一格的透明度、亮度、縮放（平常 0.8；滑鼠移上去 1.0 亮 1.15；按下 0.85、縮 0.94）
+func gear_look() -> Dictionary:
+	if _gear_down:
+		return {"alpha": 1.0, "bright": 0.85, "scale": 0.94}
+	if _gear_hover:
+		return {"alpha": 1.0, "bright": 1.15, "scale": 1.0}
+	return {"alpha": GEAR_ALPHA, "bright": 1.0, "scale": 1.0}
+
+
+func set_gear_shown(on: bool) -> void:
+	gear_shown = on
+	_place_gear()
+
+
+func _place_gear() -> void:
+	if _gear_hit == null:
+		return
+	_gear_hit.visible = gear_shown
+	if _gear_layer != null:
+		_gear_layer.queue_redraw()
+	var look := gear_look()
+	var r := MenuFlow.GEAR_RECT
+	var s: float = look.scale
+	if _gear_ring != null:
+		_gear_ring.visible = gear_shown
+		_gear_ring.size = r.size * s
+		_gear_ring.position = r.get_center() - r.size * s / 2.0
+		_gear_ring.self_modulate = Color(look.bright, look.bright, look.bright, look.alpha)
+
+
+func _draw_gear(c: Control, font: Font) -> void:
+	if font == null:
+		font = ThemeDB.fallback_font
+	if not gear_shown:
+		return
+	var look := gear_look()
+	var r := MenuFlow.GEAR_RECT
+	var s: float = look.scale
+	var dest := Rect2(r.get_center() - r.size * s / 2.0, r.size * s)
+	var tint := Color(look.bright, look.bright, look.bright, look.alpha)
+	var icon := MenuArt.tex("settings_icon")
+	if icon != null:
+		c.draw_texture_rect(icon, dest, false, tint)
+		return
+	if _gear_ring == null:
+		return
+	# 暫代：圓章中間寫「‖」（暫停的記號）
+	var size := 22
+	var w := font.get_string_size(GEAR_GLYPH, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
+	c.draw_string(font, Vector2(r.get_center().x - w / 2.0, r.get_center().y + size * 0.36), GEAR_GLYPH, HORIZONTAL_ALIGNMENT_LEFT, -1, size,
+		Color(1.0, 0.86, 0.6, look.alpha) * Color(look.bright, look.bright, look.bright, 1.0))
+
+
+## 暫停時 HUD 整體壓暗（k = 1 還原）
+## 暫停時把地面那行字（提示、字幕、橫幅、中央字、角落字）先藏起來，不和暫停選單的操作提示疊在一起；
+## 字幕計時本來就跟著停，關掉暫停後原樣出現
+func set_texts_hidden(on: bool) -> void:
+	for label in [_hint, _dialogue, _banner, _center, _corner]:
+		if label != null:
+			(label as Label).self_modulate.a = 0.0 if on else 1.0
+
+
+func set_dim(k: float) -> void:
+	for child in get_children():
+		if child is CanvasItem:
+			(child as CanvasItem).modulate = Color(k, k, k, (child as CanvasItem).modulate.a)
 
 
 ## 影偶、星潛的暫代圓章：同一套圓章的外環＋石板底＋已有的美術（見 ABILITY_STAND_INS）
@@ -292,13 +442,27 @@ static func corner_alpha(now: float, from: float, until: float) -> float:
 ## 角落小字的位置：對話框在上方（或沒有對話）時放右下的地面帶，對話框在下方時放右上
 static func corner_rect(open: bool, top: bool) -> Rect2:
 	if open and not top:
-		return Rect2(956, 20, 300, 24)
+		return MenuFlow.CORNER_TOP_RECT
 	return Rect2(956, 686, 300, 24)
 
 
-func show_banner(text: String, now: float, ms: float = 2600.0) -> void:
+func show_banner(text: String, now: float, ms: float = 2600.0, fade_ms: float = 0.0) -> void:
 	_banner.text = text
 	banner_until = now + ms
+	banner_fade_ms = fade_ms
+
+
+func banner_text() -> String:
+	return _banner.text if _banner else ""
+
+
+## 橫幅的不透明度：fade_ms > 0 時最後 fade_ms 毫秒線性淡到 0
+static func banner_alpha(now: float, until: float, fade_ms: float) -> float:
+	if now >= until:
+		return 0.0
+	if fade_ms <= 0.0:
+		return 1.0
+	return clampf((until - now) / fade_ms, 0.0, 1.0)
 
 
 func say(new_lines: Array, now: float) -> void:
@@ -321,7 +485,8 @@ func _next_line(now: float) -> void:
 		line_until = 0.0
 		return
 	_dialogue.text = lines.pop_front()
-	line_until = now + 3400.0
+	# 字幕速度（設定）：慢 4400／標準 3400／快 2600 ms
+	line_until = now + GameSettings.subtitle_ms()
 
 
 func show_center(text: String) -> void:
@@ -364,6 +529,7 @@ func tick(now: float) -> void:
 	_hint.visible = hint_on and (turn == "all" or turn == "hint")
 	_dialogue.visible = turn == "all" or turn == "line"
 	_banner.visible = banner_on and (turn == "all" or turn == "banner")
+	_banner.modulate.a = banner_alpha(now, banner_until, banner_fade_ms)
 	var rows := text_rows(boss_on)
 	_hint.position.y = rows.hint
 	_dialogue.position.y = rows.dialogue
@@ -380,6 +546,7 @@ func tick(now: float) -> void:
 		_corner.size = cr.size
 		_corner.modulate.a = ca
 	_place_stand_ins()
+	_place_gear()
 	_bars.queue_redraw()
 
 
@@ -540,13 +707,20 @@ static func skill_key_baseline(i: int) -> float:
 
 
 ## 左上：燈籠徽章＋生命條＋燈火條。全部用美術圖（Issue #19：不再用程式畫的方塊、線、圓）
-## 生命條 280×16、燈火條 220×9（燈火框 bar_short 的空隙高 13，條高 9＋上下各 2 剛好 1 倍，不放大）
-## 燈火條 (112, 62) → (132, 75)（驗收 P3：兩個框貼住約 1px）：往下 13、往右 20，燈火框左端的菱形移到生命框左端菱形的右邊，
-## 兩個框不透明的部分每一欄上下至少隔 4 像素（測試用圖的透明度逐欄量）
-const HEALTH_BAR := Rect2(112, 30, 280, 16)
-const ENERGY_BAR := Rect2(132, 75, 220, 9)
-## 框之間至少隔幾像素（不透明度 > FRAME_ALPHA_MIN 才算框）
-const FRAME_CLEARANCE := 4.0
+## Sprint 3 第三輪（美術總監 sprint3-art-round2 第三部分，遊戲總監覺得上下兩條像分開的零件）：
+## 一個框、兩條槽。只畫一個 bar_long 框（1 倍：框的內空隙 22 px 剛好放「生命 12＋分隔線 2＋燈火 5」，上下各 1 px 縫），
+## 燈火條自己的框（bar_short）不畫了；兩條共用一對菱形端飾，左右端點對齊（x 111–399），徽章接在左邊菱形上
+const MEDALLION_CENTER := Vector2(58, 44)
+const VITALS_GAP := Rect2(110, 32, 290, 22)
+const HEALTH_BAR := Rect2(111, 33, 288, 12)
+## 分隔線：bar_long 直段上橫桿最亮的兩列（原圖 y 9–10），1 倍一段段接
+const VITALS_DIVIDER := Rect2(111, 46, 288, 2)
+const DIVIDER_RAIL := Vector2(9, 2)
+const DIVIDER_TINT := Color(0.9, 0.85, 0.78)
+const ENERGY_BAR := Rect2(111, 49, 288, 5)
+## 燈火滿了：只有分隔線和燈火條的底往這個顏色拉（sin 220 ms），框不亮，免得連生命條一起閃
+const ENERGY_FULL_GLOW := Color(1.2, 1.1, 0.85)
+## 量框圖不透明範圍時，透明度大於這個才算框（測試量框、技能外框有沒有重疊用）
 const FRAME_ALPHA_MIN := 0.24
 ## 燈火每 20 一格（星火要 20）：填色在這些位置斷開一道細縫，代替以前畫的刻度線
 const ENERGY_TICKS := [0.2, 0.4, 0.6, 0.8]
@@ -588,33 +762,41 @@ const SLOT_BACK_TINT := Color(0.5, 0.5, 0.55, 0.85)
 const SKILL_DIM := Color(0.45, 0.45, 0.45, 0.85)
 
 
+## 徽章裡燈籠的亮度：跟著燈火量；倒下燈熄時固定 0.55（PlayerDeath.MEDALLION_OUT）
+static func medallion_lit(energy: float, out: bool) -> float:
+	return PlayerDeath.MEDALLION_OUT if out else 0.55 + 0.45 * clampf(energy, 0.0, 1.0)
+
+
 func _draw_vitals(c: Control) -> void:
-	var center := Vector2(58, 52)
+	var center := MEDALLION_CENTER
 	var flicker := 0.9 + 0.1 * sin(_now / 130.0)
 	if ui.has("medallion"):
 		# 徽章圖：圓框中心在圖上 (100, 80)、半徑 64，縮一半；燈火少時燈籠變暗
 		var tex: Texture2D = ui.medallion
 		var k := 0.5
-		var lit := 0.55 + 0.45 * energy_ratio
+		var lit := medallion_lit(energy_ratio, lantern_out)
 		c.draw_texture_rect(tex, Rect2(center - Vector2(100.0, 80.0) * k, tex.get_size() * k), false, Color(lit, lit, lit))
-		# 燈籠的光：星芒圖，跟著燈火量變亮
+		# 燈籠的光：星芒圖，跟著燈火量變亮（燈熄了就不畫）
 		var glow := medallion_glow(center + Vector2(0, 4))
 		var fx := FxArt.texture(GLOW_FX)
-		if fx != null and energy_ratio > 0.0:
+		if fx != null and energy_ratio > 0.0 and not lantern_out:
 			c.draw_texture_rect_region(fx, glow.dest, glow.src, Color(1.0, 0.85, 0.6, 0.35 * flicker * energy_ratio))
+	# 一個框、兩條槽：生命條各層 → 分隔線 → 燈火條各層 → 框（只畫一次）→ 星辰圓章
 	var layers := vitals_layers()
-	# 生命條
-	_draw_layers(c, "bar_long", HEALTH_BAR, layers.health, HEALTH_TINTS)
-	# 燈火條：滿了框會微微亮起來（框圖調亮，不另外畫外框）
-	var frame_tint := Color.WHITE
+	var glow_tint := Color.WHITE
 	if energy_ratio >= 0.999:
-		var glow_k := 0.5 + 0.5 * sin(_now / 220.0)
-		frame_tint = Color.WHITE.lerp(Color(1.2, 1.1, 0.85), glow_k)
-	_draw_layers(c, "bar_short", ENERGY_BAR, layers.energy, ENERGY_TINTS, frame_tint)
-	var e := ENERGY_BAR
-	# 星辰被動：燈火條右邊的小圓章（美術部 star_charm.png）。底是暗的整顆，集氣時由下往上亮起來，發動時整顆亮、微微閃
+		glow_tint = Color.WHITE.lerp(ENERGY_FULL_GLOW, 0.5 + 0.5 * sin(_now / 220.0))
+	_draw_bar_layers(c, "bar_long", layers.health, HEALTH_TINTS)
+	if ui.has("bar_long"):
+		for part in divider_parts():
+			c.draw_texture_rect_region(ui.bar_long, part.dest, part.src, DIVIDER_TINT * glow_tint)
+	_draw_bar_layers(c, "bar_long", layers.energy, ENERGY_TINTS, glow_tint)
+	if ui.has("bar_long") and ui_meta.has("bar_long"):
+		for part in vitals_frame_parts(ui_meta.bar_long):
+			c.draw_texture_rect_region(ui.bar_long, part.dest, part.src)
+	# 星辰被動：右邊菱形外的小圓章（美術部 star_charm.png）。底是暗的整顆，集氣時由下往上亮起來，發動時整顆亮、微微閃
 	if star_ratio >= 0.0 and ui.has("star_charm"):
-		_draw_star_charm(c, Vector2(e.end.x + STAR_CHARM_GAP, e.get_center().y + STAR_CHARM_DY))
+		_draw_star_charm(c, STAR_CHARM_AT)
 	# 拿到的旅程能力：有幾個畫幾個，依序排。有圖示的在這裡畫；影偶、星潛是暫代圓章（_stand_ins 節點，tick 時擺好位置）
 	for badge in ability_badges():
 		var key := "ability_" + String(badge.id)
@@ -669,12 +851,23 @@ static func bar_layers(key: String, r: Rect2, value: float, trail: float, ticks:
 	return out
 
 
-## 這一格左上兩條要畫的層：生命（數值 health_ratio、白條 _health_trail）、燈火（energy_ratio，空段有刻度）
+## 這一格左上兩條要畫的層：生命（數值 health_ratio、白條 _health_trail）、燈火（energy_ratio，空段有刻度）。
+## 兩條都取 bar_long 的上橫桿染色（燈火條不再用 bar_short）
 func vitals_layers() -> Dictionary:
 	return {
 		"health": bar_layers("bar_long", HEALTH_BAR, health_ratio, _health_trail, []),
-		"energy": bar_layers("bar_short", ENERGY_BAR, energy_ratio, energy_ratio, ENERGY_TICKS, true),
+		"energy": bar_layers("bar_long", ENERGY_BAR, energy_ratio, energy_ratio, ENERGY_TICKS, true),
 	}
+
+
+## 左上整組唯一的框：bar_long 套在 VITALS_GAP 上（k = 22 / 22 = 1，不放大）
+static func vitals_frame_parts(meta: Dictionary) -> Array:
+	return frame_parts("bar_long", meta, VITALS_GAP)
+
+
+## 生命條和燈火條之間的分隔線：bar_long 上橫桿最亮的兩列，1 倍一段段接（純計算，測試用）
+static func divider_parts() -> Array:
+	return fill_parts("bar_long", VITALS_DIVIDER, 0.0, 1.0, [], DIVIDER_RAIL)
 
 
 ## 這一格頭目條要畫的層（boss_ratio、_boss_trail、夜殼 boss_shell）
@@ -686,14 +879,23 @@ func boss_layers() -> Array:
 func _draw_layers(c: Control, key: String, r: Rect2, layers: Array, tints: Array, frame_tint: Color = Color.WHITE) -> void:
 	if not ui.has(key) or not ui_meta.has(key):
 		return
+	_draw_bar_layers(c, key, layers, tints)
+	for part in frame_parts(key, ui_meta[key], r.grow(2.0)):
+		c.draw_texture_rect_region(ui[key], part.dest, part.src, frame_tint)
+
+
+## 長條的各層（不含框）。base_tint 乘在深底和空段上（燈火滿了的微光）
+func _draw_bar_layers(c: Control, key: String, layers: Array, tints: Array, base_tint: Color = Color.WHITE) -> void:
+	if not ui.has(key):
+		return
 	var tex: Texture2D = ui[key]
 	for layer: Dictionary in layers:
 		var kind := String(layer.layer)
 		for part in layer.parts:
-			var tint := TROUGH_TINT
+			var tint := TROUGH_TINT * base_tint
 			match kind:
 				"empty":
-					tint = ENERGY_EMPTY_TINT
+					tint = ENERGY_EMPTY_TINT * base_tint
 				"trail":
 					tint = TRAIL_TINT
 				"fill":
@@ -701,17 +903,16 @@ func _draw_layers(c: Control, key: String, r: Rect2, layers: Array, tints: Array
 				"shell":
 					tint = Color(SHELL_TINT, SHELL_ALPHA + SHELL_PULSE * sin(_now / 200.0))
 			c.draw_texture_rect_region(tex, part.dest, part.src, tint)
-	for part in frame_parts(key, ui_meta[key], r.grow(2.0)):
-		c.draw_texture_rect_region(tex, part.dest, part.src, frame_tint)
 
 
 ## 填色各段（純計算，畫圖和測試用）：條的 from–to 那一段，在 ticks 的位置斷開 TICK_GAP 的細縫。
 ## 取圖是框圖上橫桿（rail）的直段，1 倍：條比橫桿高就上下疊幾條（每條不比橫桿高）、比直段長就一段段接。
 ## 每段 {"dest", "src", "row"}（row 0 是最上面那條）
-static func fill_parts(key: String, r: Rect2, from: float, to: float, ticks: Array) -> Array:
+## rail 給了（y, 高）就改取那幾列（分隔線用 bar_long 最亮的兩列）
+static func fill_parts(key: String, r: Rect2, from: float, to: float, ticks: Array, rail: Vector2 = Vector2(-1, -1)) -> Array:
 	var art: Dictionary = BAR_ART[key]
-	var rail_y := float(art.rail[0])
-	var rail_h := float(art.rail[1])
+	var rail_y := float(art.rail[0]) if rail.x < 0.0 else rail.x
+	var rail_h := float(art.rail[1]) if rail.x < 0.0 else rail.y
 	var s0 := float(art.straight[0])
 	var seg_w := float(art.straight[1]) - s0
 	var out: Array = []

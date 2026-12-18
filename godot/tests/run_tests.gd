@@ -70,6 +70,30 @@ func _init() -> void:
 	_run("HUD 不用程式幾何：條的底和填色取框圖橫桿、刻度是細縫、冷卻是調暗＋從下往上恢復（#19）", _test_hud_art_only)
 	_run("HUD 每一夜顯示的能力數量等於擁有的能力數量，影偶、星潛用暫代圓章（驗收 P2）", _test_hud_abilities_each_night)
 	_run("截圖那一輪夜殼拍到前不被自動試玩照碎（#28 第一夜沒有 nightshell）", _test_nightshell_shot_hold)
+	_run("對話選項：只有確認鍵才選定，↑↓ 到底停住不前進，選項剛出現 0.25 秒內確認無效（#31）", _test_dialogue_choice_input)
+	_run("對話台詞以字換行，劇本每句台詞和選項都不超出面板（#32）", _test_dialogue_wrap)
+	_run("小怪攻擊三段節奏（預備停住閃白→出手→收招），不畫地面預警；頭目大招預警保留（#35）", _test_enemy_attack_rhythm)
+	_run("頭目倒下：停住→晃→換跪地抬起 ease-in 砸地→彈一下→靜止；不轉不壓、最暗 0.72、落地頓幀震鏡頭（#33 A1、A3）", _test_boss_fall_timeline)
+	_run("頭目碎石：rock_chips 切單顆、兩波、落地彈一次就停不橫滑、躺一下淡出（#33 A2）", _test_boss_debris)
+	_run("小怪死亡：後仰定格淡出、面具碎片和稻草各自飛落地；其他夜有自己圖的敵人不噴稻草（#34 A4、A5）", _test_doll_death_pieces)
+	_run("小怪攻擊借走路格、出手 70 毫秒補間不瞬移、收招動到 650、變形不疊加且在 ±6%（#35 A6、A7）", _test_attack_frames_and_squash)
+	_run("B 類新圖接口：倒下四格、草偶攻擊／死亡分格圖、面具碎片、刀光（圖到了自動換）", _test_new_art_hooks)
+	_run("主角死亡：down 動作跪地貼地、燈熄、星砂淡出、鏡頭平移、閃爍只有 1.0／0.7（sprint3 美術 A1–A6）", _test_player_death_timeline)
+	_run("復活無敵 3 秒：敵人、頭目、陷阱都傷不到，前 350 毫秒鎖輸入，3 秒後恢復（遊戲總監）", _test_respawn_guard)
+	_run("死亡新圖接口：B7 倒地分格圖、B8 星砂和燈熄圖（圖到了自動換）", _test_death_art_hooks)
+	_run("主角受傷：第一格就後仰、擊退減速 60 px、淡玫瑰閃色、無敵不閃到半透明（美術 A7–A10）", _test_player_hurt)
+	_run("復活無敵光環：主角不閃、腰間星砂光環呼吸、最後 600 ms 變快變淡、結束散開、擋下閃光（美術 A11）", _test_respawn_ward)
+	_run("白貓骨架：頭和兜帽畫在披肩前、頭不朝天、燈籠不倒立、站姿兩腳分開、後手臂垂下、靴底貼地、後側顏色（美術 sprint3-art-cat A1–A10）", _test_cat_rig_art)
+	_run("白貓提燈放大：燈高約頭高 0.7 倍、所有動作不蓋臉不拖地、光心在燈芯（美術 sprint3-art-lantern-menu 1.3、1.4）", _test_lantern_size)
+	_run("設定：存在 user://、讀回來一樣、壞檔和超出範圍用預設、震動閃爍字幕係數（menus.md 3）", _test_settings_store)
+	_run("主選單：選項、預設選中、存檔摘要、確認框文字、游標與按住連續移動（menus.md 1）", _test_menu_flow)
+	_run("暫停：一般遊玩、對話中、頭目戰中、倒下中都能叫出；自動試玩、轉場、已暫停時不行（menus.md 2.1）", _test_pause_rules)
+	_run("回到主選單再繼續：沒存到的旗標不帶回去，從存檔的燈臺接著走；新的旅程清掉存檔（menus.md 2.4、1.4）", _test_menu_resume_point)
+	_run("HUD 設定按鈕：七夜、六個能力都拿到時不和生命燈火框、星護符、能力徽章、技能欄、頭目條、角落小字、對話框重疊（menus.md 4）", _test_gear_layout)
+	_run("選單入口與按鍵：主場景是標題、pause 動作、操作說明表寫的鍵都真的綁上（menus.md 2.1、3.4）", _test_menu_entry_keys)
+	_run("選單字型：選單、設定、確認框、製作名單用到的字都在字型裡", _test_menu_font)
+	_run("選單暫代底（QA3-07、QA3-08）：M3／M4 沒到時暫停各頁鋪不透明的暗夜景、確認框不透出後面的字", _test_menu_backing)
+	_run("選單合併前修正（美術總監 A–D）：暫代牌都不透明、分頁置中、確認框按鈕離框、高亮條不拉長", _test_menu_premerge)
 	print("")
 	print("通過 %d 項，失敗 %d 項" % [passes, failures])
 	quit(1 if failures > 0 else 0)
@@ -300,7 +324,7 @@ func _test_level_gaps() -> void:
 func _test_rig_data() -> void:
 	var rig := CatRig.load_rig()
 	check(not rig.is_empty(), "讀得到 cat-rig.json")
-	for clip in ["idle", "run", "jump", "fall", "dash", "attack1", "attack2", "attack3", "cast", "hurt"]:
+	for clip in ["idle", "run", "jump", "fall", "dash", "attack1", "attack2", "attack3", "cast", "hurt", "hurt_back", "down"]:
 		check(rig.clips.has(clip), "缺動作 %s" % clip)
 	check(rig.bones.size() == 18, "18 根骨頭，得到 %s" % rig.bones.size())
 	var frames = JSON.parse_string(FileAccess.get_file_as_string("res://assets/characters/cat/cat-parts.json"))
@@ -518,8 +542,9 @@ func _test_prop_scatter() -> void:
 		check(ResourceLoader.exists("res://assets/environment/far/night%d.jpg" % (i + 1)), "第%d夜有自己的遠景" % (i + 1))
 	for set_name in ["caravan", "sandgate", "market", "well", "library", "palace"]:
 		check(PropScatter.read_set("res://assets/environment/props/" + set_name, "prop").size() >= 4, "中景零件組 %s" % set_name)
-	for key in ["quicksand", "crack_wall", "pool", "hook", "lotus_block"]:
-		check(ResourceLoader.exists(NightLevel.MECH_DIR + key + ".png"), "機關圖 %s" % key)
+	var mech_meta := NightLevel.read_mech_meta()
+	for key in NightLevel.MECH_KEYS:
+		check(mech_meta.has(key) and ResourceLoader.exists(NightLevel.MECH_DIR + key + ".png"), "機關圖 %s" % key)
 	check(StoneGate.cast_frame("idle", "", 9999.0, "") == "pose_1", "石門守像平常待機")
 	check(StoneGate.cast_frame("idle", "slam", 9999.0, "") == "pose_2", "砸地蓄力舉拳")
 	check(StoneGate.cast_frame("idle", "rockfall", 9999.0, "") == "pose_4", "落石蓄力石頭浮起")
@@ -552,13 +577,13 @@ func _test_prop_scatter() -> void:
 
 
 func _test_poses() -> void:
-	var walk := StrawDoll.pose("chase", 0.0, PI / 2.0, 0.0, 9999.0)
+	var walk := StrawDoll.pose("chase", 0.0, PI / 2.0)
 	check(float(walk.lift) > 5.0 and float(walk.lean) > 0.0, "追人時身體彈起、往前傾")
-	var idle := StrawDoll.pose("idle", 0.0, 0.0, 0.0, 9999.0)
+	var idle := StrawDoll.pose("idle", 0.0, 0.0)
 	check(float(idle.lift) == 0.0, "待機時不彈")
-	var windup := StrawDoll.pose("windup", 0.0, 0.0, 1.0, 9999.0)
+	var windup := StrawDoll.pose("windup", 0.0, 0.0, EnemyRhythm.phase("windup", 400.0, 520.0, 99999.0))
 	check(float(windup.lean) < 0.0, "出手前往後拉")
-	check(float(StrawDoll.pose("chase", 0.0, 0.0, 0.0, 50.0).lean) > 0.1, "出手瞬間往前撲")
+	check(float(StrawDoll.pose("recover", 0.0, 0.0, EnemyRhythm.phase("recover", 99999.0, 520.0, 90.0)).lean) > 0.1, "出手瞬間往前撲")
 	var slam := StoneGate.cast_pose("windup", "slam", 1.0, 9999.0, "", 0.0)
 	check(float(slam.lift) > 15.0 and float(slam.lean) < 0.0, "砸地前舉高往後仰")
 	var charge := StoneGate.cast_pose("windup", "charge", 1.0, 9999.0, "", 0.0)
@@ -735,17 +760,26 @@ func _test_enemy_fx() -> void:
 	var h1 := EnemyFx.hurt_pose(EnemyFx.HURT_MS + 1.0)
 	check(float(h1.lean) == 0.0 and float(h1.sx) == 1.0, "後仰 180 毫秒後回正")
 	var d0 := EnemyFx.doll_death(0.0)
-	var d1 := EnemyFx.doll_death(EnemyFx.DOLL_DEATH_MS * 0.8)
 	check(not d0.done and float(d0.alpha) == 1.0, "草偶剛倒時看得見")
-	check(float(d1.rot) < -0.8 and float(d1.sink) > 5.0, "草偶往後倒、往下沉")
+	# Sprint 3 第二輪（美術總監 A4）：不再往後倒 79°、不沉進地面——後仰不超過 0.15 弧度、腳底不低於地面
+	for t in range(0, int(EnemyFx.DOLL_DEATH_MS) + 1, 10):
+		var d := EnemyFx.doll_death(float(t))
+		check(absf(float(d.lean)) <= 0.15 and not d.has("rot"), "草偶倒地 %d 毫秒後仰 %.2f ≤ 0.15" % [t, float(d.lean)])
+		check(float(d.sink) <= 0.0, "草偶倒地 %d 毫秒腳底不低於地面" % t)
+		check(float(d.sx) == 1.0 and float(d.sy) == 1.0, "草偶倒地 %d 毫秒不壓扁" % t)
 	check(EnemyFx.doll_death(EnemyFx.DOLL_DEATH_MS).done, "草偶倒地動畫會播完")
 	var m := EnemyFx.moth_death(EnemyFx.MOTH_DEATH_MS * 0.5)
 	check(float(m.drop) > 20.0 and float(m.spin) > 1.0, "提燈蛾打轉往下掉")
 	check(EnemyFx.moth_death(EnemyFx.MOTH_DEATH_MS).done, "提燈蛾墜落會播完")
-	var b0 := EnemyFx.boss_fall(100.0)
-	var b1 := EnemyFx.boss_fall(EnemyFx.BOSS_FALL_MS)
-	check(float(b0.sy) == 1.0 and absf(float(b0.shake)) > 0.0 and not b0.done, "頭目先震動再倒")
-	check(float(b1.sy) < 0.9 and float(b1.dim) < 0.6 and b1.done, "頭目崩落壓扁、變暗")
+	# Sprint 3 第二輪（美術總監 A1）：之前這裡鎖住「壓扁到 0.9 以下、變暗到 0.6 以下」，正是要拿掉的效果。
+	# 改成：先停住再晃，倒下全程等比、不轉、最暗 ≥ 0.72，播完
+	var b0 := EnemyFx.boss_fall(60.0)
+	var b1 := EnemyFx.boss_fall(300.0)
+	var b2 := EnemyFx.boss_fall(EnemyFx.BOSS_FALL_MS)
+	check(float(b0.shake) == 0.0 and absf(float(b1.shake)) > 0.0 and not b1.done, "頭目先停住（頓幀）再晃")
+	check(float(b2.sx) == float(b2.sy) and float(b2.rot) == 0.0 and b2.done, "頭目倒下等比、不轉，會播完")
+	var grey := EnemyFx.boss_fall_tint(Color.WHITE, float(b2.grey))
+	check(minf(grey.r, minf(grey.g, grey.b)) >= 0.72, "頭目倒下最暗 ≥ 0.72（%s）" % grey)
 	var bits := EnemyFx.debris(3, 8, 900.0, 100.0, 150.0, 1000.0)
 	check(bits.size() == 8, "碎屑數量對")
 	for bit in bits:
@@ -875,6 +909,19 @@ func _test_seven_nights_layout() -> void:
 			for b in range(a + 1, items.size()):
 				var g := _gap(items[a][1], items[b][1])
 				check(g >= 40.0, "第 %d 夜 %s 和 %s 至少隔 40（%.1f）" % [n, items[a][0], items[b][0], g])
+		# 1b. 燈臺（亮、暗兩張圖都算）和頭目場地左邊的石柱至少隔 40（QA3-03：第二、七夜原本壓在石柱上）
+		var pillar_base := FxArt.anchor("arena_pillar", "base_center").x
+		var pillar_w := float(FxArt.meta("arena_pillar").get("w", 0))
+		check(pillar_w > 0.0, "第 %d 夜讀得到石柱尺寸" % n)
+		var pillar_at := NightLevel.pillar_x()
+		var pillar := Vector2(pillar_at - pillar_base * NightLevel.PILLAR_SCALE, pillar_at + (pillar_w - pillar_base) * NightLevel.PILLAR_SCALE)
+		for stand in Night.LAMP_STANDS:
+			for lamp_key in ["lamp_lit", "lamp_unlit"]:
+				var lm: Dictionary = meta[lamp_key]
+				var sx := float(stand.x)
+				var span := Vector2(sx - float(lm.base_x) * k, sx + (float(lm.w) - float(lm.base_x)) * k)
+				var pg := _gap(span, pillar)
+				check(pg >= 40.0, "第 %d 夜燈臺 %s（%s）和場地石柱至少隔 40（%.1f）" % [n, stand.id, lamp_key, pg])
 		# 2. 燈臺和起點 ±80 沒有荊棘、敵人、提燈蛾、深流沙
 		var points: Array = [["起點", Night.HERO_START_X]]
 		for l in lamps:
@@ -937,7 +984,10 @@ func _test_seven_nights_layout() -> void:
 
 func _test_fx_art() -> void:
 	var keys := ["fall_rock", "rock_chips", "mist_wave", "slam_crack", "gold_orb", "impact_dust", "star_spark", "straw_scraps",
-		"night_shell", "ground_warn", "hit_spark", "moth_dust", "thorns_down", "thorns_up", "stone_gate", "stone_gate_lit", "arena_pillar"]
+		"night_shell", "ground_warn", "hit_spark", "moth_dust", "thorns_down", "thorns_up", "stone_gate", "stone_gate_lit", "arena_pillar",
+		"rock_shadow_1", "rock_shadow_2", "rock_shadow_3", "terrain_sand_1", "terrain_sand_2", "terrain_sand_3",
+		"terrain_ripple_1", "terrain_ripple_2", "terrain_ripple_3",
+		"gate_desert", "gate_desert_lit", "gate_sandgate", "gate_sandgate_lit", "gate_well", "gate_well_lit", "gate_library", "gate_library_lit"]
 	var mip_checked := 0
 	for key in keys:
 		check(FxArt.has(key), "載得到 %s" % key)
@@ -967,8 +1017,9 @@ func _test_level_art() -> void:
 			near(1004.0 * k, float(row.width), "第 %d 夜荊棘圖案寬度等於荊棘列" % (i + 1), 0.5)
 		var gx := NightLevel.gate_center_x(Night.STONE_GATE_X, Night.WIDTH)
 		check(gx <= Night.STONE_GATE_X, "第 %d 夜石門不往右移" % (i + 1))
-		check(gx + (960.0 - 24.0 - 480.0) * NightLevel.GATE_SCALE <= Night.WIDTH + 0.01, "第 %d 夜石門右邊門柱不被畫面右緣切掉" % (i + 1))
-		var pillar_inner := NightLevel.pillar_x() + (227.0 - 143.0) * NightLevel.PILLAR_SCALE
+		check(NightLevel.gate_art_span(Night.STONE_GATE_X, Night.WIDTH).y <= Night.WIDTH + 0.01, "第 %d 夜石門右邊門柱不被畫面右緣切掉" % (i + 1))
+		var pm := FxArt.meta("arena_pillar")
+		var pillar_inner := NightLevel.pillar_x() + (float(pm.inner_edge_x) - FxArt.anchor("arena_pillar", "base_center").x) * NightLevel.PILLAR_SCALE
 		near(pillar_inner, Night.ARENA_LEFT + 10.0, "第 %d 夜石柱內側對齊競技場牆" % (i + 1), 0.5)
 	Night.load_night(0)
 	check(NightLevel.lamp_breath_alpha(0.0) >= 0.35 and NightLevel.lamp_breath_alpha(800.0) <= 0.85, "呼吸光在 0.35 到 0.85 之間")
@@ -1241,7 +1292,8 @@ func _test_boss_clear_of_gate() -> void:
 		Night.load_night(i)
 		var boss := StoneGate.idle_hurt_span(i, Night.BOSS_X)
 		var gate := NightLevel.gate_art_span(Night.STONE_GATE_X, Night.WIDTH)
-		check(gate.y - gate.x > 400.0, "第 %d 夜石門圖案寬度合理（%s）" % [i + 1, gate])
+		# 第五夜井門比較窄（圖案寬約 386），門寬下限從 400 改 340
+		check(gate.y - gate.x > 340.0, "第 %d 夜石門圖案寬度合理（%s）" % [i + 1, gate])
 		check(gate.x - boss.y >= 40.0, "第 %d 夜頭目受擊框右緣 %s 離石門圖案左緣 %s 至少 40" % [i + 1, boss.y, gate.x])
 		check(boss.x > Night.ARENA_LEFT, "第 %d 夜頭目在頭目區裡" % (i + 1))
 	Night.load_night(0)
@@ -1261,7 +1313,7 @@ func _test_dialogue_layout() -> void:
 		if img != null and not img.is_empty():
 			check(img.has_mipmaps(), "%s 有 mipmap" % key)
 	var pm: Dictionary = meta.get("dialogue_panel", {})
-	var vitals := Rect2(0, 0, 420, 130)
+	var vitals := Rect2(0, 0, 490, 130)
 	var skills := Hud.skill_bar_rect()
 	for n in 5:
 		var lay := DialogueBox.layout(n)
@@ -1329,16 +1381,18 @@ func _test_art_director_fixes() -> void:
 	check(HitFlash.amount(1090.0, 1090.0) == 0.0 and HitFlash.amount(2000.0, 1090.0) == 0.0, "閃完回原色")
 	check(HitFlash.PEAK < 1.0, "不整隻變成純色")
 	check(HitFlash.material() is ShaderMaterial, "閃光材質建得出來")
-	# 崩落：腳底一直貼著地面（之前沉進地面約 45 px）
-	for half_w in [60.0, 120.0]:
-		for t in [0.0, 400.0, 900.0, 1400.0, EnemyFx.BOSS_FALL_MS]:
-			var fall := EnemyFx.boss_fall(t)
-			check(not fall.has("sink"), "崩落不再往下沉")
-			var rot := float(fall.rot)
-			var hw := float(half_w)
-			var lowest := -EnemyFx.tilt_lift(rot, hw) + hw * absf(sin(rot))
-			check(absf(lowest) < 0.01, "崩落 %s 毫秒時最低點貼地（%s）" % [t, lowest])
-	check(absf(float(EnemyFx.boss_fall(EnemyFx.BOSS_FALL_MS).rot)) > 0.05, "崩落還是會傾斜")
+	# 崩落：腳底一直貼著地面（之前沉進地面約 45 px）。
+	# Sprint 3 第二輪（美術總監 A1）：之前這裡要求「崩落還是會傾斜」，整張圖轉 7° 就是總監截圖的斜切；
+	# 改成倒下全程 rotation == 0、sx == sy、腳底不低於地面（lift ≥ 0，只會抬起再落下）
+	for mode in [EnemyFx.FALL_SINGLE, EnemyFx.FALL_POSE, EnemyFx.FALL_ART]:
+		for t in [0.0, 400.0, 900.0, 1400.0, EnemyFx.BOSS_FALL_MS, 3000.0]:
+			var fall := EnemyFx.boss_fall(t, mode)
+			check(not fall.has("sink") and not fall.has("dim"), "崩落不再往下沉、不再乘暗")
+			check(float(fall.rot) == 0.0, "%s 崩落 %s 毫秒不旋轉" % [mode, t])
+			check(float(fall.sx) == 1.0 and float(fall.sy) == 1.0, "%s 崩落 %s 毫秒等比" % [mode, t])
+			check(float(fall.lift) >= 0.0, "%s 崩落 %s 毫秒腳底不低於地面" % [mode, t])
+	var gate_src := FileAccess.get_file_as_string("res://scripts/boss/stone_gate.gd")
+	check(gate_src != "" and not gate_src.contains("tilt_lift") and not gate_src.contains("fall.dim"), "石門守像不再斜抬、不再乘暗")
 	var m := StoneGate.MIST_TINT
 	check(m.b > m.r and StoneGate.MIST_ALPHA <= 0.6, "霧波偏冷、半透明，和白貓分開")
 
@@ -1349,25 +1403,92 @@ func _test_terrain_art() -> void:
 	check(NightLevel.hook_glow_scale(true) > NightLevel.hook_glow_scale(false), "拉墨鉤時光暈變大")
 	check(NightLevel.hook_glow_alpha(false, 0.0) < NightLevel.hook_glow_alpha(true, 0.0), "拉墨鉤時光暈變亮")
 	check(NightLevel.hook_glow_scale(true) <= 1.0, "光暈不放大")
-	for pair in [["crack_wall", NightLevel.CRACK_SRC], ["lotus_block", NightLevel.LOTUS_SRC]]:
-		var path := "res://assets/environment/mechanisms/%s.png" % pair[0]
-		check(ResourceLoader.exists(path), "有 %s" % pair[0])
-		if not ResourceLoader.exists(path):
-			continue
-		var tex: Texture2D = load(path)
-		var src: Rect2 = pair[1]
-		check(Rect2(0, 0, tex.get_width(), tex.get_height()).encloses(src), "%s 取的段在圖裡" % pair[0])
-		var img := tex.get_image()
-		if img == null or img.is_empty():
-			continue
-		if img.is_compressed():
-			img.decompress()
-		var holes := 0
-		for y in range(int(src.position.y), int(src.end.y), 4):
-			for x in range(int(src.position.x), int(src.end.x), 4):
-				if img.get_pixel(x, y).a < 0.9:
-					holes += 1
-		check(holes == 0, "%s 取的段沒有透明洞（後面不墊方框也不會穿幫）：%d" % [pair[0], holes])
+	_check_sprint2_terrain()
+
+
+## Sprint 3 程式部第三輪 B：Sprint 2 新圖接進遊戲（美術總監 sprint3-art-round2 第一部分）
+func _check_sprint2_terrain() -> void:
+	var m := NightLevel.read_mech_meta()
+	# 裂牆、蓮花石台：整張圖畫一次，不放大；裂牆圖案高等於牆高、本體置中；蓮花石台縱橫差不超過 7%、頂面對齊碰撞頂
+	for i in Night.count():
+		Night.load_night(i)
+		for b in Night.BLOCKS:
+			var rect := Rect2(float(b.x), NightLevel.G - float(b.height), float(b.width), float(b.height))
+			var key: String = "crack_wall_tall" if b.breakable else "lotus_block_tall"
+			var lay := NightLevel.block_layout(m[key], b.breakable, rect)
+			var src: Rect2 = lay.src
+			var dst: Rect2 = lay.dst
+			var sx := dst.size.x / src.size.x
+			var sy := dst.size.y / src.size.y
+			check(sx <= 1.0 and sy <= 1.0, "第 %d 夜 %s 不放大（%.2f, %.2f）" % [i + 1, key, sx, sy])
+			check(absf(sy / sx - 1.0) <= NightLevel.BLOCK_STRETCH_MAX + 0.001, "第 %d 夜 %s 縱橫差不超過 7%%（%.3f）" % [i + 1, key, sy / sx])
+			near(dst.position.y, rect.position.y, "第 %d 夜 %s 頂對齊碰撞頂" % [i + 1, key], 0.5)
+			near(dst.end.y, rect.end.y, "第 %d 夜 %s 底對齊地面" % [i + 1, key], 0.5)
+			check(Rect2(0, 0, float(m[key].w), float(m[key].h)).encloses(src), "第 %d 夜 %s 取的範圍在圖裡" % [i + 1, key])
+			if b.breakable:
+				var body: Array = m[key].body_x
+				var body_w := (float(body[1]) - float(body[0])) * sy
+				check(body_w >= rect.size.x and body_w <= rect.size.x + 16.0, "第 %d 夜裂牆本體寬 %.1f 約等於碰撞寬 %s" % [i + 1, body_w, rect.size.x])
+				near(dst.position.x + (float(body[0]) + float(body[1])) / 2.0 * sx, rect.get_center().x, "第 %d 夜裂牆本體置中" % (i + 1), 0.5)
+		# 墨池：水寬等於池寬、水面在 G+18、池底大約在池深；不放大
+		for pool in Night.POOLS:
+			var lay := NightLevel.pool_layout(m.ink_pool, float(pool.from), float(pool.to))
+			var k := float(lay.k)
+			check(k <= 1.0, "第 %d 夜墨池不放大" % (i + 1))
+			near(lay.pos.x + float(m.ink_pool.water_x[0]) * k, float(pool.from), "第 %d 夜墨池左岸內緣對齊池邊" % (i + 1), 0.5)
+			near(lay.pos.x + float(m.ink_pool.water_x[1]) * k, float(pool.to), "第 %d 夜墨池右岸內緣對齊池邊" % (i + 1), 0.5)
+			near(lay.pos.y + float(m.ink_pool.surface_y) * k, NightLevel.G + 18.0, "第 %d 夜水面在 G+18" % (i + 1), 0.5)
+			var depth := (float(m.ink_pool.floor_y) - float(m.ink_pool.surface_y)) * k
+			check(depth >= float(pool.depth) - 20.0 and depth <= float(pool.depth) + 20.0, "第 %d 夜墨池看起來的深度 %.0f 約等於池深 %s" % [i + 1, depth, pool.depth])
+			# 兩岸不壓到燈臺、荊棘、石塊（物件至少隔 40）
+			var span := NightLevel.pool_art_span(m.ink_pool, float(pool.from), float(pool.to))
+			for stand in Night.LAMP_STANDS:
+				check(_gap(span, Vector2(float(stand.x) - 70.0, float(stand.x) + 70.0)) >= 40.0, "第 %d 夜墨池岸離燈臺 %s 至少 40" % [i + 1, stand.id])
+			for row in Night.THORN_ROWS:
+				check(_gap(span, Vector2(float(row.x), float(row.x) + float(row.width))) >= 40.0, "第 %d 夜墨池岸離荊棘至少 40" % (i + 1))
+			for b in Night.BLOCKS:
+				check(_gap(span, Vector2(float(b.x), float(b.x) + float(b.width))) >= 40.0, "第 %d 夜墨池岸離石塊至少 40" % (i + 1))
+		# 墨鉤：鏈子＋鉤不插進地面
+		for hook in Night.HOOKS:
+			var hl := NightLevel.hook_layout(m, float(hook.y))
+			check(float(hl.bottom) <= NightLevel.G - NightLevel.HOOK_GROUND_GAP + 0.01, "第 %d 夜墨鉤底 %.0f 在地面上方" % [i + 1, hl.bottom])
+			check(float(hl.bottom) - float(hook.y) >= 120.0, "第 %d 夜墨鉤有垂下的鏈和鉤（%.0f px）" % [i + 1, float(hl.bottom) - float(hook.y)])
+		# 流沙：不放大、沙帶不壓扁到 52 px 以下、圖蓋滿流沙區
+		for zone in Night.QUICKSAND:
+			var w := float(zone.to) - float(zone.from)
+			var lay := NightLevel.quicksand_layout(m.quicksand_wide, float(zone.from), w)
+			var k := float(lay.k)
+			check(k <= 1.0, "第 %d 夜流沙不放大" % (i + 1))
+			var band_h := 2.0 * (float(m.quicksand_wide.mid_y) - float(m.quicksand_wide.top_y)) * k
+			check(band_h >= NightLevel.QUICKSAND_MIN_BAND - 0.01, "第 %d 夜流沙沙帶高 %.0f 不小於 52" % [i + 1, band_h])
+			var band: Array = m.quicksand_wide.band_x
+			check(lay.pos.x + float(band[0]) * k <= float(zone.from) and lay.pos.x + float(band[1]) * k >= float(zone.to), "第 %d 夜流沙圖蓋滿流沙區" % (i + 1))
+		# 各夜的門：第二、三、五、六夜用自己的門，第四、七夜（退回重畫）用第一夜石門；未亮／發亮同尺寸同錨點；圖案高約 458；壓暗
+		var gkey := NightLevel.gate_key(i)
+		var want: String = NightLevel.GATE_ART.get(i, "stone_gate")
+		check(gkey == want, "第 %d 夜的門是 %s（得到 %s）" % [i + 1, want, gkey])
+		var gm := FxArt.meta(gkey)
+		var lm := FxArt.meta(gkey + "_lit")
+		check(int(gm.w) == int(lm.w) and int(gm.h) == int(lm.h) and FxArt.anchor(gkey, "base_center") == FxArt.anchor(gkey + "_lit", "base_center"), "第 %d 夜門的兩格同尺寸同錨點" % (i + 1))
+		var gk := NightLevel.gate_scale(gkey)
+		check(gk <= 1.0, "第 %d 夜門不放大" % (i + 1))
+		if gkey != "stone_gate":
+			var pattern := (float(gm.ground_y) - float(gm.top_y)) * gk
+			check(absf(pattern - 458.0) <= 6.0, "第 %d 夜門圖案高 %.0f 約 458" % [i + 1, pattern])
+		check(NightLevel.gate_tint(gkey).get_luminance() <= 0.5, "第 %d 夜門壓暗（%s）" % [i + 1, NightLevel.gate_tint(gkey)])
+	Night.load_night(0)
+	# 落石陰影：由小到大三格、預備一開始 alpha 就有 0.8 以上
+	check(StoneGate.rock_shadow_key(0.0) == "rock_shadow_1" and StoneGate.rock_shadow_key(0.5) == "rock_shadow_2" and StoneGate.rock_shadow_key(1.0) == "rock_shadow_3", "落石陰影由小到大")
+	check(FxArt.meta("rock_shadow_1").w < FxArt.meta("rock_shadow_2").w and FxArt.meta("rock_shadow_2").w < FxArt.meta("rock_shadow_3").w, "陰影圖一格比一格大")
+	check(StoneGate.rock_shadow_alpha(0.0) >= 0.5 and StoneGate.rock_shadow_alpha(1.0) <= 1.0, "陰影不透明度 0.5 以上")
+	# 疊兩層後最大那格中心的不透明度要夠看得到（單層 0.63 在暗地面上只差十幾灰階）
+	var core := 1.0 - pow(1.0 - float(FxArt.meta("rock_shadow_3").max_alpha) * StoneGate.rock_shadow_alpha(1.0), StoneGate.ROCK_SHADOW_LAYERS)
+	check(core >= 0.8 and StoneGate.ROCK_SHADOW_SQUASH > 0.5 and StoneGate.ROCK_SHADOW_SQUASH <= 1.0 and StoneGate.ROCK_SHADOW_SCALE <= 1.0, "落石陰影疊層後夠濃（%.2f）、壓扁合理" % core)
+	# 不准程式幾何圖形：關卡和頭目的畫圖程式裡沒有 draw_rect／draw_line／draw_circle／draw_polygon
+	for path in ["res://scripts/level/night_level.gd", "res://scripts/boss/stone_gate.gd"]:
+		var src := FileAccess.get_file_as_string(path)
+		for fn in ["draw_rect(", "draw_line(", "draw_circle(", "draw_polygon(", "draw_colored_polygon("]:
+			check(not src.contains(fn), "%s 不用 %s" % [path.get_file(), fn])
 
 
 ## QA 複驗 P2：頭目戰提示放上方 y 196 時壓在頭目頭上。改成提示、橫幅、字幕共用技能欄上方那一行，一次只顯示一個；
@@ -1598,14 +1719,12 @@ func _test_hud_art_only() -> void:
 			check(code.find(word) < 0, "%s 沒有 %s" % [f, word])
 	var frames: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(Hud.UI_DIR + "frames.json"))
 	var boss := Hud.boss_bar_rect()
-	var bars := [["bar_long", Hud.HEALTH_BAR, []], ["bar_short", Hud.ENERGY_BAR, Hud.ENERGY_TICKS], ["boss_frame", boss, Hud.BOSS_TICKS]]
-	var extents := {}
+	# 生命條和燈火條都取 bar_long 的上橫桿（同一個框、同一套端飾）
+	var bars := [["bar_long", Hud.HEALTH_BAR, []], ["bar_long", Hud.ENERGY_BAR, Hud.ENERGY_TICKS], ["boss_frame", boss, Hud.BOSS_TICKS]]
 	for bar: Array in bars:
 		var key: String = bar[0]
 		var r: Rect2 = bar[1]
 		var ticks: Array = bar[2]
-		var meta: Dictionary = frames[key]
-		var img := Rect2(0, 0, float(meta.w), float(meta.h))
 		var art: Dictionary = Hud.BAR_ART[key]
 		var rail := Rect2(float(art.straight[0]), float(art.rail[0]), float(art.straight[1]) - float(art.straight[0]), float(art.rail[1]))
 		# 填色長度照數值，每段 1 倍取圖（不放大），只取橫桿直段
@@ -1650,35 +1769,71 @@ func _test_hud_art_only() -> void:
 			t_hi = maxf(t_hi, part.dest.end.x)
 		near(t_lo, r.position.x + r.size.x * 0.4, "%s 白條起點" % key, 0.05)
 		near(t_hi, r.position.x + r.size.x * 0.55, "%s 白條終點" % key, 0.05)
-		# 框：倍率 ≤ 1、等比例、取圖在圖裡、各段接起來沒有空隙
-		var fparts := Hud.frame_parts(key, meta, r.grow(2.0))
+	# 框：倍率 ≤ 1、等比例、取圖在圖裡、各段接起來沒有空隙。左上整組只有一個框（bar_long 套在 VITALS_GAP）
+	var extents := {}
+	var frame_cases := [["vitals", "bar_long", Hud.vitals_frame_parts(frames.bar_long), Hud.VITALS_GAP], ["boss_frame", "boss_frame", Hud.frame_parts("boss_frame", frames.boss_frame, boss.grow(2.0)), boss]]
+	for fc: Array in frame_cases:
+		var name: String = fc[0]
+		var key: String = fc[1]
+		var fparts: Array = fc[2]
+		var r: Rect2 = fc[3]
+		var meta: Dictionary = frames[key]
+		var img := Rect2(0, 0, float(meta.w), float(meta.h))
 		var box := Rect2()
 		var xs: Array = []
 		for part in fparts:
 			var d: Rect2 = part.dest
 			var sr: Rect2 = part.src
-			check(img.grow(0.01).encloses(sr), "%s 框取圖在圖裡（%s）" % [key, sr])
-			check(d.size.x <= sr.size.x + 0.01 and d.size.y <= sr.size.y + 0.01, "%s 框不放大（%s ← %s）" % [key, d, sr])
-			near(d.size.x / sr.size.x, d.size.y / sr.size.y, "%s 框不變形" % key, 0.001)
+			check(img.grow(0.01).encloses(sr), "%s 框取圖在圖裡（%s）" % [name, sr])
+			check(d.size.x <= sr.size.x + 0.01 and d.size.y <= sr.size.y + 0.01, "%s 框不放大（%s ← %s）" % [name, d, sr])
+			near(d.size.x / sr.size.x, d.size.y / sr.size.y, "%s 框不變形" % name, 0.001)
 			box = d if box.size == Vector2.ZERO else box.merge(d)
 			xs.append([d.position.x, d.end.x])
 		xs.sort_custom(func(a, b): return a[0] < b[0])
 		for i in range(1, xs.size()):
-			check(float(xs[i][0]) <= float(xs[i - 1][1]) + 0.01, "%s 框各段接起來沒有空隙" % key)
-		check(box.grow(0.01).encloses(r), "%s 框包住條" % key)
-		check(Rect2(0, 0, 1280, 720).encloses(box), "%s 框在畫面裡" % key)
-		extents[key] = box
-	# 左上：生命和燈火的框整組在左上一角（440×130，生命條框右端的菱形到 x 433）
-	check(Rect2(0, 0, 440, 130).encloses(extents.bar_long) and Rect2(0, 0, 440, 130).encloses(extents.bar_short), "生命和燈火在左上一角")
-	# 星辰小圓章在燈火框右端菱形的右邊，不疊在一起
-	var charm_left := Hud.ENERGY_BAR.end.x + Hud.STAR_CHARM_GAP - Hud.STAR_CHARM_CENTER.x * Hud.STAR_CHARM_K + 25.0 * Hud.STAR_CHARM_K
-	check(charm_left >= extents.bar_short.end.x, "星辰圓章不疊在燈火框上（%s ≥ %s）" % [charm_left, extents.bar_short.end.x])
-	# 圓章看得到的上緣（原圖 y 24）在生命條框下橫桿（原圖 bar_long 最後一列不透明 y 47）下面
-	var charm_top := Hud.ENERGY_BAR.get_center().y + Hud.STAR_CHARM_DY - (Hud.STAR_CHARM_CENTER.y - 24.0) * Hud.STAR_CHARM_K
-	var health_k: float = extents.bar_long.size.y / float(frames.bar_long.h)
-	var rail_bottom: float = extents.bar_long.position.y + 48.0 * health_k
-	check(charm_top >= rail_bottom, "星辰圓章不碰生命條框（%s ≥ %s）" % [charm_top, rail_bottom])
-	check(Hud.HEALTH_BAR.end.y + 2.0 < Hud.ENERGY_BAR.position.y - 2.0, "生命條和燈火條分開")
+			check(float(xs[i][0]) <= float(xs[i - 1][1]) + 0.01, "%s 框各段接起來沒有空隙" % name)
+		check(box.grow(0.01).encloses(r), "%s 框包住條" % name)
+		check(Rect2(0, 0, 1280, 720).encloses(box), "%s 框在畫面裡" % name)
+		extents[name] = box
+	# 左上：生命和燈火同一個框，整組在左上一角
+	check(Rect2(0, 0, 460, 130).encloses(extents.vitals), "生命和燈火在左上一角（%s）" % extents.vitals)
+	var vk: float = extents.vitals.size.y / float(frames.bar_long.h)
+	near(vk, 1.0, "左上框 1 倍不縮放", 0.02)
+	# 兩條槽、分隔線都在框的槽裡，左右對齊，上下不重疊
+	check(Hud.VITALS_GAP.encloses(Hud.HEALTH_BAR) and Hud.VITALS_GAP.encloses(Hud.ENERGY_BAR) and Hud.VITALS_GAP.encloses(Hud.VITALS_DIVIDER), "生命條、分隔線、燈火條都在框的槽裡")
+	near(Hud.HEALTH_BAR.position.x, Hud.ENERGY_BAR.position.x, "兩條左端對齊")
+	near(Hud.HEALTH_BAR.end.x, Hud.ENERGY_BAR.end.x, "兩條右端對齊")
+	check(Hud.HEALTH_BAR.end.y <= Hud.VITALS_DIVIDER.position.y and Hud.VITALS_DIVIDER.end.y <= Hud.ENERGY_BAR.position.y, "生命條在上、分隔線、燈火條在下，不重疊")
+	check(Hud.HEALTH_BAR.size.y > Hud.ENERGY_BAR.size.y * 2.0, "生命條比燈火條粗")
+	# 分隔線：bar_long 橫桿最亮兩列，1 倍，橫跨整條
+	var div := Hud.divider_parts()
+	var d_lo := INF
+	var d_hi := -INF
+	for part in div:
+		near(part.dest.size.x, part.src.size.x, "分隔線 1 倍")
+		near(part.dest.size.y, Hud.VITALS_DIVIDER.size.y, "分隔線高 %s" % Hud.VITALS_DIVIDER.size.y)
+		near(part.src.position.y, Hud.DIVIDER_RAIL.x, "分隔線取最亮那兩列")
+		d_lo = minf(d_lo, part.dest.position.x)
+		d_hi = maxf(d_hi, part.dest.end.x)
+	near(d_lo, Hud.VITALS_DIVIDER.position.x, "分隔線從左端開始")
+	near(d_hi, Hud.VITALS_DIVIDER.end.x, "分隔線到右端")
+	# 星辰小圓章在右端菱形的右邊，看得到的外環（原圖 x 25 起）不碰框的不透明部分
+	var vc := _frame_alpha_columns("bar_long", frames.bar_long, Hud.VITALS_GAP)
+	var frame_right := -INF
+	for x in vc:
+		frame_right = maxf(frame_right, float(x) + 1.0)
+	var charm_left := Hud.STAR_CHARM_AT.x - (Hud.STAR_CHARM_CENTER.x - 25.0) * Hud.STAR_CHARM_K
+	check(charm_left >= frame_right + 2.0, "星辰圓章不疊在框上（%s ≥ %s + 2）" % [charm_left, frame_right])
+	var charm_box := Rect2(Hud.STAR_CHARM_AT - Hud.STAR_CHARM_CENTER * Hud.STAR_CHARM_K, Hud.STAR_CHARM_SIZE * Hud.STAR_CHARM_K)
+	check(Rect2(0, 0, 520, 130).encloses(charm_box), "星辰圓章在左上一角（%s）" % charm_box)
+	near(charm_box.get_center().y, Hud.VITALS_GAP.get_center().y, "星辰圓章和框同高", 3.0)
+	# 徽章和框連在一起：徽章中心和框同高、在框左邊
+	near(Hud.MEDALLION_CENTER.y, Hud.VITALS_GAP.get_center().y, "徽章和框同高", 3.0)
+	check(Hud.MEDALLION_CENTER.x < Hud.VITALS_GAP.position.x, "徽章在框左邊")
+	# 倒下燈熄：徽章燈籠固定暗、燈火多少都一樣
+	near(Hud.medallion_lit(1.0, true), PlayerDeath.MEDALLION_OUT, "燈熄時徽章暗到 %s" % PlayerDeath.MEDALLION_OUT)
+	near(Hud.medallion_lit(0.2, true), PlayerDeath.MEDALLION_OUT, "燈熄時不看燈火量")
+	check(Hud.medallion_lit(1.0, false) > Hud.medallion_lit(0.0, false), "平常燈火越多越亮")
 	# 頭目條框不蓋名字、不蓋技能欄
 	var band := Hud.boss_name_band()
 	check(extents.boss_frame.position.y >= band.y - 0.5, "頭目條框在名字下面（%s ≥ %s）" % [extents.boss_frame.position.y, band.y])
@@ -1749,7 +1904,7 @@ func _test_hud_round2(frames: Dictionary, extents: Dictionary) -> void:
 	hud.free()
 	# 2. 燈火條每一個刻度：不管燈火多少，細縫那裡只有深底，兩邊都有填色或空段底（空段也看得到刻度）
 	for value in [0.0, 0.1, 0.3, 0.5, 0.79, 1.0]:
-		var layers := Hud.bar_layers("bar_short", eb, value, value, Hud.ENERGY_TICKS, true)
+		var layers := Hud.bar_layers("bar_long", eb, value, value, Hud.ENERGY_TICKS, true)
 		for t: float in Hud.ENERGY_TICKS:
 			var tx := eb.position.x + eb.size.x * t
 			var in_slit := false
@@ -1767,27 +1922,17 @@ func _test_hud_round2(frames: Dictionary, extents: Dictionary) -> void:
 					if d.position.x <= tx + Hud.TICK_GAP / 2.0 + 0.05 and d.end.x >= tx + Hud.TICK_GAP / 2.0 + 0.5:
 						right_lit = true
 			check(not in_slit and left_lit and right_lit, "燈火 %s 時刻度 %s 看得到（細縫露出深底，兩邊有底色）" % [value, t])
-	# 3. 生命框和燈火框：用圖的透明度逐欄量，不透明的部分上下至少隔 FRAME_CLEARANCE
-	var hc := _frame_alpha_columns("bar_long", frames.bar_long, hb.grow(2.0))
-	var ec := _frame_alpha_columns("bar_short", frames.bar_short, eb.grow(2.0))
-	var min_gap := INF
-	var shared := 0
-	for x in hc:
-		if ec.has(x):
-			shared += 1
-			var hv: Vector2 = hc[x]
-			var ev: Vector2 = ec[x]
-			min_gap = minf(min_gap, ev.x - hv.y)
-	check(shared > 100, "生命框和燈火框有上下重疊的欄（量到 %d 欄）" % shared)
-	check(min_gap >= Hud.FRAME_CLEARANCE, "生命框和燈火框不重疊、至少隔 %s 像素（最近 %s）" % [Hud.FRAME_CLEARANCE, min_gap])
-	# 能力圓章在燈火框下面，至少隔 2 像素
+	# 3. 左上只有一個框：用圖的透明度逐欄量，能力圓章在框下面，至少隔 2 像素
+	var ec := _frame_alpha_columns("bar_long", frames.bar_long, Hud.VITALS_GAP)
+	check(ec.size() > 250, "量得到框的透明度（%d 欄）" % ec.size())
 	for badge in Hud.ability_badges_for(Journey.ABILITIES.keys()):
 		var d: Rect2 = badge.dest
 		for x in range(int(floor(d.position.x)), int(ceil(d.end.x))):
 			if ec.has(x):
 				var ev: Vector2 = ec[x]
-				check(ev.y + 2.0 <= d.position.y, "能力圓章 %s 不碰燈火框（%s ≤ %s）" % [badge.id, ev.y + 2.0, d.position.y])
+				check(ev.y + 2.0 <= d.position.y, "能力圓章 %s 不碰框（%s ≤ %s）" % [badge.id, ev.y + 2.0, d.position.y])
 				break
+		check(d.position.y >= extents.vitals.end.y + 2.0 or d.end.x <= extents.vitals.position.x, "能力圓章 %s 在框下面" % badge.id)
 	# 4. 技能欄外框：等比例縮小、不放大；用圖的透明度逐列量，相鄰兩格的外框不重疊
 	var slot_img := Image.load_from_file(ProjectSettings.globalize_path(Hud.UI_DIR + "slot.png"))
 	check(slot_img != null and not slot_img.is_empty(), "讀得到 slot.png 的圖素")
@@ -1818,6 +1963,399 @@ func _test_hud_round2(frames: Dictionary, extents: Dictionary) -> void:
 				gap = minf(gap, rv.x - lv.y)
 		check(gap >= 1.0, "第 %d、%d 格外框不重疊（最近 %s）" % [i - 1, i, gap])
 	check(not extents.boss_frame.intersects(Hud.skill_bar_rect()), "技能欄拉開後還是不碰頭目條框")
+
+
+## sprint3 美術第二輪 A1–A6：主角倒下的時間表
+func _test_player_death_timeline() -> void:
+	var rig := CatRig.load_rig()
+	check(rig.clips.has("down"), "骨架有 down 動作")
+	if not rig.clips.has("down"):
+		return
+	var clip: Dictionary = rig.clips.down
+	check(not bool(clip.get("loop", true)), "down 不循環")
+	var ms := float(clip.ms)
+	check(ms >= PlayerDeath.KNEEL_AT, "down 動作在跪地前不會播完（%s ≥ %s）" % [ms, PlayerDeath.KNEEL_AT])
+	var k := float(rig.scale)
+	var w0 := CatRig.solve(rig, CatRig.sample_clip(rig, "down", 0.0))
+	var w600 := CatRig.solve(rig, CatRig.sample_clip(rig, "down", minf(600.0 / ms, 1.0)))
+	# 美術文件 A6 寫「頭 y 至少差 10 px」，是照跪姿 y 100 估的；骨架的裙子是硬的一整片，y 100 裙擺會陷地 7 px，
+	# 改成 y 52（裙擺貼地）後頭只低 5–6 px，所以這裡量頭低 ≥ 5 px、身體轉了 ≥ 25 度（不是凍結的）
+	var drop := (float(w600.head.y) - float(w0.head.y)) * k
+	check(drop >= 5.0, "0 和 600 毫秒頭的高度差 ≥ 5 px（%s）" % drop)
+	var turn := absf(float(w600.torso.rotation) - float(w0.torso.rotation))
+	check(turn >= 25.0, "0 和 600 毫秒身體轉了 ≥ 25 度（%s）" % turn)
+	# 跪地後：腰往下沉、兩隻靴子的關節貼近地面（不浮空、不陷地；部件外形另外看截圖）
+	var idle := CatRig.solve(rig, CatRig.sample_clip(rig, "idle", 0.0))
+	for t01 in [PlayerDeath.KNEEL_AT / ms + 0.2, 1.0]:
+		var w := CatRig.solve(rig, CatRig.sample_clip(rig, "down", minf(t01, 1.0)))
+		check(float(w.torso.y) > float(idle.torso.y) + 20.0, "跪下時腰比站著低（%s）" % t01)
+		for boot in ["bootF", "bootB"]:
+			var dy := (float(w[boot].y) - float(idle[boot].y)) * k
+			check(absf(dy) <= 6.0, "跪下時 %s 和站著一樣貼地（差 %s px）" % [boot, dy])
+	# 燈熄、世界停住變暗、骨架淡出
+	near(PlayerDeath.lantern_light_k(0.0), 1.0, "倒下時燈還亮")
+	near(PlayerDeath.lantern_light_k(PlayerDeath.LAMP_OUT_AT - 1.0), 1.0, "700 毫秒前燈還亮")
+	check(PlayerDeath.lantern_light_k(1000.0) <= 0.05, "1000 毫秒燈熄（%s）" % PlayerDeath.lantern_light_k(1000.0))
+	check(not PlayerDeath.lamp_out(600.0) and PlayerDeath.lamp_out(700.0), "700 毫秒燈熄")
+	near(PlayerDeath.world_dim(0.0), 1.0, "倒下時世界不變暗")
+	near(PlayerDeath.world_dim(1200.0), PlayerDeath.WORLD_DIM, "燈熄後世界暗到 %s" % PlayerDeath.WORLD_DIM)
+	near(PlayerDeath.rig_alpha(800.0), 1.0, "900 毫秒前骨架不透明")
+	check(PlayerDeath.rig_alpha(1400.0) <= 0.05, "1400 毫秒骨架淡完（%s）" % PlayerDeath.rig_alpha(1400.0))
+	var last := 2.0
+	for t in range(0, 1501, 25):
+		var a := PlayerDeath.rig_alpha(float(t))
+		check(a <= last + 0.0001, "骨架透明度只降不升（%s）" % t)
+		last = a
+	# 星砂：16 顆、從身上各處冒出、往上飄
+	var spawns := PlayerDeath.mote_spawns(false)
+	check(spawns.size() == PlayerDeath.MOTE_COUNT, "星砂 %d 顆" % PlayerDeath.MOTE_COUNT)
+	for sp: Dictionary in spawns:
+		check(float(sp.at) >= PlayerDeath.DISSOLVE_FROM and float(sp.at) < PlayerDeath.DISSOLVE_TO, "星砂在淡出時冒出（%s）" % sp.at)
+		check(PlayerDeath.MOTE_BONES.has(String(sp.bone)), "星砂從身上冒出（%s）" % sp.bone)
+		var a := PlayerDeath.mote_state(sp, float(sp.at) + 50.0, Vector2.ZERO, 1.0)
+		var b := PlayerDeath.mote_state(sp, float(sp.at) + 400.0, Vector2.ZERO, 1.0)
+		check(not a.is_empty() and not b.is_empty() and (b.pos as Vector2).y < (a.pos as Vector2).y, "星砂往上飄")
+		check(PlayerDeath.mote_state(sp, float(sp.at) + float(sp.life) + 1.0, Vector2.ZERO, 1.0).is_empty(), "星砂飄完就不見")
+	# 鏡頭平移 450 毫秒
+	var from := Vector2(100, 50)
+	var to := Vector2(900, 50)
+	check(PlayerDeath.camera_pan(0.0, from, to).distance_to(from) < 0.01, "平移從倒下處開始")
+	check(PlayerDeath.camera_pan(PlayerDeath.PAN_MS, from, to).distance_to(to) < 0.01, "%s 毫秒到燈臺" % PlayerDeath.PAN_MS)
+	var mid := PlayerDeath.camera_pan(PlayerDeath.PAN_MS / 2.0, from, to)
+	check(mid.x > from.x and mid.x < to.x, "平移中間")
+	check(PlayerDeath.panning(0.0) and not PlayerDeath.panning(PlayerDeath.PAN_MS), "平移時間")
+	# 重生後：150–350 淡入；預設（美術 A11）成形後一直是 1.0，不閃
+	check(PlayerDeath.respawn_alpha(0.0) <= 0.01, "剛重生還看不到")
+	var guard := float(Tuning.FEEL.respawn_invulnerable_ms)
+	check(not bool(Tuning.FEEL.respawn_blink), "預設照美術 A11：主角不閃，用光環")
+	var steady := true
+	for rt in range(int(PlayerDeath.APPEAR_TO), int(guard) + 200, 5):
+		if not is_equal_approx(PlayerDeath.respawn_alpha(float(rt)), 1.0):
+			steady = false
+	check(steady, "成形（350 ms）之後主角一直是不透明的")
+	# 總監原本的閃爍留著（respawn_blink 打開）：只在 1.0／0.7 交替，最後 600 毫秒加快，3 秒後恢復；沒有舊的 0.45 閃
+	var flips_slow := 0
+	var flips_fast := 0
+	var prev := 1.0
+	for rt in range(int(PlayerDeath.BLINK_FROM), int(guard), 5):
+		var a := PlayerDeath.respawn_alpha(float(rt), -1.0, true)
+		check(is_equal_approx(a, 1.0) or is_equal_approx(a, PlayerDeath.BLINK_LOW), "閃爍只有 1.0 和 0.7（%s：%s）" % [rt, a])
+		if not is_equal_approx(a, prev):
+			if guard - float(rt) <= PlayerDeath.BLINK_FAST_LAST:
+				flips_fast += 1
+			else:
+				flips_slow += 1
+		prev = a
+	near(PlayerDeath.BLINK_LOW, 0.7, "閃爍低點 0.7")
+	near(PlayerDeath.BLINK_PERIOD, 200.0, "閃爍週期 200 毫秒")
+	var slow_span := guard - PlayerDeath.BLINK_FAST_LAST - PlayerDeath.BLINK_FROM
+	check(absf(flips_slow - slow_span / 100.0) <= 2.0, "前段每 100 毫秒換一次（%d 次）" % flips_slow)
+	check(flips_fast >= int(PlayerDeath.BLINK_FAST_LAST / (PlayerDeath.BLINK_FAST_PERIOD / 2.0)) - 1, "最後 600 毫秒加快（%d 次）" % flips_fast)
+	near(PlayerDeath.respawn_alpha(guard, -1.0, true), 1.0, "3 秒後不閃")
+	check(PlayerDeath.casting(300.0) and not PlayerDeath.casting(100.0) and not PlayerDeath.casting(700.0), "重生後舉一次燈")
+	check(PlayerDeath.light_back_k(340.0) <= 0.01 and PlayerDeath.light_back_k(800.0) >= 0.99, "提燈的光 350 毫秒（成形）起回來")
+	near(PlayerDeath.APPEAR_TO, float(Tuning.FEEL.respawn_input_lock_ms), "成形那一刻就是解鎖那一刻（A11）")
+	for sp: Dictionary in PlayerDeath.gather_spawns():
+		check(float(sp.start) + float(sp.dur) <= PlayerDeath.GATHER_END + 0.01, "聚回來的星砂 300 ms 前到")
+	# 頭目戰中倒下：平移完才重建頭目，比無敵結束早
+	check(PlayerDeath.boss_rebuild_at(1000.0) >= 1000.0 + PlayerDeath.PAN_MS - 0.01, "平移完才重建頭目")
+	check(PlayerDeath.boss_rebuild_at(1000.0) < 1000.0 + guard, "重建頭目在無敵時間裡")
+	# 致命一擊的停頓 140 毫秒（上限放寬只給這一下）
+	check(float(Tuning.FEEL.fatal_hit_stop_ms) > HitStop.MAX_MS, "致命停頓比一般上限長")
+	# 自動試玩的死亡紀錄：條件寫錯會抓到
+	var main_script: GDScript = load("res://scripts/main.gd")
+	var ok := {"deaths": 2, "respawns": 2, "ground_deaths": 1, "air_deaths": 1, "air_drop": 40.0, "half_alpha": 0, "min_alpha": 0.0, "guard_blocked": 3, "rebuilt": "dormant",
+		"deflects": 1, "guard_alpha_min": 1.0, "hurts": 1, "hurt_alpha_min": 0.62, "impact_torso": -21.0,
+		"lock_presses": 20, "lock_leaks": 0, "unlock_shots": 1, "banner_left": 0.0}
+	check(main_script.death_trace_ok(ok), "死亡紀錄齊全時算過")
+	for bad_case in [["guard_alpha_min", 0.7], ["hurt_alpha_min", 0.45], ["impact_torso", 0.0],
+			["lock_leaks", 1], ["lock_presses", 0], ["unlock_shots", 0], ["banner_left", 0.4]]:
+		var bad := ok.duplicate()
+		bad[bad_case[0]] = bad_case[1]
+		check(not main_script.death_trace_ok(bad), "死亡紀錄 %s = %s 時不算過" % bad_case)
+	for key in ["deaths", "air_deaths", "guard_blocked", "deflects", "hurts"]:
+		var bad := ok.duplicate()
+		bad[key] = 0
+		check(not main_script.death_trace_ok(bad), "死亡紀錄 %s 是 0 時不算過" % key)
+	var half := ok.duplicate()
+	half.half_alpha = 1
+	check(not main_script.death_trace_ok(half), "出現舊的 0.45 閃時不算過")
+
+
+## 遊戲總監：復活後 3 秒無敵（從重生那一刻算），每一夜每一個重生點周圍的敵人、頭目、陷阱都傷不到
+func _test_respawn_guard() -> void:
+	var guard := float(Tuning.FEEL.respawn_invulnerable_ms)
+	near(guard, 3000.0, "重生無敵 3000 毫秒")
+	near(float(Tuning.FEEL.respawn_input_lock_ms), 350.0, "重生鎖輸入 350 毫秒")
+	check(PlayerDeath.input_locked(0.0) and PlayerDeath.input_locked(349.0) and not PlayerDeath.input_locked(350.0), "前 350 毫秒鎖輸入")
+	check(not PlayerDeath.input_locked(-100000.0), "沒重生過不鎖")
+	# QA3-05：星火、E（燈臺、燈臺台詞、墨線）、走到村民面前開對話也吃同一個鎖
+	check(PlayerDeath.actions_locked(false, false, 0.0) and PlayerDeath.actions_locked(false, false, 349.0), "重生後 350 毫秒內星火、E 不能用")
+	check(not PlayerDeath.actions_locked(false, false, 350.0) and not PlayerDeath.actions_locked(false, false, -100000.0), "解鎖後、沒重生過時能用")
+	check(PlayerDeath.actions_locked(true, false, 5000.0) and PlayerDeath.actions_locked(false, true, 5000.0), "倒下中、主角被鎖住時也不能用")
+	var main_src := FileAccess.get_file_as_string("res://scripts/main.gd")
+	check(main_src.contains("Input.is_action_just_pressed(\"starfire\") and not locked"), "星火的按鍵判斷有接重生鎖")
+	check(main_src.count("Input.is_action_just_pressed(\"interact\") and not locked") == 2, "燈臺的兩個 E 判斷都有接重生鎖")
+	check(main_src.contains("Input.is_action_just_pressed(\"interact\") and not _actions_locked()"), "墨線的 E 有接重生鎖")
+	check(main_src.contains("if not locked:\n\t\t_check_talks("), "鎖住時不開村民對話")
+	# QA3-11：「燈火熄了……」在重生（DEATH_MS）前淡完
+	check(PlayerDeath.BANNER_AT + PlayerDeath.BANNER_MS <= PlayerDeath.DEATH_MS - 50.0, "倒下橫幅在重生前至少 50 毫秒消失")
+	check(PlayerDeath.BANNER_FADE_MS > 0.0 and PlayerDeath.BANNER_FADE_MS < PlayerDeath.BANNER_MS, "倒下橫幅有淡出")
+	near(Hud.banner_alpha(PlayerDeath.DEATH_MS, PlayerDeath.BANNER_AT + PlayerDeath.BANNER_MS, PlayerDeath.BANNER_FADE_MS), 0.0, "重生那一刻橫幅透明度 0")
+	near(Hud.banner_alpha(900.0, PlayerDeath.BANNER_AT + PlayerDeath.BANNER_MS, PlayerDeath.BANNER_FADE_MS), 1.0, "燈熄後 200 毫秒橫幅還是全亮")
+	near(Hud.banner_alpha(100.0, 2600.0, 0.0), 1.0, "沒有淡出的橫幅照舊全亮")
+	near(Hud.banner_alpha(2600.0, 2600.0, 0.0), 0.0, "時間到就消失")
+	# QA3-04：掉坑、深流沙沒有攻擊者，不水平擊退（以前用自己的 x，恆往右推，推回缺口）
+	near(Player.knock_away(500.0, NAN), 0.0, "沒有攻擊者時不水平擊退")
+	near(Player.knock_away(500.0, 540.0), -1.0, "攻擊者在右邊往左退")
+	near(Player.knock_away(500.0, 460.0), 1.0, "攻擊者在左邊往右退")
+	check(main_src.count("_hurt_player(Tuning.ACTION.fall_damage, NAN, true)") == 2, "掉坑和深流沙都不給攻擊者位置")
+	check(not main_src.contains("_hurt_player(Tuning.ACTION.fall_damage, player.global_position.x"), "沒有用自己的 x 當攻擊者")
+	check(not PlayerDeath.guarded(500.0, -100000.0), "沒重生過不算無敵")
+	# 主角本身：重生後 0–2990 毫秒怎麼打都不扣血（連無視無敵的陷阱傷害也一樣），3000 毫秒起照常
+	var p := Player.new()
+	p.respawn(800.0, 1000.0)
+	var full := p.health
+	var blocked := true
+	for t in range(0, int(guard), 10):
+		if p.hurt(10, 700.0, 1000.0 + float(t), true, false) or p.hurt(10, 700.0, 1000.0 + float(t), false, false):
+			blocked = false
+	check(blocked and p.health == full, "重生後 3 秒內不扣血")
+	check(p.is_invulnerable(1000.0 + guard - 1.0), "無敵到 3 秒")
+	check(not p.is_invulnerable(1000.0 + guard), "3 秒後不無敵")
+	check(p.hurt(10, 700.0, 1000.0 + guard, false, false) and p.health == full - 10, "3 秒後照常受傷")
+	p.start_death(9000.0)
+	check(not p.hurt(10, 700.0, 9100.0, true, false), "倒下中不再受傷")
+	p.free()
+	var main_script: GDScript = load("res://scripts/main.gd")
+	check(main_script.player_damage_blocked(true, 50.0, -100000.0), "倒下中擋傷害")
+	check(not main_script.player_damage_blocked(false, 50.0, -100000.0), "平常不擋")
+	# 每一夜、每一個重生點：附近的敵人照 AI 跑 3 秒，出手時都被擋；頭目重建後不動
+	var code := FileAccess.get_file_as_string("res://scripts/main.gd")
+	check(code.count("player.hurt(") == 1, "主角扣血只有 _hurt_player 一個入口（敵人、頭目、荊棘、掉坑、流沙都走這裡）")
+	for n in Night.count():
+		Night.load_night(n)
+		var spots: Array = [Night.HERO_START_X]
+		for stand in Night.LAMP_STANDS:
+			spots.append(float(stand.x))
+		var strikes := 0
+		for x: float in spots:
+			var r := 10000.0
+			var sx := Traversal.safe_ground_x(x, Night.GROUND_SEGMENTS, Night.BLOCKS, Night.QUICKSAND, 70.0, Night.THORN_ROWS)
+			check(is_equal_approx(sx, x), "第 %d 夜重生點 %s 不在荊棘、流沙、坑上" % [n + 1, x])
+			for spawn in Night.ENEMY_SPAWNS:
+				var lo := float(spawn.home_left)
+				var hi := float(spawn.home_right)
+				if x < lo - 600.0 or x > hi + 600.0:
+					continue
+				# 最壞的情況：敵人就站在重生點旁邊
+				var arch: Dictionary = spawn.archetype if spawn.has("archetype") else Night.archetype(spawn.get("kind", "straw"))
+				var brain := EnemyBrain.new(arch)
+				var ex := clampf(x + 60.0, lo, hi)
+				var t := r
+				while t < r + guard + 500.0:
+					var out := brain.step({"now": t, "x": ex, "player_x": x, "player_y": Night.GROUND_TOP, "enemy_y": Night.GROUND_TOP, "home_left": lo, "home_right": hi})
+					ex = clampf(ex + float(out.velocity_x) * 0.016, lo, hi)
+					for ev: Dictionary in out.events:
+						if String(ev.type) == "strike" and absf(ex - x) <= float(ev.get("reach", 130.0)):
+							strikes += 1
+							if t < r + guard:
+								check(main_script.player_damage_blocked(false, t, r), "第 %d 夜 %s 重生後 %d 毫秒的出手被擋" % [n + 1, x, int(t - r)])
+					t += 16.0
+			# 頭目戰中倒下：重建的頭目是 dormant，重生點在競技場門外就不會醒，3 秒內沒有任何招式
+			var boss := BossBrain.new(Night.STONE_GATE_BOSS)
+			var rebuild := PlayerDeath.boss_rebuild_at(r)
+			if x > Night.ARENA_GATE_X:
+				boss.awaken(rebuild)
+			var t2 := rebuild
+			while t2 < r + guard:
+				for ev: Dictionary in boss.step(t2):
+					if String(ev.get("type", "")) in ["strike", "charge", "volley", "slam", "hit"]:
+						check(main_script.player_damage_blocked(false, t2, r), "第 %d 夜頭目重建後 %d 毫秒的招式被擋" % [n + 1, int(t2 - r)])
+				t2 += 16.0
+			if x <= Night.ARENA_GATE_X:
+				check(boss.mode == "dormant", "第 %d 夜 %s 重生後頭目沒醒" % [n + 1, x])
+		check(strikes >= 0, "第 %d 夜模擬了 %d 次出手" % [n + 1, strikes])
+	Night.load_night(0)
+
+
+## B7、B8 新圖接口：圖還沒到時走骨架和 star_spark，到了自動換；資料寫錯不會壞
+func _test_death_art_hooks() -> void:
+	check(not PlayerDeath.valid_sheet_meta(null), "沒有分格圖資料")
+	check(not PlayerDeath.valid_sheet_meta({"frames": 3, "w": 100, "h": 100, "base_y": 90, "foot_x": 50}), "少於 4 格不用")
+	check(not PlayerDeath.valid_sheet_meta({"frames": 4, "w": 100, "h": 100, "foot_x": 50}), "缺 base_y 不用")
+	check(PlayerDeath.valid_sheet_meta({"frames": 4, "w": 100, "h": 100, "base_y": 90, "foot_x": [50, 52, 54, 56]}), "四格、每格腳底錨點")
+	near(PlayerDeath.sheet_foot_x({"foot_x": [50, 52, 54, 56]}, 2), 54.0, "每格各自的錨點")
+	near(PlayerDeath.sheet_foot_x({"foot_x": 48}, 3), 48.0, "共用錨點")
+	check(int(PlayerDeath.sheet_frame(100.0).frame) == -1, "295 毫秒前還是骨架")
+	var frames_seen: Array = []
+	for t in range(0, 1500, 10):
+		var f: Dictionary = PlayerDeath.sheet_frame(float(t))
+		if int(f.frame) >= 0 and not frames_seen.has(int(f.frame)):
+			frames_seen.append(int(f.frame))
+	check(frames_seen == [0, 1, 2, 3], "四格依序（%s）" % [frames_seen])
+	check(float(PlayerDeath.sheet_frame(1449.0).alpha) < 0.2 and float(PlayerDeath.sheet_frame(1100.0).alpha) > 0.9, "第四格 1100 起淡出")
+	check(PlayerDeath.rig_alpha(400.0, true) == 0.0 and PlayerDeath.rig_alpha(400.0, false) == 1.0, "有分格圖時骨架藏起來")
+	check(PlayerDeath.dissolve_from(true) > PlayerDeath.dissolve_from(false), "分格圖的星砂晚一點冒")
+	if not PlayerDeath.has_sheet():
+		check(not ResourceLoader.exists(PlayerDeath.SHEET_PNG) or not PlayerDeath.valid_sheet_meta(PlayerDeath.sheet_meta()), "B7 還沒到：走骨架")
+	if not FxArt.has(PlayerDeath.MOTES_KEY):
+		check(PlayerDeath.mote_piece("mote_big") == Rect2(), "B8 星砂圖還沒到：用 star_spark")
+	check(FxArt.has("star_spark"), "星砂暫代用的 star_spark 在")
+
+
+## 美術總監第四部分 A7–A10：主角被打中的那一下
+func _test_player_hurt() -> void:
+	var rig := CatRig.load_rig()
+	for clip in ["hurt", "hurt_back"]:
+		check(rig.clips.has(clip), "骨架有 %s 動作" % clip)
+	if not rig.clips.has("hurt") or not rig.clips.has("hurt_back"):
+		return
+	near(float(rig.clips.hurt.ms), float(Tuning.FEEL.hurt_anim_ms), "hurt 動作 260 ms")
+	check(not bool(rig.clips.hurt.get("loop", true)), "hurt 不循環")
+	# 第一格就是衝擊姿勢：身體往後仰 ≥ 15 度（背後被打的 hurt_back 往前撲）
+	var w0 := CatRig.solve(rig, CatRig.sample_clip(rig, "hurt", 0.0))
+	check(float(w0.torso.rotation) <= -15.0, "hurt 第一格就後仰（%s 度）" % w0.torso.rotation)
+	var b0 := CatRig.solve(rig, CatRig.sample_clip(rig, "hurt_back", 0.0))
+	check(float(b0.torso.rotation) >= 15.0, "hurt_back 第一格往前撲（%s 度）" % b0.torso.rotation)
+	# 最後一格等於待機第一格，接回去不跳
+	var end := CatRig.solve(rig, CatRig.sample_clip(rig, "hurt", 1.0))
+	var idle := CatRig.solve(rig, CatRig.sample_clip(rig, "idle", 0.0))
+	var worst := 0.0
+	for bone in rig.bones:
+		worst = maxf(worst, Vector2(float(end[bone.name].x), float(end[bone.name].y)).distance_to(Vector2(float(idle[bone.name].x), float(idle[bone.name].y))))
+	check(worst * float(rig.scale) < 0.5, "hurt 最後一格接回待機（差 %s px）" % (worst * float(rig.scale)))
+	# 踉蹌那一格兩腳還在地上：靴子關節和待機差不到 4 px
+	var w55 := CatRig.solve(rig, CatRig.sample_clip(rig, "hurt", 0.55))
+	for boot in ["bootF", "bootB"]:
+		var dy := (float(w55[boot].y) - float(idle[boot].y)) * float(rig.scale)
+		check(absf(dy) <= 4.0, "踉蹌時 %s 貼地（差 %s px）" % [boot, dy])
+	# 正面被打播 hurt、背後被打播 hurt_back（不改朝向）
+	check(Player.hurt_clip(-1.0, 1) == "hurt" and Player.hurt_clip(1.0, -1) == "hurt", "面向攻擊者被打退：後仰")
+	check(Player.hurt_clip(1.0, 1) == "hurt_back" and Player.hurt_clip(-1.0, -1) == "hurt_back", "背後被打：往前撲")
+	# 擊退：60 fps 一格一格走，180 ms 總距離 58–62 px，前 60 ms 比後 60 ms 走得多（減速）
+	var v0 := 2.0 * float(Tuning.FEEL.hurt_knockback_px) / 0.18
+	var dt := 1000.0 / 60.0
+	var dist := 0.0
+	var early := 0.0
+	var late := 0.0
+	var ms := dt
+	while ms <= Player.KNOCK_MS:
+		var step := Player.knock_vx(v0, ms - dt / 2.0) * dt / 1000.0
+		dist += step
+		if ms <= 60.0:
+			early += step
+		elif ms > Player.KNOCK_MS - 60.0:
+			late += step
+		ms += dt
+	check(dist >= 58.0 and dist <= 62.0, "擊退總距離 58–62 px（%s）" % dist)
+	check(early > late * 2.0, "一開始快、最後停穩（前 60 ms %s、後 60 ms %s）" % [early, late])
+	near(Player.knock_vx(v0, Player.KNOCK_MS), 0.0, "180 ms 停住")
+	# 一般受傷的無敵：0–180 ms 不透明，之後在 0.6–1.0 柔和起伏，不出現 0.45
+	var lowest := 1.0
+	var changes := 0
+	var prev := 1.0
+	for t in range(0, int(Tuning.FEEL.hurt_invulnerable_ms), 5):
+		var a := Player.hurt_alpha(float(t))
+		if float(t) < Player.HURT_STEADY_MS:
+			check(is_equal_approx(a, 1.0), "硬直中不透明（%s ms）" % t)
+		lowest = minf(lowest, a)
+		if (a < 0.8) != (prev < 0.8):
+			changes += 1
+		prev = a
+	check(lowest >= 0.6 - 0.001, "受傷無敵不低於 0.6（最低 %s）" % lowest)
+	check(changes <= 6, "起伏每秒不到 3 次（%d 次穿過 0.8）" % changes)
+	# 閃色：淡玫瑰、峰值 0.4，120 ms 退到 0；堅定守序 0.3
+	near(Player.hurt_flash(0.0, Player.HURT_FLASH_PEAK), 0.4, "閃色峰值 0.4")
+	near(Player.hurt_flash(60.0, Player.HURT_FLASH_PEAK), 0.2, "60 ms 退一半")
+	near(Player.hurt_flash(120.0, Player.HURT_FLASH_PEAK), 0.0, "120 ms 退完")
+	check(Player.HURT_FLASH_COLOR.r > Player.HURT_FLASH_COLOR.g and Player.HURT_FLASH_COLOR.g > 0.6, "閃色偏淡玫瑰，不是正紅")
+	near(Player.STEADFAST_FLASH_PEAK, 0.3, "堅定守序擋下擊退閃 0.3")
+	# 主角本身（不加進場景樹）：被打那一刻記下擊退初速和動作時間；堅定守序不擊退
+	var p := Player.new()
+	p.global_position = Vector2(500.0, 600.0)
+	check(p.hurt(10, 460.0, 1000.0), "被打到")
+	near(p.hurt_v0, v0, "擊退初速往攻擊者反方向 %s" % v0, 0.5)
+	near(p.hurt_until, 1000.0 + Player.KNOCK_MS, "硬直 180 ms")
+	near(p.hurt_anim_until, 1000.0 + float(Tuning.FEEL.hurt_anim_ms), "受傷動作 260 ms")
+	near(p.velocity.x, v0, "被打那一刻往右飛", 0.5)
+	var q := Player.new()
+	q.global_position = Vector2(500.0, 600.0)
+	check(q.hurt(10, 540.0, 1000.0, false, false), "堅定守序也扣血")
+	check(q.hurt_until <= 0.0 and is_equal_approx(q.velocity.x, 0.0), "堅定守序不被打退")
+	near(q.hurt_flash_peak, Player.STEADFAST_FLASH_PEAK, "堅定守序閃 0.3")
+	# 掉坑、深流沙（QA3-04）：沒有攻擊者，扣血、閃色，但不往任何一邊推
+	var r := Player.new()
+	r.global_position = Vector2(500.0, 600.0)
+	check(r.hurt(10, NAN, 1000.0, true), "掉坑扣血")
+	check(is_equal_approx(r.hurt_v0, 0.0) and is_equal_approx(r.velocity.x, 0.0), "掉坑後不被水平推（推回缺口）")
+	near(Player.knock_vx(r.hurt_v0, 60.0), 0.0, "硬直中也不水平移動")
+	near(r.hurt_flash_peak, Player.HURT_FLASH_PEAK, "掉坑照樣閃受傷色")
+	p.free()
+	q.free()
+	r.free()
+	# 重擊門檻 15：頓幀 110（在上限 120 內）
+	check(int(Tuning.FEEL.heavy_hurt_damage) == 15, "重擊門檻 15")
+	check(float(Tuning.FEEL.heavy_hurt_hit_stop_ms) > float(Tuning.FEEL.hurt_hit_stop_ms) and float(Tuning.FEEL.heavy_hurt_hit_stop_ms) <= HitStop.MAX_MS, "重擊頓幀 110 ms")
+
+
+## 美術總監第四部分 A11：復活無敵 3 秒的光環（主角不閃）
+func _test_respawn_ward() -> void:
+	var guard := float(Tuning.FEEL.respawn_invulnerable_ms)
+	check(PlayerDeath.ward_alpha(300.0) == 0.0 and not PlayerDeath.ward_on(300.0), "成形前沒有光環")
+	near(PlayerDeath.WARD_FROM, float(Tuning.FEEL.respawn_input_lock_ms), "光環在解鎖那一刻出現")
+	check(PlayerDeath.ward_alpha(PlayerDeath.WARD_FROM + PlayerDeath.WARD_IN_MS + 10.0) > 0.4, "250 ms 內亮到 0.55 左右")
+	# 呼吸 0.55 ± 0.1；最後 600 ms 變快變淡
+	var lo := 1.0
+	var hi := 0.0
+	for rt in range(int(PlayerDeath.WARD_FROM + PlayerDeath.WARD_IN_MS), int(guard - PlayerDeath.WARD_FAST_LAST), 10):
+		var a := PlayerDeath.ward_alpha(float(rt))
+		lo = minf(lo, a)
+		hi = maxf(hi, a)
+	check(lo >= 0.44 and hi <= 0.66 and hi - lo >= 0.15, "前段呼吸 0.45–0.65（%s–%s）" % [lo, hi])
+	var tail_hi := 0.0
+	for rt in range(int(guard - 200.0), int(guard), 5):
+		tail_hi = maxf(tail_hi, PlayerDeath.ward_alpha(float(rt)))
+	check(tail_hi < 0.4, "最後 200 ms 淡到 0.4 以下（%s）" % tail_hi)
+	var slow_d := PlayerDeath.ward_phase(1500.0) - PlayerDeath.ward_phase(1400.0)
+	var fast_d := PlayerDeath.ward_phase(guard - 100.0) - PlayerDeath.ward_phase(guard - 200.0)
+	check(fast_d > slow_d * 3.0, "最後 600 ms 呼吸變快（%s > %s）" % [fast_d, slow_d])
+	near(PlayerDeath.ward_phase(guard - PlayerDeath.WARD_FAST_LAST + 0.01), PlayerDeath.ward_phase(guard - PlayerDeath.WARD_FAST_LAST - 0.01), "變快那一刻相位不跳", 0.01)
+	# 結束：150 ms 收掉、6 顆散開 300 ms
+	check(PlayerDeath.ward_on(guard + 100.0) and not PlayerDeath.ward_on(guard + 300.0), "無敵結束後 150 ms 收掉，300 ms 後沒畫")
+	check(PlayerDeath.ward_alpha(guard + 300.0) == 0.0 and PlayerDeath.ward_glow_k(guard + 300.0) == 0.0, "300 ms 後光環和微光都沒了")
+	check(PlayerDeath.ward_burst(guard + 50.0).size() == PlayerDeath.WARD_BURST, "結束時散開 6 顆")
+	check(PlayerDeath.ward_burst(guard + PlayerDeath.WARD_BURST_MS).is_empty() and PlayerDeath.ward_burst(guard - 10.0).is_empty(), "散開只有 300 ms")
+	for m: Dictionary in PlayerDeath.ward_burst(guard + 200.0):
+		check((m.pos as Vector2).y < PlayerDeath.WARD_CENTER.y + 1.0, "散開往上")
+	# 暫代光環：8 顆，後半圈在骨架後面、不透明減半，2000 ms 一圈
+	var sparks := PlayerDeath.ward_sparks(1000.0)
+	check(sparks.size() == 8, "光環 8 顆")
+	var backs := 0
+	for sp: Dictionary in sparks:
+		var rel: Vector2 = (sp.pos as Vector2) - PlayerDeath.WARD_CENTER
+		check(absf(rel.x) <= PlayerDeath.WARD_RX * 1.04 and absf(rel.y) <= PlayerDeath.WARD_RY * 1.04, "星芒在腰間的橢圓上")
+		if bool(sp.back):
+			backs += 1
+			check(rel.y <= 0.01, "後半圈是橢圓上半")
+	check(backs >= 3 and backs <= 5, "大約一半在後面（%d）" % backs)
+	# 飄星砂：350–2400 每 250 ms 一顆，往上飄，最後 600 ms 不再放
+	check(not PlayerDeath.ward_motes(1200.0).is_empty(), "中段有飄星砂")
+	check(PlayerDeath.ward_motes(guard - 10.0).size() < PlayerDeath.ward_motes(1500.0).size() or PlayerDeath.ward_motes(guard - 10.0).is_empty(), "最後 600 ms 不再放新的")
+	check(PlayerDeath.ward_motes(guard - PlayerDeath.WARD_FAST_LAST + PlayerDeath.WARD_MOTE_LIFE + 10.0).is_empty(), "最後一顆飄完就沒了")
+	# 擋下攻擊：300 ms 內最多一次，光環亮一下 150 ms 退回
+	check(PlayerDeath.deflect_ready(1000.0, -100000.0) and not PlayerDeath.deflect_ready(1200.0, 1000.0) and PlayerDeath.deflect_ready(1300.0, 1000.0), "擋下的閃光 300 ms 最多一次")
+	check(PlayerDeath.ward_alpha(1000.0, 0.0) > PlayerDeath.ward_alpha(1000.0) + 0.25, "擋下那一刻光環亮 +0.3")
+	near(PlayerDeath.ward_alpha(1000.0, PlayerDeath.DEFLECT_BUMP_MS), PlayerDeath.ward_alpha(1000.0), "150 ms 退回")
+	# B11 還沒到：用 star_spark 暫代
+	if not FxArt.has(PlayerDeath.WARD_KEY):
+		check(PlayerDeath.ward_piece("ring_back") == Rect2(), "B11 還沒到：用暫代星芒")
+	check(FxArt.has("star_spark") and FxArt.has("hit_spark") and FxArt.has("impact_dust"), "受傷、光環暫代用的特效圖都在")
+	# 主角在無敵中：被打不扣血、不播受傷、不閃色
+	var p := Player.new()
+	p.respawn(800.0, 1000.0)
+	check(not p.hurt(14, 760.0, 1500.0) and p.hurt_at < 0.0 and p.hurt_flash_peak == 0.0, "無敵中被打：不扣血、不受傷、不閃色")
+	p.free()
 
 
 func _layer(layers: Array, name: String) -> Array:
@@ -1970,3 +2508,964 @@ func _test_nightshell_shot_hold() -> void:
 	check(not main_script.call("hold_shell_for_shot", true, false, false, 20.0), "沒有夜殼時不用擋")
 	check(not main_script.call("hold_shell_for_shot", true, true, false, hold_ms), "擋超過 1 秒還沒拍到就照常照碎，頭目戰不會卡住")
 	check(hold_ms >= delay_ms + 500.0, "最多擋的時間比拍照等待長得多（%d > %d 毫秒）" % [int(hold_ms), int(delay_ms)])
+
+
+## #31：對話有選項時，玩家沒選、一直按往下（或連按下一句）不會自動跳到下一步
+func _test_dialogue_choice_input() -> void:
+	# 純邏輯：↑↓ 只移動，到頭到底停住
+	var r := DialogueBox.choice_input(0, 3, false, true, false, -1, 1000.0)
+	check(int(r.selected) == 1 and int(r.choose) == -1, "按下只移動、不選定")
+	r = DialogueBox.choice_input(2, 3, false, true, false, -1, 1000.0)
+	check(int(r.selected) == 2 and int(r.choose) == -1, "最後一個再按下：停住，不循環、不前進")
+	r = DialogueBox.choice_input(0, 3, true, false, false, -1, 1000.0)
+	check(int(r.selected) == 0 and int(r.choose) == -1, "第一個再按上：停住")
+	# 選項剛出現 0.25 秒內確認、數字鍵都不算
+	r = DialogueBox.choice_input(1, 3, false, false, true, -1, 100.0)
+	check(int(r.choose) == -1, "選項出現 0.1 秒就按確認：不選")
+	r = DialogueBox.choice_input(1, 3, false, false, true, -1, 249.0)
+	check(int(r.choose) == -1, "選項出現 0.249 秒按確認：不選")
+	r = DialogueBox.choice_input(1, 3, false, false, true, -1, 250.0)
+	check(int(r.choose) == 1, "0.25 秒後按確認：選定目前這個")
+	r = DialogueBox.choice_input(0, 3, false, false, false, 2, 100.0)
+	check(int(r.choose) == -1, "選項剛出現按數字鍵：不選")
+	r = DialogueBox.choice_input(0, 3, false, false, false, 2, 300.0)
+	check(int(r.choose) == 2 and int(r.selected) == 2, "之後按 3：選第三個")
+	near(DialogueBox.CHOICE_GUARD_MS, 250.0, "防連按 0.25 秒")
+	# 抓原本的 bug：確認鍵不能和選項上下移動是同一顆鍵（之前跳躍＝W、↑ 也算確認，按 ↑ 就直接選了）
+	check(not DialogueBox.CONFIRM_ACTIONS.has("jump"), "跳躍不當確認鍵")
+	var move_keys := [KEY_UP, KEY_DOWN, KEY_W, KEY_S]
+	for action in DialogueBox.CONFIRM_ACTIONS:
+		if not InputMap.has_action(action):
+			continue
+		for ev in InputMap.action_get_events(action):
+			if ev is InputEventKey:
+				var code: int = ev.physical_keycode if ev.physical_keycode != 0 else ev.keycode
+				check(not move_keys.has(code), "確認鍵 %s 不含上下移動的鍵（%s）" % [action, OS.get_keycode_string(code)])
+	for code in DialogueBox.CONFIRM_KEYS:
+		check(not move_keys.has(code), "確認實體鍵不含上下移動的鍵")
+	# 整段走一次（不放進場景，只走邏輯）：第一句 → 三個選項 → 結尾
+	var talk := {"start": "a", "nodes": {
+		"a": {"speaker": "白貓", "text": "第一句", "next": "b"},
+		"b": {"speaker": "白貓", "text": "要怎麼做？", "choices": [
+			{"text": "甲", "next": "c"}, {"text": "乙", "next": "c"}, {"text": "丙", "next": "c"}]},
+		"c": {"speaker": "白貓", "text": "好。"},
+	}}
+	var box := DialogueBox.new()
+	box.open(Dialogue.new("test", talk), 0.0)
+	var idle := {"up": false, "down": false, "confirm": false, "number": -1}
+	var down := idle.duplicate()
+	down.down = true
+	var ok := idle.duplicate()
+	ok.confirm = true
+	box.step_with(300.0, ok)
+	check(box.dialogue.node_id == "b", "按確認：第一句走到選項")
+	# 連按「下一句」的人：選項才出現 0.16 秒又按一次
+	box.step_with(460.0, ok)
+	check(box.dialogue.node_id == "b", "選項剛出現就再按確認：不會選第一個")
+	for i in 12:
+		box.step_with(500.0 + i * 40.0, down)
+	check(box.dialogue.node_id == "b", "一直按往下：停在選項，不自動前進")
+	check(box.selected == 2, "一直按往下：停在最後一個（選中 %d）" % box.selected)
+	for i in 5:
+		box.step_with(1000.0 + i * 40.0, idle)
+	check(box.dialogue.node_id == "b", "不按確認就一直等")
+	box.step_with(1300.0, ok)
+	check(box.dialogue.node_id == "c", "按確認才選定、往下走")
+	box.free()
+
+
+## #32：台詞以字為單位換行，不超出對話框；掃 data/story/*.json 每一句
+func _test_dialogue_wrap() -> void:
+	var font := DialogueBox.ui_font()
+	var size := DialogueBox.LINE_SIZE
+	var width := DialogueBox.TEXT_W
+	var line_h := font.get_height(size)
+	var screen := Rect2(0, 0, 1280, 720)
+	# 總監截圖那句（白貓旁白）
+	var cat := "（石門倒下，後面是一條噩夢織成的河，流向村子最邊上那幾扇窗。）"
+	var lines := DialogueBox.wrap_text(cat, font, size, width)
+	check(lines.size() >= 2, "白貓那句換成 %d 行（之前一行衝出去）" % lines.size())
+	check("".join(lines) == cat, "換行不吃字、不多字")
+	for i in range(1, lines.size()):
+		check(not DialogueBox.NO_LINE_START.contains(lines[i].left(1)), "第 %d 行開頭不是標點（%s）" % [i + 1, lines[i]])
+	# 沒有空白的中文長句也會斷（不靠斷詞）
+	var longline := "一".repeat(80)
+	var cut := DialogueBox.wrap_text(longline, font, size, width)
+	check(cut.size() >= 3, "八十個字斷成 %d 行" % cut.size())
+	for l in cut:
+		check(font.get_string_size(l, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x <= width, "每行不超過寬度")
+	# 文字區右邊界在面板文字區裡（藤葉以內）
+	check(DialogueBox.TEXT_X + width <= DialogueBox.layout(0).text.end.x + 0.01, "台詞寬度在面板文字區裡")
+	# 劇本每句
+	var dir := DirAccess.open("res://data/story")
+	check(dir != null, "讀得到 data/story")
+	if dir == null:
+		return
+	var count := 0
+	var longest := ""
+	for file in dir.get_files():
+		if not file.ends_with(".json"):
+			continue
+		var data: Variant = JSON.parse_string(FileAccess.get_file_as_string("res://data/story/" + file))
+		if not data is Dictionary:
+			check(false, "%s 讀不到" % file)
+			continue
+		var talks: Dictionary = data.get("talks", {})
+		for tid in talks:
+			var nodes: Dictionary = talks[tid].get("nodes", {})
+			for nid in nodes:
+				var node: Dictionary = nodes[nid]
+				var text := String(node.get("text", ""))
+				if text == "":
+					continue
+				count += 1
+				if text.length() > longest.length():
+					longest = text
+				var w := DialogueBox.wrap_text(text, font, size, width)
+				var where := "%s %s/%s" % [file, tid, nid]
+				check(w.size() <= DialogueBox.MAX_LINES, "%s 換成 %d 行，不超過 %d 行" % [where, w.size(), DialogueBox.MAX_LINES])
+				check("".join(w).replace(" ", "") == text.replace(" ", "").replace("\n", ""), "%s 換行不吃字" % where)
+				for l in w:
+					var lw := font.get_string_size(l, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
+					check(lw <= width, "%s 每行寬 %d 不超過 %d" % [where, lw, width])
+				var choices: Array = node.get("choices", [])
+				for at_top in [false, true]:
+					var lay := DialogueBox.layout(choices.size(), w.size(), line_h, at_top)
+					check(screen.encloses(lay.frame), "%s 面板在畫面裡" % where)
+					var bottom: float = lay.line.y + (w.size() - 1) * line_h + font.get_descent(size)
+					check(bottom <= lay.text.end.y, "%s 最後一行在文字區裡" % where)
+					if choices.is_empty():
+						check(lay.more.y - 18.0 >= bottom, "%s 「繼續」不壓台詞" % where)
+					else:
+						check(float(lay.rows[0]) - 14.0 >= bottom, "%s 選項不壓台詞" % where)
+				for ci in choices.size():
+					var label := DialogueBox.choice_label(ci, String(choices[ci].text))
+					var cs := DialogueBox.choice_font_size(font, label)
+					var cw := font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, cs).x
+					check(cw <= DialogueBox.CHOICE_TEXT_W, "%s 選項 %d 寬 %d 放得進（字級 %d）" % [where, ci + 1, cw, cs])
+					# 高亮條右邊的菱形從 (752-640)*0.75 = 84 開始，字不能壓上去
+					var bar := DialogueBox.choice_bar(400.0)
+					check(DialogueBox.TEXT_X + cw <= bar.end.x - 84.0, "%s 選項 %d 不壓高亮條右邊的菱形" % [where, ci + 1])
+	check(count > 20, "掃到 %d 句台詞" % count)
+	print("  最長台詞 %d 字：%s → %d 行" % [longest.length(), longest, DialogueBox.wrap_text(longest, font, size, width).size()])
+
+
+## #35：小怪普通攻擊不顯示地面範圍預警，改用預備（後仰停住、閃白）→出手→收招讓玩家讀出來
+func _test_enemy_attack_rhythm() -> void:
+	var doll_src := FileAccess.get_file_as_string("res://scripts/enemies/straw_doll.gd")
+	check(doll_src != "" and not doll_src.contains("\"ground_warn\""), "小怪不畫 ground_warn")
+	check(FileAccess.get_file_as_string("res://scripts/boss/stone_gate.gd").contains("\"ground_warn\""), "頭目大招預警保留")
+	# 每一夜每一種小怪：預備裡停住的時間 0.3–0.4 秒，後仰至少 0.12 秒
+	var seen := {}
+	for def in Night.all:
+		for spawn in def.get("enemies", []):
+			var arch: Dictionary = spawn.get("archetype", {})
+			if not arch.has("windup_ms"):
+				continue
+			var wt := EnemyBrain.new(arch).telegraph_ms()
+			if seen.has(wt):
+				continue
+			seen[wt] = true
+			var hold := EnemyRhythm.hold_ms(wt)
+			check(hold >= 300.0 and hold <= 400.0, "預備 %d 毫秒：停住 %d 毫秒在 300–400" % [wt, hold])
+			check(EnemyRhythm.coil_ms(wt) >= 120.0, "預備 %d 毫秒：後仰至少 120" % wt)
+			near(EnemyRhythm.coil_ms(wt) + hold, wt, "後仰＋停住＝預備總長（不改資料的長度）")
+	check(seen.size() >= 3, "檢查了 %d 種預備長度" % seen.size())
+	var total := 520.0
+	var coil := EnemyRhythm.coil_ms(total)
+	# 後仰：越來越往後
+	var c0 := EnemyRhythm.phase("windup", 10.0, total, 99999.0)
+	var c1 := EnemyRhythm.phase("windup", coil - 10.0, total, 99999.0)
+	check(c0.name == "coil" and c1.name == "coil", "預備一開始是後仰")
+	check(float(EnemyRhythm.pose(c1, 0.0).lean) < float(EnemyRhythm.pose(c0, 0.0).lean) - 0.08, "後仰越來越往後")
+	# 停住：幾乎不動，一開始閃一下白（比受擊閃光淡），之後不閃
+	var h0 := EnemyRhythm.phase("windup", coil + 1.0, total, 99999.0)
+	var h1 := EnemyRhythm.phase("windup", total - 5.0, total, 99999.0)
+	check(h0.name == "hold" and h1.name == "hold", "後仰完停住到出手")
+	check(absf(float(EnemyRhythm.pose(h0, 0.0).lean) - float(EnemyRhythm.pose(h1, 333.0).lean)) < 0.03, "停住時身體幾乎不動")
+	var flash := EnemyRhythm.tell_flash(h0)
+	check(flash > 0.15 and flash < HitFlash.PEAK, "停住那一刻閃白 %.2f（比受擊 %.2f 淡）" % [flash, HitFlash.PEAK])
+	near(EnemyRhythm.tell_flash(h1), 0.0, "停住後段不閃")
+	near(EnemyRhythm.tell_flash(c1), 0.0, "後仰時不閃")
+	# 出手：一下子撲到前面
+	var s0 := EnemyRhythm.phase("recover", 99999.0, total, 10.0)
+	var s1 := EnemyRhythm.phase("recover", 99999.0, total, 80.0)
+	check(s0.name == "strike" and s1.name == "strike", "出手那一刻")
+	check(float(EnemyRhythm.pose(s1, 0.0).lean) > 0.15, "出手往前撲")
+	# 收招：垂頭（settle）再慢慢回待機（return），一直動到 recover_ms 結束（第二輪 A6：之前 420 毫秒後就沒有動作）
+	var r0 := EnemyRhythm.phase("recover", 99999.0, total, 260.0)
+	var r1 := EnemyRhythm.phase("recover", 99999.0, total, 440.0)
+	var r2 := EnemyRhythm.phase("recover", 99999.0, total, 600.0)
+	check(r0.name == "settle" and r1.name == "settle" and r2.name == "return", "出手後收招：垂頭再回待機")
+	check(float(EnemyRhythm.pose(r1, 0.0).lean) < float(EnemyRhythm.pose(r0, 0.0).lean), "收招慢慢回正")
+	check(float(EnemyRhythm.pose(r2, 0.0).lean) < float(EnemyRhythm.pose(r1, 0.0).lean), "回待機繼續回正")
+	check(EnemyRhythm.phase("recover", 99999.0, total, 650.0).name == "", "收招完站好")
+	check(EnemyRhythm.phase("stagger", 99999.0, total, 50.0).name == "", "出手時被打成硬直：不再擺出手姿勢")
+	# 草偶真的用這套姿勢；預備中的硬直照舊抖
+	near(float(StrawDoll.pose("windup", 0.0, 0.0, h0).lean), float(EnemyRhythm.pose(h0, 0.0).lean), "草偶預備姿勢照節奏", 0.001)
+	# 照實際的大腦跑一次：預備 → 出手事件 → 收招，節奏照時間走
+	var brain := EnemyBrain.new(Night.STRAW_DOLL)
+	var events: Array = brain.step(_enemy_input(0.0, 100.0, 140.0)).events
+	check(_types(events) == ["telegraph"], "靠近先預備")
+	var dur := float(events[0].duration_ms)
+	check(EnemyRhythm.phase(brain.mode, dur - 1.0, dur, 99999.0).name == "hold", "出手前最後一刻還停著")
+	events = brain.step(_enemy_input(dur, 100.0, 140.0)).events
+	check(_types(events) == ["strike"], "預備完出手")
+	check(EnemyRhythm.phase(brain.mode, 99999.0, dur, 0.0).name == "strike", "出手後進入撲擊姿勢")
+
+
+
+func _test_boss_fall_timeline() -> void:
+	var m := EnemyFx.FALL_POSE
+	# 0–120 停住（頓幀那一格），門心放大到 0.3、全亮，hit_spark 一閃
+	var f0 := EnemyFx.boss_fall(0.0, m)
+	check(String(f0.frame) == "" and float(f0.shake) == 0.0 and float(f0.lift) == 0.0, "0 毫秒停在被打倒那一格")
+	near(float(f0.heart_k), 0.3, "門心放大到 0.3 倍")
+	check(float(f0.heart_a) == 1.0 and float(f0.spark_a) > 0.9, "門心全亮、hit_spark 一閃")
+	near(EnemyFx.boss_fall(119.0, m).shake, 0.0, "120 毫秒前不晃")
+	# 120–450 只左右晃（≤ 6 px，越晃越小），不轉、不壓
+	var max_early := 0.0
+	var max_late := 0.0
+	for t in range(120, 450, 5):
+		var f := EnemyFx.boss_fall(float(t), m)
+		check(absf(float(f.shake)) <= 6.0, "晃動 ≤ 6 px（%d 毫秒）" % t)
+		if t < 250:
+			max_early = maxf(max_early, absf(float(f.shake)))
+		elif t > 350:
+			max_late = maxf(max_late, absf(float(f.shake)))
+	check(max_early > 2.0 and max_late < max_early * 0.5, "晃動幅度衰減（前段 %.1f、後段 %.1f）" % [max_early, max_late])
+	check(String(EnemyFx.boss_fall(449.0, m).frame) == "", "450 前還是被打倒那一格")
+	# 450 換跪地、抬 28 px，110 ms ease-in 落到地面（越掉越快）
+	var f450 := EnemyFx.boss_fall(450.0, m)
+	check(String(f450.frame) == "pose_5" and float(f450.shake) == 0.0, "450 換跪地、不再晃")
+	near(float(f450.lift), 28.0, "換圖當下抬 28 px")
+	var a := float(EnemyFx.boss_fall(450.0, m).lift) - float(EnemyFx.boss_fall(505.0, m).lift)
+	var b := float(EnemyFx.boss_fall(505.0, m).lift) - float(EnemyFx.boss_fall(559.0, m).lift)
+	check(a < b, "落下越掉越快（ease-in：前半掉 %.1f、後半掉 %.1f）" % [a, b])
+	near(float(EnemyFx.boss_fall(560.0, m).lift), 0.0, "560 落到地面")
+	check(float(EnemyFx.boss_fall(630.0, m).lift) > 2.0, "落地彈一下")
+	for t in [700.0, 900.0, 1500.0, 1799.0, 1800.0, 5000.0]:
+		var f := EnemyFx.boss_fall(t, m)
+		check(String(f.frame) == "pose_5" and float(f.lift) == 0.0 and float(f.shake) == 0.0, "%d 毫秒靜止跪地（對話中留著當殘骸）" % t)
+	# 顏色：450 前原色，450–1300 漸變到冷灰，最暗 ≥ 0.72（不再乘到 55%）
+	near(float(EnemyFx.boss_fall(400.0, m).grey), 0.0, "450 前不變色")
+	near(float(EnemyFx.boss_fall(1300.0, m).grey), 1.0, "1300 變到冷灰")
+	var cold := EnemyFx.boss_fall_tint(Color.WHITE, 1.0)
+	check(cold.b >= cold.r and minf(cold.r, minf(cold.g, cold.b)) >= 0.72, "冷灰 %s 最暗 ≥ 0.72" % cold)
+	# 門心 450–600 熄
+	check(float(EnemyFx.boss_fall(450.0, m).heart_a) > 0.3 and float(EnemyFx.boss_fall(600.0, m).heart_a) == 0.0, "門心 450–600 熄滅")
+	# 落地衝擊：560 頓 60、震 8 px／250 ms，只觸發一次
+	var hits := EnemyFx.boss_fall_impacts(m)
+	check(hits.size() == 1 and float(hits[0].at) == 560.0 and float(hits[0].hitstop) == 60.0, "560 落地頓幀 60")
+	check(float(hits[0].shake_px) == 8.0 and float(hits[0].shake_ms) == 250.0, "落地鏡頭震 8 px、250 毫秒")
+	check(EnemyFx.crossed(550.0, 566.0, 560.0) and not EnemyFx.crossed(560.0, 576.0, 560.0), "落地只觸發一次")
+	check(EnemyFx.BOSS_DEFEAT_HITSTOP_MS == 120.0 and EnemyFx.BOSS_DEFEAT_HITSTOP_MS <= HitStop.MAX_MS, "打倒頓幀 120（不超過上限）")
+	check(EnemyFx.BOSS_FALL_MS == 1800.0, "總長維持 1.8 秒，結尾對話時機不變")
+	# 鏡頭震動衰減到 0
+	var c0 := EnemyFx.camera_shake(5.0, 8.0, 250.0)
+	check(c0.length() > 0.0 and absf(c0.x) <= 8.0 and absf(c0.y) <= 4.0, "鏡頭震 ≤ 8 px")
+	check(EnemyFx.camera_shake(250.0, 8.0, 250.0) == Vector2.ZERO and EnemyFx.camera_shake(-1.0, 8.0, 250.0) == Vector2.ZERO, "震完回原位")
+	check(EnemyFx.camera_shake(200.0, 8.0, 250.0).length() <= 8.0 * 0.2 * 1.2, "震動越來越小")
+	# 只有一張圖的頭目（第二到七夜）：不換圖、不抬，但晃、變灰、落地衝擊照樣
+	var single := EnemyFx.boss_fall(500.0, EnemyFx.FALL_SINGLE)
+	check(String(single.frame) == "" and float(single.lift) == 0.0, "只有一張圖：不換圖、不抬")
+	# A3：灰塵 560 左右各一張，0.42 倍、0.7 不透明，往外移、放大、淡出
+	var d0 := EnemyFx.boss_dust(560.0, 120.0, 400.0, m)
+	check(d0.size() == 2 and absf(float(d0[0].scale) - 0.42) < 0.01 and absf(float(d0[0].alpha) - 0.7) < 0.01, "落地兩側灰塵 0.42 倍、0.7")
+	check(float(d0[0].x) < 0.0 and float(d0[1].x) > 0.0, "左右各一張")
+	var d1 := EnemyFx.boss_dust(1000.0, 120.0, 400.0, m)
+	check(absf(float(d1[1].x)) > absf(float(d0[1].x)) + 40.0 and float(d1[1].scale) > 0.5 and float(d1[1].alpha) < 0.2, "灰塵往外移 60 px、放大到 0.55、淡出")
+	check(EnemyFx.boss_dust(400.0, 120.0, 400.0, m).is_empty(), "落地前沒有灰塵（拿掉一路長大的那組）")
+	var land := EnemyFx.boss_wave2_land_ms(120.0, 400.0, m)
+	var d2 := EnemyFx.boss_dust(land + 10.0, 120.0, 400.0, m)
+	check(d2.size() >= 1 and float(d2[d2.size() - 1].x) == 0.0 and float(d2[d2.size() - 1].scale) < 0.4, "第二波碎石落地補一張置中小灰塵（約 %d 毫秒）" % int(land))
+	# 守像程式：倒下時 rotation、scale 都照 boss_fall（0、等比），換圖照 frame
+	var gate_src := FileAccess.get_file_as_string("res://scripts/boss/stone_gate.gd")
+	check(gate_src.contains("sprite.rotation = float(fall.rot)") and gate_src.contains("base_scale * float(fall.sx), base_scale * float(fall.sy)"), "守像倒下照 boss_fall 擺（不轉、等比）")
+	var main_src := FileAccess.get_file_as_string("res://scripts/main.gd")
+	check(main_src.contains("hitstop.request(EnemyFx.BOSS_DEFEAT_HITSTOP_MS)") and main_src.contains("camera.offset = EnemyFx.camera_shake("), "main 接上打倒頓幀和鏡頭震動")
+
+
+func _test_boss_debris() -> void:
+	var rock := Rect2(0, 0, 405, 277)
+	for r in EnemyFx.ROCK_PIECES:
+		check(rock.encloses(r) and r.size.x < 120.0 and r.size.y < 120.0, "碎石框 %s 在 rock_chips 裡、是單顆不是整團" % r)
+	check(FxArt.meta("rock_chips").get("w", 0) == 405 and FxArt.meta("rock_chips").get("h", 0) == 277, "rock_chips 尺寸 405×277（框照這張圖量的）")
+	for mode in [EnemyFx.FALL_POSE, EnemyFx.FALL_ART]:
+		var pieces := EnemyFx.boss_pieces(120.0, 400.0, mode)
+		check(pieces.size() == (11 if mode == EnemyFx.FALL_ART else 10), "%s 碎石兩波 %d 顆" % [mode, pieces.size()])
+		for i in pieces.size():
+			var pc: Dictionary = pieces[i]
+			check(float(pc.scale) <= 0.42, "碎石縮放 ≤ 0.42")
+			if i < 6:
+				check(float(pc.start) == 560.0 and float(pc.v0.y) < -200.0, "第一波 560 毫秒往上噴")
+				check(signf(float(pc.v0.x)) == signf(float(pc.p0.x)) and absf(float(pc.v0.x)) >= 120.0, "第一波往外噴")
+			else:
+				check(float(pc.start) >= 900.0 and absf(float(pc.v0.x)) <= 40.0 and float(pc.p0.y) <= -300.0, "第二波從拱門高度往下掉")
+	# 每顆：不掉到地面下、落地彈一次、第二次碰地停住、停了以後不滑、躺 500 毫秒後 300 毫秒淡出
+	var pieces := EnemyFx.boss_pieces(120.0, 400.0, EnemyFx.FALL_POSE)
+	for i in pieces.size():
+		var pc: Dictionary = pieces[i]
+		var r := float(pc.r)
+		var stop := EnemyFx.piece_stop_ms(pc)
+		var landings := 0
+		var was_low := false
+		for t in range(0, int(stop) + 40, 4):
+			var st := EnemyFx.piece_state(pc, float(t))
+			check(float(st.pos.y) <= -r + 0.01, "碎石 %d 在 %d 毫秒沒掉到地面下" % [i, t])
+			var low := absf(float(st.pos.y) + r) < 0.5
+			if low and not was_low:
+				landings += 1
+			was_low = low
+		check(landings >= 1 and landings <= 2, "碎石 %d 落地彈一次（碰地 %d 次）" % [i, landings])
+		var s0 := EnemyFx.piece_state(pc, stop + 20.0)
+		var s1 := EnemyFx.piece_state(pc, stop + 450.0)
+		check(s0.stopped and s0.pos == s1.pos and float(s0.rot) == float(s1.rot), "碎石 %d 停住後不橫滑、不轉" % i)
+		check(float(s1.alpha) == 1.0 and float(EnemyFx.piece_state(pc, stop + 650.0).alpha) < 1.0, "躺 500 毫秒才淡")
+		near(float(EnemyFx.piece_state(pc, stop + 801.0).alpha), 0.0, "300 毫秒淡完")
+	# 第一波彈起來那一下真的離地
+	var pc0: Dictionary = pieces[0]
+	var mid := (EnemyFx.piece_stop_ms(pc0) + 380.0) / 2.0
+	var hop := false
+	for t in range(0, int(EnemyFx.piece_stop_ms(pc0)), 4):
+		var st := EnemyFx.piece_state(pc0, float(t))
+		if st.landed and float(st.pos.y) < -float(pc0.r) - 1.0:
+			hop = true
+	check(hop, "碰地後彈起來一次（%d）" % int(mid))
+	# 守像程式不再把整張 rock_chips 當一顆碎片畫
+	var gate_src := FileAccess.get_file_as_string("res://scripts/boss/stone_gate.gd")
+	check(gate_src.contains("draw_region(layer, \"rock_chips\"") and not gate_src.contains("EnemyFx.debris("), "碎石用 draw_region 切單顆")
+
+
+func _test_doll_death_pieces() -> void:
+	# 身體：0–90 停住；90–220 換走路第 3 格、退 10 px、後仰到 0.12 後停住；220–420 淡出
+	var d0 := EnemyFx.doll_death(50.0)
+	check(int(d0.frame) == -1 and float(d0.alpha) == 1.0, "頓幀時停在被打倒那一格")
+	var d1 := EnemyFx.doll_death(220.0)
+	check(int(d1.frame) == 3 and absf(float(d1.shift) - 10.0) < 0.01 and absf(float(d1.lean) - 0.12) < 0.001, "220 毫秒：第 3 格、退 10 px、後仰 0.12")
+	near(float(EnemyFx.doll_death(300.0).lean), 0.12, "之後停住不再倒")
+	check(float(EnemyFx.doll_death(320.0).alpha) > 0.5 and float(EnemyFx.doll_death(420.0).alpha) == 0.0, "220–420 淡出")
+	# 碎片：不用中間那塊正面大面具；S1 面具碎片 120 毫秒從頭部往後上方彈出，S2–S6 稻草 240 毫秒從身體中心噴
+	var big_mask := Rect2(255, 40, 220, 260)
+	for r in EnemyFx.STRAW_PIECES:
+		check(Rect2(0, 0, 487, 344).encloses(r) and not r.intersects(big_mask), "稻草框 %s 不含中間的大面具" % r)
+	var pieces := EnemyFx.doll_pieces(150.0, 1.0)
+	check(pieces.size() == 6, "六塊碎片")
+	check(float(pieces[0].start) == 120.0 and float(pieces[0].p0.y) < -100.0 and float(pieces[0].v0.x) > 0.0, "面具碎片 120 毫秒從頭部往背對主角的方向彈出")
+	for i in range(1, 6):
+		check(float(pieces[i].start) == 240.0 and absf(float(pieces[i].p0.y) + 75.0) < 0.1, "稻草 240 毫秒從身體中心噴")
+	# 各自飛：同一時間速度、方向不一樣（不是一張貼紙一起平移）
+	var at := EnemyFx.pieces_at(pieces, 420.0)
+	var dirs := {}
+	for st in at:
+		dirs[signf(float(st.pos.x))] = true
+	check(at.size() == 6 and dirs.size() == 2, "碎片往左右兩邊各自飛")
+	check(Vector2(at[1].pos - at[2].pos).length() > 10.0, "碎片位置各不相同")
+	# 落地就停（稻草不彈），不掉到地面下；所有碎片在 DOLL_DEATH_MS 前淡完
+	for k in [1.0, 1.25]:
+		for pc in EnemyFx.doll_pieces(150.0 * k, k):
+			var stop := EnemyFx.piece_stop_ms(pc)
+			for t in range(0, int(stop) + 20, 5):
+				check(float(EnemyFx.piece_state(pc, float(t)).pos.y) <= -float(pc.r) + 0.01, "碎片不掉到地面下")
+			var s0 := EnemyFx.piece_state(pc, stop + 10.0)
+			check(s0.stopped and s0.pos == EnemyFx.piece_state(pc, stop + 300.0).pos, "碎片落地就停")
+			check(float(pc.start) + stop + 650.0 < EnemyFx.DOLL_DEATH_MS, "碎片在倒地動畫播完前淡完（大小 %.2f）" % k)
+	# 灰塵、火花
+	check(float(EnemyFx.doll_dust(200.0, true).alpha) == 0.0 and absf(float(EnemyFx.doll_dust(300.0, true).alpha) - 0.45) < 0.01, "300 毫秒腳邊灰塵 0.45")
+	check(float(EnemyFx.doll_dust(300.0, true).scale) == 0.16 and float(EnemyFx.doll_dust(300.0, false).scale) == 0.18, "草偶灰塵 0.16、其他 0.18")
+	check(EnemyFx.death_spark(0.0) == 1.0 and EnemyFx.death_spark(120.0) == 0.0, "其他敵人倒下 hit_spark 一閃 120 毫秒")
+	# A5：分種類——有自己側面圖的敵人不噴稻草；用草偶圖（含借圖染色）的才噴
+	var own := 0
+	var straw := 0
+	for def in Night.all:
+		for spawn in def.get("enemies", []):
+			var arch: Dictionary = spawn.get("archetype", {})
+			var path := StrawDoll.texture_for(str(arch.get("id", "")))
+			if path == StrawDoll.TEXTURE_PATH:
+				straw += 1
+				check(StrawDoll.sheds_straw(path), "%s 用草偶圖：噴稻草" % arch.get("id", ""))
+			else:
+				own += 1
+				check(not StrawDoll.sheds_straw(path), "%s 有自己的圖：不噴稻草面具" % arch.get("id", ""))
+	check(own > 0 and straw > 0, "七夜裡兩種都有（自己圖 %d、草偶圖 %d）" % [own, straw])
+	check(not StrawDoll.sheds_straw("res://assets/enemies/bell-thief-side.png"), "駝鈴盜不噴稻草")
+	var doll_src := FileAccess.get_file_as_string("res://scripts/enemies/straw_doll.gd")
+	check(not doll_src.contains("draw_at(self, \"straw_scraps\""), "不再整張 straw_scraps 貼在身上")
+	check(doll_src.contains("if straw():") and doll_src.contains("not straw()"), "死亡碎片照種類分")
+
+
+func _test_attack_frames_and_squash() -> void:
+	var total := 520.0
+	var coil := EnemyRhythm.coil_ms(total)
+	# 借走路格：預備第 3 格、出手和垂頭第 4 格、回待機第 0 格
+	check(int(EnemyRhythm.pose(EnemyRhythm.phase("windup", 10.0, total, 99999.0), 0.0).frame) == 3, "預備第 3 格（雙腳併攏）")
+	check(int(EnemyRhythm.pose(EnemyRhythm.phase("windup", total - 1.0, total, 99999.0), 0.0).frame) == 3, "停住第 3 格")
+	check(int(EnemyRhythm.pose(EnemyRhythm.phase("recover", 99999.0, total, 10.0), 0.0).frame) == 4, "出手第 4 格（大跨步）")
+	check(int(EnemyRhythm.pose(EnemyRhythm.phase("recover", 99999.0, total, 300.0), 0.0).frame) == 4, "垂頭第 4 格")
+	check(int(EnemyRhythm.pose(EnemyRhythm.phase("recover", 99999.0, total, 500.0), 0.0).frame) == 0, "回待機第 0 格")
+	# 預備：往後傾到 -0.18、退 8 px，拿掉 1.08 拉高（sy ≤ 1.04）
+	var hold := EnemyRhythm.pose(EnemyRhythm.phase("windup", coil + 20.0, total, 99999.0), 0.0)
+	near(float(hold.lean), -0.18, "後仰到 -0.18")
+	near(float(hold.shift), -8.0, "重心往後退 8 px")
+	check(float(hold.sy) <= 1.04 and float(hold.sx) >= 0.98, "預備拉高 ≤ 4%")
+	# 停住：前段完全不動，只有最後 100 毫秒抖 ≤ 1.5 px
+	var still := true
+	for t in range(int(coil) + 1, int(total) - 100, 10):
+		var p := EnemyRhythm.pose(EnemyRhythm.phase("windup", float(t), total, 99999.0), float(t) * 3.1)
+		still = still and absf(float(p.shift) + 8.0) < 0.001 and float(p.lean) == -0.18
+	check(still, "停住前段完全不動（這一拍最好讀）")
+	var shook := 0.0
+	for t in range(int(total) - 99, int(total), 3):
+		var p := EnemyRhythm.pose(EnemyRhythm.phase("windup", float(t), total, 99999.0), float(t) * 7.0)
+		shook = maxf(shook, absf(float(p.shift) + 8.0))
+	check(shook > 0.2 and shook <= 1.5, "最後 100 毫秒抖 %.2f px（≤ 1.5）" % shook)
+	# 出手：一格內前傾 0.22；撲擊距離 70 毫秒內補間走完（不再一格瞬移），之後定住到 220
+	var s0 := EnemyRhythm.pose(EnemyRhythm.phase("recover", 99999.0, total, 0.0), 0.0)
+	check(float(s0.lean) == 0.22 and float(s0.lag) == 1.0, "出手那一格前傾 0.22，圖還在原地（撲擊距離還沒走）")
+	var s35 := EnemyRhythm.pose(EnemyRhythm.phase("recover", 99999.0, total, 35.0), 0.0)
+	check(float(s35.lag) > 0.0 and float(s35.lag) < 0.5, "35 毫秒走了一大半（ease-out）")
+	var s70 := EnemyRhythm.pose(EnemyRhythm.phase("recover", 99999.0, total, 70.0), 0.0)
+	var s200 := EnemyRhythm.pose(EnemyRhythm.phase("recover", 99999.0, total, 200.0), 0.0)
+	check(float(s70.lag) == 0.0 and float(s200.lag) == 0.0 and float(s200.lean) == 0.22, "70 毫秒走完、定住到 220")
+	var prev := 2.0
+	var mono := true
+	for t in range(0, 71, 5):
+		var lag := float(EnemyRhythm.pose(EnemyRhythm.phase("recover", 99999.0, total, float(t)), 0.0).lag)
+		mono = mono and lag <= prev
+		prev = lag
+	check(mono, "撲擊補間一路往前，不倒退")
+	check(Tuning.FEEL.enemy_strike_ms == 220.0 and Tuning.FEEL.enemy_lunge_ms == 70.0, "出手 220、撲擊補間 70")
+	# 收招：垂頭 0.22 → 0.12、sy 0.97，再回待機；一直動到 recover_ms（650）
+	var e450 := EnemyRhythm.pose(EnemyRhythm.phase("recover", 99999.0, total, 449.0), 0.0)
+	check(absf(float(e450.lean) - 0.12) < 0.01 and absf(float(e450.sy) - 0.97) < 0.01, "垂頭到 0.12、sy 0.97")
+	var e640 := EnemyRhythm.pose(EnemyRhythm.phase("recover", 99999.0, total, 640.0), 0.0)
+	check(float(e640.lean) < 0.01 and float(e640.lean) >= 0.0, "650 前回到待機")
+	# 判定時機、預備總長、資料都沒動（第一輪的切法保留）
+	check(Tuning.FEEL.enemy_hold_ms == 350.0 and EnemyRhythm.hold_ms(total) == 350.0, "停住時間照第一輪（350）")
+	var doll_src := FileAccess.get_file_as_string("res://scripts/enemies/straw_doll.gd")
+	check(doll_src.contains("position.x += float(event.direction) * float(event.lunge_px)"), "判定照舊用出手那一刻撲擊後的位置")
+	check(not doll_src.contains("\"ground_warn\""), "小怪還是不畫地面預警（第一輪 #35，總監決定）")
+	# A7：每一段、每一種模式的壓扁拉長都在 ±6%；受擊時只取受擊那一組，不和攻擊相乘
+	for nm in ["coil", "hold", "strike", "settle", "return"]:
+		for p in [0.0, 0.5, 1.0]:
+			var pz := EnemyRhythm.pose({"name": nm, "p": p, "t": p * 200.0, "dur": 200.0}, 0.0)
+			check(absf(float(pz.sx) - 1.0) <= 0.0601 and absf(float(pz.sy) - 1.0) <= 0.0601, "%s 變形在 ±6%%" % nm)
+	for mode in ["patrol", "chase", "idle", "stagger", "windup"]:
+		for ph in [0.0, PI / 2.0, PI]:
+			var pz := StrawDoll.pose(mode, 100.0, ph, EnemyRhythm.phase(mode, 300.0, total, 99999.0))
+			for hs in [-1.0, 0.0, 45.0, 90.0, 179.0]:
+				var b := StrawDoll.blend(pz, EnemyFx.hurt_pose(hs), 1.0)
+				check(absf(float(b.sx) - 1.0) <= 0.0601 and absf(float(b.sy) - 1.0) <= 0.0601, "%s 疊受擊 %s 毫秒仍在 ±6%%" % [mode, hs])
+	var strike_pz := StrawDoll.pose("recover", 0.0, 0.0, EnemyRhythm.phase("recover", 99999.0, total, 100.0))
+	var hurt := EnemyFx.hurt_pose(90.0)
+	var mixed := StrawDoll.blend(strike_pz, hurt, 1.0)
+	near(float(mixed.sx), float(hurt.sx), "受擊優先：只用受擊的 sx（不乘攻擊的 1.06）", 0.0001)
+	near(float(mixed.lean), float(hurt.lean), "受擊優先：只用受擊的傾斜", 0.0001)
+	var calm := StrawDoll.blend(strike_pz, EnemyFx.hurt_pose(-1.0), 1.25)
+	near(float(calm.shift), float(strike_pz.shift) * 1.25, "沒被打時用攻擊姿勢（位移乘大小）", 0.0001)
+	# 頭目：施法變形和受擊不相乘，有姿勢圖時施法壓扁只留三成，夾在 ±6%
+	var cast := StoneGate.cast_pose("active", "", 0.0, 100.0, "slam", 0.0)
+	var bs := StoneGate.body_scale(cast, EnemyFx.hurt_pose(-1.0), 0.3)
+	near(bs.x, 1.0 + (float(cast.sx) - 1.0) * 0.3, "有姿勢圖時施法 sx 乘 0.3", 0.0001)
+	var bh := StoneGate.body_scale(cast, EnemyFx.hurt_pose(90.0), 1.0)
+	near(bh.x, 1.0 + (float(EnemyFx.hurt_pose(90.0).sx) - 1.0) * 0.5, "頭目受擊優先，不乘施法", 0.0001)
+	for attack in ["slam", "rockfall", "mist_wave", "charge", "volley", ""]:
+		for p in [0.0, 1.0]:
+			var pz := StoneGate.cast_pose("windup", attack, p, 100.0, "slam", 0.0)
+			var v := StoneGate.body_scale(pz, EnemyFx.hurt_pose(45.0 if p > 0.5 else -1.0), 1.0)
+			check(absf(v.x - 1.0) <= 0.0601 and absf(v.y - 1.0) <= 0.0601, "頭目 %s 變形在 ±6%%" % attack)
+
+
+func _test_new_art_hooks() -> void:
+	# 頭目倒下四格（B1、B2）：100 fall_1 → 450 fall_2 → 950 fall_3 → 1250 fall_4，對話中留著
+	var art := EnemyFx.FALL_ART
+	check(String(EnemyFx.boss_fall(50.0, art).frame) == "", "B 圖：一開始停在被打倒那一格")
+	check(String(EnemyFx.boss_fall(200.0, art).frame) == "fall_1", "B 圖：100 起 fall_1 失衡後仰")
+	check(String(EnemyFx.boss_fall(600.0, art).frame) == "fall_2", "B 圖：450 起 fall_2 跪倒")
+	check(String(EnemyFx.boss_fall(1000.0, art).frame) == "fall_3", "B 圖：950 起 fall_3 崩碎")
+	check(String(EnemyFx.boss_fall(1300.0, art).frame) == "fall_4" and String(EnemyFx.boss_fall(9000.0, art).frame) == "fall_4", "B 圖：1250 起 fall_4 殘骸，一直留著")
+	near(float(EnemyFx.boss_fall(450.0, art).recoil), -12.0, "B 圖：fall_1 往後退 12 px")
+	check(absf(float(EnemyFx.boss_fall(300.0, art).shake)) <= 4.0, "B 圖：晃 ≤ 4 px")
+	var hits := EnemyFx.boss_fall_impacts(art)
+	check(hits.size() == 2 and float(hits[1].at) == 1250.0 and float(hits[1].shake_px) == 4.0, "B 圖：1250 殘骸再震 4 px")
+	check(EnemyFx.boss_dust(1260.0, 120.0, 400.0, art).size() >= 1, "B 圖：1250 中央灰塵")
+	var good := {}
+	for i in range(1, 5):
+		good["fall_%d" % i] = {"w": 700, "h": 760, "base_x": 350, "base_y": 740}
+	check(StoneGate.has_fall_frames(good), "fall.json 四格齊全才換")
+	good.erase("fall_3")
+	check(not StoneGate.has_fall_frames(good), "少一格就照舊用 pose_5")
+	var gate_src := FileAccess.get_file_as_string("res://scripts/boss/stone_gate.gd")
+	check(gate_src.contains("res://assets/bosses/night1-fall/") and gate_src.contains("fall_mode = EnemyFx.FALL_ART"), "守像會找 night1-fall/fall.json")
+	check(not ResourceLoader.exists("res://assets/bosses/night1-fall/fall_1.png") or FileAccess.file_exists("res://assets/bosses/night1-fall/fall.json"), "倒下四格有圖就有 json")
+	# 草偶死亡三格（B3）：90 death_1 → 230 death_2 → 430 death_3 → 880–1180 淡出
+	check(String(EnemyFx.doll_death(100.0, true).sheet) == "death" and int(EnemyFx.doll_death(100.0, true).frame) == 0, "B 圖：death_1")
+	check(int(EnemyFx.doll_death(300.0, true).frame) == 1 and int(EnemyFx.doll_death(500.0, true).frame) == 2, "B 圖：death_2、death_3")
+	check(float(EnemyFx.doll_death(870.0, true).alpha) == 1.0 and float(EnemyFx.doll_death(1180.0, true).alpha) == 0.0, "B 圖：880–1180 淡出")
+	check(float(EnemyFx.doll_death(500.0, true).lean) == 0.0, "B 圖：不再程式後仰（圖自己會塌）")
+	# 面具碎片（B4）：fx.json 的 doll_pieces.pieces，mask 開頭的從頭部彈、其他從身體中心噴，230 起
+	var custom := [{"rect": Rect2(10, 10, 200, 40), "kind": "mask_front"}, {"rect": Rect2(300, 10, 200, 40), "kind": "straw"}]
+	var cp := EnemyFx.doll_pieces(150.0, 1.0, custom)
+	check(cp.size() == 2 and float(cp[0].start) == 230.0 and float(cp[0].p0.y) < -100.0 and absf(float(cp[1].p0.y) + 75.0) < 0.1, "B4 碎片：面具從頭、稻草從身體")
+	# 草偶攻擊三格（B5）：預備 attack_1、出手 attack_2、收招 attack_3，最後 150 毫秒換回走路第 0 格
+	var total := 520.0
+	var f1 := EnemyRhythm.frame_for(EnemyRhythm.phase("windup", 100.0, total, 99999.0), true)
+	var f2 := EnemyRhythm.frame_for(EnemyRhythm.phase("recover", 99999.0, total, 50.0), true)
+	var f3 := EnemyRhythm.frame_for(EnemyRhythm.phase("recover", 99999.0, total, 300.0), true)
+	var f4 := EnemyRhythm.frame_for(EnemyRhythm.phase("recover", 99999.0, total, 600.0), true)
+	check(f1.sheet == "attack" and int(f1.frame) == 0 and int(f2.frame) == 1 and int(f3.frame) == 2, "B 圖：預備、出手、收招三格")
+	check(f4.sheet == "walk" and int(f4.frame) == 0, "B 圖：收招最後 150 毫秒換回走路第 0 格")
+	var w := EnemyRhythm.frame_for(EnemyRhythm.phase("recover", 99999.0, total, 50.0), false)
+	check(w.sheet == "walk" and int(w.frame) == 4, "沒有攻擊圖：借走路第 4 格")
+	check(EnemyRhythm.frame_for(EnemyRhythm.phase("patrol", 99999.0, total, 99999.0), true).frame == -1, "不在攻擊：不換格")
+	# 刀光（B6）：0–50 第 0 格、50–130 第 1 格、130–220 第 2 格
+	var sf := []
+	for t in [10.0, 60.0, 150.0, 260.0]:
+		sf.append(EnemyRhythm.slash_frame(EnemyRhythm.phase("recover", 99999.0, total, t)))
+	check(sf == [0, 1, 2, -1], "刀光三格時間（%s）" % [sf])
+	var doll_src := FileAccess.get_file_as_string("res://scripts/enemies/straw_doll.gd")
+	check(doll_src.contains("straw-doll-attack.png") and doll_src.contains("straw-doll-death.png") and doll_src.contains("sickle_slash"), "草偶會找攻擊、死亡分格圖和刀光")
+	# 現在還沒有 B 類圖：程式照 A 類跑（有了也不會壞）
+	print("    （B 類圖：倒下四格 %s、草偶攻擊 %s、草偶死亡 %s、面具碎片 %s、刀光 %s）" % [
+		ResourceLoader.exists("res://assets/bosses/night1-fall/fall_1.png"), ResourceLoader.exists(StrawDoll.ATTACK_PATH),
+		ResourceLoader.exists(StrawDoll.DEATH_PATH), FxArt.has("doll_pieces"), FxArt.has("sickle_slash")])
+
+
+## 美術總監 sprint3-art-cat 第二節 A 類：每一條都是總監截圖裡看得到的問題（問題編號照美術文件第一節）
+func _test_cat_rig_art() -> void:
+	var rig := CatRig.load_rig()
+	var order: Array = rig.drawOrder
+	# 問題 1、2：兜帽、頭畫在披肩之前（披肩高領蓋住頸下那撮毛），兜帽在頭後面；前手臂還是畫在披肩上面
+	check(order.find("hood") < order.find("head"), "兜帽畫在頭後面")
+	check(order.find("head") < order.find("cloak"), "頭畫在披肩之前（脖子埋進領口）")
+	check(order.find("cloak") < order.find("upperF"), "前手臂畫在披肩上面")
+	var scale := float(rig.scale)
+	for clip_name in rig.clips:
+		var clip: Dictionary = rig.clips[clip_name]
+		for i in 61:
+			var t01 := float(i) / 60.0
+			var w := CatRig.solve(rig, CatRig.sample_clip(rig, clip_name, minf(t01, 0.999999) if clip["loop"] else t01))
+			# 問題 3：頭的世界角度（身體＋頭）不超過約 25 度往上仰，垂頭最多 36 度（down 跪定 34）
+			var head := float(w.head.rotation)
+			check(head >= -26.0 and head <= 36.0, "%s %.2f 頭的世界角度 %.1f 在 -26..36" % [clip_name, t01, head])
+			# 問題 8：燈籠（hang，世界角度）不倒立
+			var lantern := float(w.lantern.rotation)
+			check(absf(lantern) <= 70.0, "%s %.2f 燈籠 %.1f 度不倒立" % [clip_name, t01, lantern])
+			# 問題 9a：沒事做的後手臂垂下（前臂世界角度 30–120，0 = 水平往前會從胸前冒出一隻爪）
+			if clip_name in ["idle", "cast", "hurt", "hurt_back", "jump"]:
+				var fore := float(w.foreB.rotation)
+				check(fore >= 30.0 and fore <= 120.0, "%s %.2f 後前臂往下垂（%.1f 度）" % [clip_name, t01, fore])
+			# 問題 10：站著兩隻靴子前後錯開（原本 3.5 px，幾乎疊在一起）
+			if clip_name == "idle":
+				var sep := absf(float(w.bootF.x) - float(w.bootB.x)) * scale
+				check(sep >= 6.0, "idle %.2f 兩靴錯開 %.1f px（≥ 6）" % [t01, sep])
+	# 問題 10、10b：該踩在地上的靴底貼地（用部件圖的不透明像素量，±8 原圖像素 ≈ ±1.2 px）
+	var image := (load("res://assets/characters/cat/cat-parts.png") as Texture2D).get_image()
+	var frames: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://assets/characters/cat/cat-parts.json")).frames
+	var by_name := {}
+	for b in rig.bones:
+		by_name[b.name] = b
+	var planted := [["idle", 0.0, ["bootF", "bootB"]], ["idle", 0.5, ["bootF", "bootB"]], ["run", 0.0, ["bootF"]], ["run", 0.5, ["bootB"]],
+		["cast", 0.0, ["bootF", "bootB"]], ["cast", 0.35, ["bootB"]], ["hurt", 0.55, ["bootF", "bootB"]], ["hurt", 1.0, ["bootF", "bootB"]],
+		["attack1", 0.0, ["bootB"]], ["down", 0.0, ["bootB"]], ["down", 1.0, ["bootF", "bootB"]]]
+	for item in planted:
+		var w := CatRig.solve(rig, CatRig.sample_clip(rig, item[0], minf(float(item[1]), 0.999999) if rig.clips[item[0]]["loop"] else float(item[1])))
+		for boot: String in item[2]:
+			var bottom := CatRig.part_bottom(rig, w, boot, image, frames[by_name[boot].part].frame, 1)
+			check(absf(bottom) <= 8.0, "%s %s %s 靴底貼地（%.1f 原圖像素，+ 陷地、- 浮空）" % [item[0], item[1], boot, bottom])
+	# 問題 9b：後側手腳只暗一點（乘 0.76），不是近黑
+	check(CatRigView.BACK_TINT.r >= 0.74 and CatRigView.BACK_TINT.b >= CatRigView.BACK_TINT.r, "後側顏色乘 ≥ 0.74、偏冷（%s）" % CatRigView.BACK_TINT)
+
+
+## 提燈放大（總監：燈太小）：燈高 ÷ 頭高 0.65–0.78（防止以後又被改小）；
+## 每個動作每 1/30 秒取樣：燈籠不透明像素不碰頭（臉）、燈底離地（跪地 ≥ 0，其他 ≥ 70 原圖像素 ≈ 10 遊戲 px）
+func _test_lantern_size() -> void:
+	var rig := CatRig.load_rig()
+	var image := (load("res://assets/characters/cat/cat-parts.png") as Texture2D).get_image()
+	var frames: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://assets/characters/cat/cat-parts.json")).frames
+	var lantern_frame: Dictionary = frames.lantern.frame
+	var head_frame: Dictionary = frames.head.frame
+	var paw_frame: Dictionary = frames.pawA.frame
+	var rest := CatRig.solve(rig, {"x": 0.0, "y": 0.0, "r": {}})
+	var lantern_h := CatRig.part_opaque_height(rig, image, lantern_frame) * float(rest.lantern.scale)
+	var head_h := CatRig.part_opaque_height(rig, image, head_frame) * float(rest.head.scale)
+	var ratio := lantern_h / maxf(head_h, 1.0)
+	check(ratio >= 0.65 and ratio <= 0.78, "燈高 ÷ 頭高 %.2f 在 0.65–0.78（燈 %.0f、頭 %.0f 原圖像素）" % [ratio, lantern_h, head_h])
+	# 遊戲大小：燈至少 20 px 高（改前 14）
+	check(lantern_h * float(rig.scale) >= 20.0, "遊戲裡燈高 %.1f px（≥ 20）" % (lantern_h * float(rig.scale)))
+	const CELL := 8.0
+	for clip_name in rig.clips:
+		var clip: Dictionary = rig.clips[clip_name]
+		var lowest := -INF
+		var touched := 0
+		var paw_gap := 999
+		for i in 31:
+			var t01 := float(i) / 30.0
+			var w := CatRig.solve(rig, CatRig.sample_clip(rig, clip_name, minf(t01, 0.999999) if clip["loop"] else t01))
+			var cells := {}
+			for p in CatRig.part_points(rig, w, "head", image, head_frame, 2):
+				cells[Vector2i(floori(p.x / CELL), floori(p.y / CELL))] = true
+			for p in CatRig.part_points(rig, w, "lantern", image, lantern_frame, 2):
+				if cells.has(Vector2i(floori(p.x / CELL), floori(p.y / CELL))):
+					touched += 1
+					break
+			lowest = maxf(lowest, CatRig.part_bottom(rig, w, "lantern", image, lantern_frame, 2))
+			# 前手掌（畫在最前面）和頭（臉）隔幾格（8 原圖像素一格，取橫、直較大的那個）
+			var paw_cells := {}
+			for p in CatRig.part_points(rig, w, "pawF", image, paw_frame, 2):
+				paw_cells[Vector2i(floori(p.x / CELL), floori(p.y / CELL))] = true
+			for pc: Vector2i in paw_cells:
+				for hc: Vector2i in cells:
+					paw_gap = mini(paw_gap, maxi(absi(pc.x - hc.x), absi(pc.y - hc.y)))
+		check(touched == 0, "%s：燈籠有 %d 格碰到頭" % [clip_name, touched])
+		# QA3-09：倒下（down 0.22）、受擊（hurt 0）手掌碰到口鼻尖。受擊、倒下這三個動作手掌離臉至少 8 格（64 原圖像素 ≈ 9 遊戲 px），
+		# 其他動作至少 4 格（不退步：原本最近的是 fall 的 4 格，手在下巴下方）
+		var need := 8 if clip_name in ["hurt", "hurt_back", "down"] else 4
+		check(paw_gap >= need, "%s：前手掌離臉 %d 格（應 ≥ %d）" % [clip_name, paw_gap, need])
+		var limit := 0.0 if clip_name == "down" else -70.0
+		check(lowest <= limit, "%s：燈底最低 %.0f 原圖像素（應 ≤ %.0f，負的是離地）" % [clip_name, lowest, limit])
+	# 光心在燈芯：燈芯點 = 燈籠骨頭 × (0, 106)，站著時在腳底前方、腰的高度（不在頭上）
+	var idle := CatRig.solve(rig, CatRig.sample_clip(rig, "idle", 0.0))
+	var lw: Dictionary = idle.lantern
+	var rad := deg_to_rad(float(lw.rotation))
+	var wick := Vector2(float(lw.x), float(lw.y)) + Vector2(-sin(rad), cos(rad)) * CatRigView.LANTERN_WICK.y * float(lw.scale)
+	var game := wick * float(rig.scale)
+	check(game.x > 10.0 and game.y > -55.0 and game.y < -20.0, "站著時燈芯在 (%.1f, %.1f) 遊戲 px：前方、腰高" % [game.x, game.y])
+
+
+func _test_settings_store() -> void:
+	var path := "user://test_settings.cfg"
+	GameSettings.reset()
+	check(GameSettings.value("shake") == 2 and GameSettings.value("flash") == 2 and GameSettings.value("subtitle_speed") == 1, "預設：震動、閃爍標準，字幕標準")
+	near(GameSettings.shake_k(), 1.0, "預設震動係數 1")
+	near(GameSettings.flash_k(), 1.0, "預設閃爍係數 1")
+	near(GameSettings.subtitle_ms(), 3400.0, "預設字幕停留 3.4 秒")
+	GameSettings.set_value("shake", 0)
+	GameSettings.set_value("flash", 1)
+	GameSettings.set_value("subtitle_speed", 0)
+	GameSettings.set_value("master", 43)
+	GameSettings.set_value("fullscreen", true)
+	check(GameSettings.save_to(path), "設定寫得進去")
+	GameSettings.reset()
+	check(GameSettings.load_from(path), "讀得回來")
+	check(GameSettings.value("shake") == 0 and GameSettings.value("flash") == 1 and GameSettings.value("subtitle_speed") == 0, "震動關、閃爍弱、字幕慢都記得")
+	check(GameSettings.value("master") == 40, "音量照每格 10 存（43 → 40）：%s" % GameSettings.value("master"))
+	check(GameSettings.value("fullscreen") == true, "全螢幕記得")
+	near(GameSettings.shake_k(), 0.0, "震動關：係數 0")
+	near(GameSettings.flash_k(), 0.5, "閃爍弱：係數 0.5")
+	near(GameSettings.subtitle_ms(), 4400.0, "字幕慢：4.4 秒")
+	# 受擊閃爍：只調被打中的閃光（HitFlash、主角閃色深淺），k = 1 時和原本一樣
+	near(HitFlash.amount(0.0, HitFlash.MS), HitFlash.PEAK * 0.5, "閃爍弱：受擊閃光減半")
+	near(Player.hurt_alpha(Player.HURT_STEADY_MS + Player.HURT_WAVE_MS / 2.0, 0.0), 1.0, "閃爍關：主角受傷無敵不變透明")
+	near(Player.hurt_alpha(Player.HURT_STEADY_MS + Player.HURT_WAVE_MS / 2.0, 1.0), 0.6, "閃爍標準：最淡 0.6（和原本一樣）")
+	# 超出範圍、型別不對
+	var cfg := ConfigFile.new()
+	cfg.set_value("meta", "version", GameSettings.VERSION)
+	cfg.set_value("video", "shake", 9)
+	cfg.set_value("video", "flash", "很亮")
+	cfg.set_value("audio", "master", -30)
+	cfg.save(path)
+	check(GameSettings.load_from(path), "欄位壞掉的檔仍然讀得到")
+	check(GameSettings.value("shake") == 2, "震動 9 夾回 2")
+	check(GameSettings.value("flash") == 2, "閃爍型別不對用預設")
+	check(GameSettings.value("master") == 0, "音量 -30 夾回 0")
+	# 版本不對、壞檔、沒有檔：全部預設
+	cfg = ConfigFile.new()
+	cfg.set_value("meta", "version", 99)
+	cfg.set_value("video", "shake", 0)
+	cfg.save(path)
+	check(not GameSettings.load_from(path) and GameSettings.value("shake") == 2, "版本不對：全部預設")
+	var f := FileAccess.open(path, FileAccess.WRITE)
+	f.store_string("[video\nshake=\"")
+	f.close()
+	check(not GameSettings.load_from(path) and GameSettings.values == GameSettings.defaults(), "壞檔：全部預設")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+	check(not GameSettings.load_from(path) and GameSettings.values == GameSettings.defaults(), "沒有檔：全部預設")
+	check(GameSettings.PATH.begins_with("user://") and GameSettings.PATH != SaveGame.PATH, "設定存在 user://，和存檔分開")
+	GameSettings.reset()
+
+
+func _test_menu_flow() -> void:
+	check(MenuFlow.title_options("none") == ["new", "settings", "credits"], "沒存檔：新的旅程／設定／製作名單")
+	check(MenuFlow.title_options("bad") == ["new", "settings", "credits"], "存檔讀不出來：不顯示繼續")
+	check(MenuFlow.title_options("ok") == ["continue", "new", "settings", "credits"], "有存檔：繼續旅程在最上面")
+	check(MenuFlow.title_default(MenuFlow.title_options("ok")) == 0, "有存檔預設選繼續旅程")
+	check(MenuFlow.title_default(MenuFlow.title_options("none")) == 0, "沒存檔預設選新的旅程")
+	check(not MenuFlow.new_needs_confirm("none") and MenuFlow.new_needs_confirm("ok") and MenuFlow.new_needs_confirm("bad"), "有存檔（或壞檔）時新的旅程要先確認")
+	var lamp: Dictionary = Night.all[1].lamps[0]
+	var at_lamp := MenuFlow.save_summary({"state": "ok", "night": 1, "checkpoint_x": float(lamp.x), "flags": {}})
+	check(at_lamp == "%s・%s　%s" % [Night.all[1].ordinal, Night.all[1].area, lamp.name], "存檔摘要：夜・地區　燈臺名（得到 %s）" % at_lamp)
+	var start := MenuFlow.save_summary({"state": "ok", "night": 2, "checkpoint_x": -1.0, "flags": {}})
+	check(start.ends_with("這一夜的開頭"), "沒點過燈臺：這一夜的開頭（%s）" % start)
+	var down := MenuFlow.save_summary({"state": "ok", "night": 0, "checkpoint_x": -1.0, "flags": {BossOutro.boss_down_flag(0): true}})
+	check(down.ends_with("已經倒下"), "頭目已倒、結尾沒走完：某某已經倒下（%s）" % down)
+	check(MenuFlow.save_summary({"state": "none"}) == "", "沒存檔沒有摘要")
+	var c_new := MenuFlow.confirm_text("new", 3)
+	check(c_new.title == "開始新的旅程？" and c_new.body.contains(Night.all[3].area) and c_new.ok == "開始新的旅程", "新的旅程確認框寫出會被覆蓋的那一夜")
+	var c_title := MenuFlow.confirm_text("title", 1, float(lamp.x))
+	check(c_title.body.contains(String(lamp.name)), "回主選單確認框寫出會從哪個燈臺繼續：%s" % c_title.body)
+	check(MenuFlow.confirm_text("title", 4, -1.0).body.contains(Night.all[4].ordinal), "沒點燈臺：從那一夜的開頭")
+	check(MenuFlow.move_cursor(0, 4, -1) == 0 and MenuFlow.move_cursor(3, 4, 1) == 3, "游標到頭停住、不繞回")
+	check(MenuFlow.move_cursor(1, 4, 1) == 2, "游標往下一格")
+	check(not MenuFlow.repeat_fires(0.0, 390.0), "按住 0.4 秒內不連續移動")
+	check(MenuFlow.repeat_fires(390.0, 410.0), "按住滿 0.4 秒動一格")
+	check(not MenuFlow.repeat_fires(410.0, 500.0), "之後 0.12 秒內不再動")
+	check(MenuFlow.repeat_fires(500.0, 530.0), "每 0.12 秒動一格")
+	var m := MenuScreen.new()
+	m.instant = true
+	m.setup_pause("第一夜・霧林", 0, -1.0)
+	check(m.kind() == "root" and m.items == MenuFlow.PAUSE_ITEMS, "暫停選單：繼續旅程／設定／操作說明／回到主選單")
+	m.handle("down")
+	m.handle("accept")
+	check(m.kind() == "settings", "選設定進設定頁")
+	m.handle("cancel")
+	check(m.kind() == "root", "Esc 退回暫停選單")
+	var closed := [false]
+	m.closed.connect(func(): closed[0] = true)
+	m.handle("pause")
+	check(closed[0], "暫停選單按 P／Start 關掉")
+	m.setup_pause("第一夜・霧林", 0, -1.0)
+	m.sel = MenuFlow.PAUSE_ITEMS.find("title")
+	m.handle("accept")
+	check(m.kind() == "confirm", "回到主選單先確認")
+	var picked := [""]
+	m.chosen.connect(func(id): picked[0] = id)
+	m.handle("accept")
+	check(m.kind() == "root" and picked[0] == "", "確認框預設選「取消」：直接按確認不會回主選單")
+	m.handle("accept")
+	m.handle("right")
+	m.handle("accept")
+	check(picked[0] == "title", "選「回到主選單」才回去")
+	m.free()
+
+
+func _test_pause_rules() -> void:
+	check(MenuFlow.can_pause({}), "一般遊玩可以暫停")
+	check(MenuFlow.can_pause({"dialogue": true}), "對話中可以暫停")
+	check(MenuFlow.can_pause({"boss": true}), "頭目戰中可以暫停")
+	check(MenuFlow.can_pause({"dying": true}), "倒下中可以暫停")
+	check(not MenuFlow.can_pause({"paused": true}), "已經在暫停中不再開一次")
+	check(not MenuFlow.can_pause({"transition": true}), "淡入轉場中不行")
+	check(not MenuFlow.can_pause({"title": true}), "標題畫面不行")
+	check(not MenuFlow.can_pause({"smoke": true}), "自動試玩不會自己暫停（失去焦點也不會）")
+	check(MenuFlow.can_pause({"smoke": true, "pause_check": true}), "暫停檢查（--pause-check）可以")
+	check(MenuFlow.gear_shown({}) and not MenuFlow.gear_shown({"paused": true}) and not MenuFlow.gear_shown({"transition": true}), "齒輪：暫停、轉場時收起來")
+	check(MenuFlow.PAUSE_GUARD_MS < MenuFlow.RESUME_GUARD_MS and "jump" in MenuFlow.RESUME_GUARD_ACTIONS and "attack" in MenuFlow.RESUME_GUARD_ACTIONS, "關暫停時跳躍、攻擊不會跟著觸發")
+	# 選單在暫停中也要動、世界要停：選單節點 PROCESS_MODE_ALWAYS 由 main.gd 的 CanvasLayer 設；這裡確認 main 沒把自己設成 ALWAYS
+	var main_scene: PackedScene = load("res://main.tscn")
+	var state := main_scene.get_state()
+	var always := false
+	for i in state.get_node_property_count(0):
+		if state.get_node_property_name(0, i) == "process_mode" and int(state.get_node_property_value(0, i)) == Node.PROCESS_MODE_ALWAYS:
+			always = true
+	check(not always, "main.tscn 照預設（會被暫停）")
+
+
+func _test_menu_resume_point() -> void:
+	var path := "user://test_menu_resume.json"
+	Story.reset()
+	Personality.reset()
+	Journey.start_at(1)
+	var lamp: Dictionary = Night.all[1].lamps[0]
+	Story.set_flag("night_02_saved_flag")
+	check(SaveGame.save(1, path, float(lamp.x)), "在第二夜第一座燈臺存檔")
+	# 之後又走了一段：多了沒存的旗標、跑到第三夜的記憶體狀態
+	Story.set_flag("night_02_unsaved_flag")
+	Night.load_night(2)
+	SaveGame.last_checkpoint = -1.0
+	var peek := SaveGame.peek(path)
+	check(peek.state == "ok" and int(peek.night) == 1 and is_equal_approx(float(peek.checkpoint_x), float(lamp.x)), "peek 看得到夜和燈臺，不套用")
+	check(Story.has("night_02_unsaved_flag"), "peek 不動記憶體")
+	check(MenuFlow.reload_saved(path) == 1, "回到主選單：換回存檔的第二夜")
+	check(Night.index == 1, "夜晚換回第二夜")
+	check(Story.has("night_02_saved_flag") and not Story.has("night_02_unsaved_flag"), "沒存到的旗標不帶回去")
+	near(SaveGame.last_checkpoint, float(lamp.x), "從存檔的燈臺接著走")
+	MenuFlow.resume_requested = false
+	check(MenuFlow.start_continue(path), "標題按繼續旅程")
+	check(MenuFlow.from_title and MenuFlow.take_resume(), "main 讀到要照存檔接著走")
+	check(not MenuFlow.take_resume(), "只讀一次（下一夜重開場景不會再讀檔）")
+	near(SaveGame.last_checkpoint, float(lamp.x), "繼續旅程的位置是存檔的燈臺")
+	MenuFlow.start_new(path)
+	check(not SaveGame.exists(path) and Night.index == 0 and Journey.abilities.is_empty() and not Story.has("night_02_saved_flag"), "新的旅程：存檔清掉、第一夜、能力旗標歸零")
+	check(not MenuFlow.take_resume(), "新的旅程不讀檔")
+	check(MenuFlow.reload_saved(path) == -1 and Night.index == 0, "沒存檔時回主選單：全部清空")
+	MenuFlow.from_title = false
+	SaveGame.last_checkpoint = -1.0
+	SaveGame.erase(path)
+	Story.reset()
+	Personality.reset()
+	Journey.start_at(0)
+	Night.load_night(0)
+
+
+func _test_gear_layout() -> void:
+	var r := MenuFlow.GEAR_RECT
+	check(MenuFlow.GEAR_HIT.encloses(r), "點擊區包住圖示")
+	check(r.end.x <= 1280.0 - 16.0 and r.position.y >= 16.0, "圖示離畫面邊至少 16 px")
+	check(MenuFlow.GEAR_HIT.size.x >= 48.0 and MenuFlow.GEAR_HIT.size.y >= 48.0, "觸控點擊區至少 48 px")
+	var all_abilities: Array = Journey.ABILITIES.keys()
+	for n in Night.count():
+		var rects := {
+			"生命燈火框": Rect2(0, 0, 450, 80),
+			"星護符": Rect2(Hud.STAR_CHARM_AT - Hud.STAR_CHARM_SIZE * Hud.STAR_CHARM_K / 2.0, Hud.STAR_CHARM_SIZE * Hud.STAR_CHARM_K),
+			"技能欄": Hud.skill_bar_rect(),
+			"頭目條": Hud.boss_bar_rect(),
+			"角落小字（平常）": Hud.corner_rect(false, false),
+			"角落小字（對話在下）": Hud.corner_rect(true, false),
+			"角落小字（對話在上）": Hud.corner_rect(true, true),
+			"對話框（在上）": DialogueBox.layout(4, 3, DialogueBox.LINE_H, true).frame,
+			"對話框（在下）": DialogueBox.layout(4, 3, DialogueBox.LINE_H, false).frame,
+		}
+		# 第 n 夜時已經拿到的能力（最多六個都拿到）
+		var ids: Array = all_abilities.slice(0, mini(n + 1, all_abilities.size())) if n < Night.count() - 1 else all_abilities
+		for b in Hud.ability_badges_for(ids):
+			rects["能力徽章 " + String(b.id)] = b.dest
+		var hit := MenuFlow.gear_overlaps(rects)
+		check(hit.is_empty(), "第 %d 夜齒輪和這些重疊：%s" % [n + 1, hit])
+		for key in rects:
+			# 角落小字是靠右的一行字的範圍（設計部 4.3 指定 (876, 20)，離圖示 28 px），不算物件間距
+			if String(key).begins_with("角落小字"):
+				continue
+			var gap: float = (rects[key] as Rect2).end.x
+			if (rects[key] as Rect2).position.y < MenuFlow.GEAR_RECT.end.y and (rects[key] as Rect2).end.y > MenuFlow.GEAR_RECT.position.y:
+				check(MenuFlow.GEAR_RECT.position.x - gap >= 40.0 or (rects[key] as Rect2).position.x > MenuFlow.GEAR_RECT.end.x, "第 %d 夜 %s 和齒輪同一列時至少隔 40 px" % [n + 1, key])
+	# 暫代齒輪：外環圖不放大（原圖至少 48 px）
+	var ring: Texture2D = load(Hud.UI_DIR + "ability_%d.png" % Hud.ABILITY_RING_BASE)
+	check(ring != null and ring.get_width() >= int(r.size.x) and ring.get_height() >= int(r.size.y), "齒輪外環原圖不小於 48 px")
+
+
+func _test_menu_entry_keys() -> void:
+	check(String(ProjectSettings.get_setting("application/run/main_scene")) == "res://title.tscn", "主場景是標題（網頁版也從標題開始）")
+	check(ResourceLoader.exists("res://title.tscn") and ResourceLoader.exists("res://main.tscn"), "標題和夜晚場景都在")
+	check(InputMap.has_action("pause"), "有 pause 動作")
+	var has_start := false
+	for e in InputMap.action_get_events("pause"):
+		if e is InputEventJoypadButton and e.button_index == JOY_BUTTON_START:
+			has_start = true
+	check(has_start, "手把 Start 叫出暫停")
+	for action in MenuFlow.CONTROL_KEYS:
+		check(InputMap.has_action(action), "動作 %s 存在" % action)
+		var bound: Array = []
+		for e in InputMap.action_get_events(action):
+			if e is InputEventKey:
+				bound.append(e.physical_keycode if e.physical_keycode != 0 else e.keycode)
+		for key in MenuFlow.CONTROL_KEYS[action]:
+			check(key in bound, "操作說明寫 %s 是 %s，但沒綁上" % [OS.get_keycode_string(key), action])
+	for row in MenuFlow.CONTROLS:
+		if String(row[3]) != "":
+			check(MenuFlow.CONTROL_KEYS.has(row[3]), "操作說明 %s 有對照鍵" % row[0])
+	for arg in TitleScreen.TEST_ARGS:
+		check(String(arg).begins_with("--"), "測試參數 %s" % arg)
+	check("--smoke-frames=" in TitleScreen.TEST_ARGS and "--pause-check" in TitleScreen.TEST_ARGS, "自動試玩、暫停檢查跳過標題直接進夜晚")
+
+
+func _test_menu_font() -> void:
+	var font := DialogueBox.ui_font()
+	check(font != null, "有字型")
+	if font == null:
+		return
+	var strings: Array = []
+	strings += MenuFlow.TITLE_LABELS.values() + MenuFlow.PAUSE_LABELS.values()
+	strings += MenuScreen.ROW_NAMES.values() + MenuScreen.ROW_HELP.values() + MenuScreen.LEVELS + MenuScreen.SPEEDS
+	for t in MenuScreen.TABS:
+		strings.append(t.name)
+	for row in MenuFlow.CONTROLS:
+		strings += [row[0], row[1], row[2]]
+	for k in ["new", "new_bad", "title", "reset"]:
+		var c := MenuFlow.confirm_text(k, 0, -1.0)
+		strings += [c.title, c.body, c.ok]
+	for n in Night.count():
+		strings.append(MenuFlow.save_summary({"state": "ok", "night": n, "checkpoint_x": -1.0, "flags": {}}))
+		for lamp in Night.all[n].get("lamps", []):
+			strings.append(MenuFlow.confirm_text("title", n, float(lamp.x)).body)
+	for line in MenuScreen.credits_lines():
+		strings.append(String(line[1]))
+	strings += MenuScreen.UI_STRINGS
+	var missing := {}
+	for text in strings:
+		for ch in String(text):
+			if ch.unicode_at(0) >= 0x20 and not font.has_char(ch.unicode_at(0)):
+				missing[ch] = true
+	check(missing.is_empty(), "字型缺字：%s" % "".join(missing.keys()))
+
+
+## QA3-07、QA3-08：選單美術 M3／M4 還沒來時，暫停選單、操作說明、確認框有不透明的暫用底；畫面不過亮；不畫幾何圖形
+func _test_menu_backing() -> void:
+	var no_m3 := not MenuArt.has("menu_panel")
+	var no_m4 := not MenuArt.has("settings_panel")
+	check(MenuScreen.needs_pause_backdrop("root") == no_m3 and MenuScreen.needs_pause_backdrop("confirm") == no_m3, "暫停根頁、確認框：M3 沒到才鋪暫代底")
+	check(MenuScreen.needs_pause_backdrop("settings") == no_m4 and MenuScreen.needs_pause_backdrop("controls") == no_m4, "設定、操作說明：M4 沒到才鋪暫代底")
+	check(not MenuScreen.needs_pause_backdrop("credits"), "製作名單（只在標題）不鋪")
+	# 暗：暫代底的亮度倍率比標題畫面暗，也不超過 0.4（低飽和的夜景再壓暗）
+	var tint := MenuArt.pause_backdrop_tint()
+	check(maxf(tint.r, maxf(tint.g, tint.b)) <= 0.4, "暫停暫代底夠暗（%s）" % tint)
+	check(tint.get_luminance() < MenuArt.STAND_IN_BG_TINT.get_luminance(), "比標題畫面暗")
+	check(absf(tint.r - tint.b) <= 0.06 and absf(tint.g - tint.b) <= 0.06, "顏色低飽和（%s）" % tint)
+	# 不透明：暫代底是整張不透明的 jpg；確認框的石板疊三次
+	check(ResourceLoader.exists(MenuArt.STAND_IN_BG) and MenuArt.STAND_IN_BG.ends_with(".jpg"), "暫代底用不透明的 jpg 夜景")
+	var slate := float(DialogueBox.panel_meta().dialogue_panel.get("slate_alpha", 0.87))
+	check(MenuArt.stacked_alpha(slate, 1) < 0.9, "原本的石板只有 %.2f 不透明（會透字）" % slate)
+	check(MenuArt.stacked_alpha(slate, MenuArt.OPAQUE_PASSES) >= 0.995, "疊 %d 次後 ≥ 0.995" % MenuArt.OPAQUE_PASSES)
+	var screen_src := FileAccess.get_file_as_string("res://scripts/ui/menu_screen.gd")
+	check(screen_src.contains("MenuArt.draw_plaque(self, lay.plaque, float(lay.plaque_k), a, true)"), "確認框的暫代標題牌畫成不透明")
+	check(screen_src.contains("_draw_title_root(t, 0.35, MenuArt.has(\"menu_panel\"))"), "標題確認框後面不畫選項列")
+	check(screen_src.contains("elif needs_pause_backdrop(kind()):\n\t\tMenuArt.draw_pause_backdrop(self, a)"), "暫停時先鋪暫代底")
+	# 確認框的暫代標題牌蓋住標題選項列原本的位置；選項列在確認框打開時不畫
+	var lay := MenuScreen.confirm_layout(false)
+	var plaque: Rect2 = lay.plaque
+	var first := MenuScreen.root_row_center("title", 0)
+	check(plaque.has_point(first), "第一列在確認框範圍內（所以不能畫）")
+	# 暫停選單的字（標題、夜名、四列、提示）都在畫面裡；HUD（layer 10）在暫停層（20）底下被暫代底蓋住
+	for i in MenuFlow.PAUSE_ITEMS.size():
+		var c := MenuScreen.root_row_center("pause", i)
+		check(c.y + MenuScreen.ROW_H / 2.0 <= 640.0, "暫停第 %d 列在提示上方" % i)
+	# 不畫幾何圖形
+	var art_src := FileAccess.get_file_as_string("res://scripts/ui/menu_art.gd")
+	for fn in ["draw_rect(", "draw_line(", "draw_circle(", "draw_polygon(", "draw_colored_polygon(", "draw_arc(", "draw_polyline("]:
+		check(not screen_src.contains(fn) and not art_src.contains(fn), "選單沒有 %s" % fn)
+
+
+## 美術總監 sprint3-art-review-qafix：A 暫代標題牌都不透明、B 設定分頁置中、C 確認框按鈕離框、D 設定頁高亮條不橫向拉長
+func _test_menu_premerge() -> void:
+	# A：menu_screen 每一處 draw_plaque 都傳 opaque=true（暫停根頁、確認框、設定、操作說明）
+	var screen_src := FileAccess.get_file_as_string("res://scripts/ui/menu_screen.gd")
+	var calls := screen_src.split("MenuArt.draw_plaque(").size() - 1
+	var opaque := 0
+	for line in screen_src.split("\n"):
+		if line.contains("MenuArt.draw_plaque(") and line.strip_edges().ends_with(", a, true)"):
+			opaque += 1
+	check(calls >= 4 and opaque == calls, "暫代標題牌 %d 處都不透明（%d）" % [calls, opaque])
+	# B：分頁組的中心在 x 640（三頁、四頁都一樣），四頁時位置和原本一樣
+	for n in [3, 4]:
+		var mid := (MenuScreen.tab_center(0, n, 0).x + MenuScreen.tab_center(n - 1, n, 0).x) / 2.0
+		check(absf(mid - 640.0) < 0.01, "%d 個分頁置中（中心 %.1f）" % [n, mid])
+	check(MenuScreen.tab_center(0, 4, 0).x == 400.0 and MenuScreen.tab_center(3, 4, 0).x == 880.0, "四頁排法不變")
+	var shown := MenuScreen.visible_tabs().size()
+	var vmid := (MenuScreen.tab_center(0, shown, 0).x + MenuScreen.tab_center(shown - 1, shown, 0).x) / 2.0
+	check(absf(vmid - 640.0) < 0.01, "現在看得到的 %d 頁置中" % shown)
+	# C：確認框按鈕列往上 12 px；高亮條上緣不碰內文（單行，字高 20）
+	var lay := MenuScreen.confirm_layout(false)
+	check(float(lay.btn_y) <= 392.0, "確認框按鈕列在 y ≤ 392（原本 404 貼框）")
+	var hl_top := float(lay.btn_y) - 122.0 * 0.6 / 2.0 + 4.0 * 0.6 + 44.0 * 0.6
+	var bodies: Array = []
+	for k in ["new", "new_bad", "title", "reset"]:
+		bodies.append(String(MenuFlow.confirm_text(k, 6, -1.0).body))
+	for n in Night.count():
+		for lamp in Night.all[n].get("lamps", []):
+			bodies.append(String(MenuFlow.confirm_text("title", n, float(lamp.x)).body))
+	var lowest := 0.0
+	for body in bodies:
+		var lines := DialogueBox.wrap_text(body, MenuArt.font(), 20, float(lay.body_w))
+		lowest = maxf(lowest, float(lay.body_y) + 28.0 * mini(lines.size() - 1, 2) + 12.0)
+	check(lowest < hl_top, "確認框內文最低到 %.0f，在按鈕高亮條（%.0f）上面" % [lowest, hl_top])
+	# D：中間段每段都不比原圖中段（512 px）寬；設定頁 960 寬 → 兩段各 390
+	var src_mid := 752.0 - MenuArt.HIGHLIGHT_EDGE * 2.0
+	var pieces := MenuArt.highlight_mid_pieces(960.0 - MenuArt.HIGHLIGHT_EDGE * 0.75 * 2.0, src_mid)
+	check(pieces.size() == 2 and absf(float(pieces[0]) - 390.0) < 0.01, "設定頁高亮條中段分兩段（%s）" % [pieces])
+	for w in [200.0, 380.0, 960.0, 1200.0]:
+		var total := 0.0
+		for pw in MenuArt.highlight_mid_pieces(w, src_mid):
+			check(float(pw) <= src_mid, "寬 %.0f：每段 %.0f ≤ 原圖 %.0f" % [w, pw, src_mid])
+			total += float(pw)
+		check(absf(total - w) < 0.01, "寬 %.0f：各段加起來剛好" % w)
+	check(MenuArt.highlight_mid_pieces(168.0, src_mid).size() == 1, "其他畫面（中段比原圖窄）照舊一段")

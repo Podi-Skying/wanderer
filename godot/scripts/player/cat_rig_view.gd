@@ -8,7 +8,9 @@ extends Node2D
 
 const ATLAS_PATH := "res://assets/characters/cat/cat-parts.png"
 const FRAMES_PATH := "res://assets/characters/cat/cat-parts.json"
-const BACK_TINT := Color8(0xa4, 0xa4, 0xb2)
+## 後側手腳的顏色（美術 sprint3-art-cat A6）：乘 0.76、偏一點冷。原本 #A4A4B2（乘 0.64）白毛變中灰、靴子近黑，
+## 讀起來像另一種材質；改淡後是「在後面、比較暗」
+const BACK_TINT := Color8(0xc2, 0xc2, 0xcc)
 const BAKE_FPS := 60.0
 const SKELETON_NAME := "Skeleton"
 
@@ -23,6 +25,12 @@ var clip := "idle"
 var _last_now := -1.0
 var _flashing := false
 var _image_scale := 2.0
+## 提燈部件的原本取圖、熄掉的燈籠取圖（B8：cat-parts.json 有 lantern_out 部件才有，同尺寸同關節點）
+var _lantern_region := Rect2()
+var _lantern_out_region := Rect2()
+## 受傷閃色（A9）：HitFlash 的 shader 掛在這個節點，各部件用 use_parent_material 共用；顏色是淡玫瑰
+var _flash_mat: ShaderMaterial
+var _flash_amount := 0.0
 
 
 func _ready() -> void:
@@ -54,6 +62,9 @@ func _ready() -> void:
 
 
 func _build_sprites() -> void:
+	_flash_mat = HitFlash.material()
+	_flash_mat.set_shader_parameter("flash_color", Player.HURT_FLASH_COLOR)
+	material = _flash_mat
 	var atlas: Texture2D = load(ATLAS_PATH)
 	var frames_data = JSON.parse_string(FileAccess.get_file_as_string(FRAMES_PATH))
 	var frames: Dictionary = frames_data.frames
@@ -71,10 +82,24 @@ func _build_sprites() -> void:
 		sprite.texture = region
 		sprite.centered = false
 		sprite.offset = -Vector2(float(bone_def.pivot[0]), float(bone_def.pivot[1])) * atlas_scale
+		sprite.use_parent_material = true
 		if bone_def.get("back", false):
 			sprite.modulate = BACK_TINT
 		add_child(sprite)
 		sprites[bone_name] = sprite
+		if bone_name == "lantern":
+			_lantern_region = region.region
+	if frames.has("lantern_out"):
+		var out_frame: Dictionary = frames.lantern_out.frame
+		_lantern_out_region = Rect2(out_frame.x, out_frame.y, out_frame.w, out_frame.h)
+
+
+## 直接擺到某個動作的某一格（不混合、不往前推）。截圖工具 tools/cat_pose_sheet.gd 用；遊戲裡照舊用 play()
+func show_pose(clip_name: String, t01: float) -> void:
+	clip = clip_name
+	player.play(clip_name, 0.0)
+	player.seek(clampf(t01, 0.0, 1.0) * player.current_animation_length, true)
+	_sync_sprites()
 
 
 ## 換動作。同一個循環動作重複呼叫不會重來；restart=true 一定重頭播（連擊每一下）。
@@ -124,6 +149,44 @@ func bone_transform(bone_name: String) -> Transform2D:
 func bone_local(bone_name: String) -> Vector2:
 	var p := bone_transform(bone_name).origin
 	return Vector2(p.x * scale.x, p.y)
+
+
+## 燈芯在燈籠部件上的位置（骨頭空間，原圖像素）：燈芯 (80,140) 減掉掛點 pivot (80,34)（美術 sprint3-art-lantern-menu 1.4）
+const LANTERN_WICK := Vector2(0.0, 106.0)
+
+
+## 燈芯現在相對這個節點的位置（已含左右翻面）：提燈的光放在這裡，光從燈籠裡發出
+func lantern_flame_local() -> Vector2:
+	var p := bone_transform("lantern") * LANTERN_WICK
+	return Vector2(p.x * scale.x, p.y)
+
+
+## 提燈熄掉／亮回來（主角死亡 A3、重生 A5）：有 B8 的熄燈籠部件就換貼圖（out 決定），沒有就把燈籠染暗（tint）
+func set_lantern(tint: Color, out: bool) -> void:
+	var sprite: Sprite2D = sprites.get("lantern")
+	if sprite == null:
+		return
+	if has_lantern_out_art():
+		(sprite.texture as AtlasTexture).region = _lantern_out_region if out else _lantern_region
+		sprite.modulate = Color.WHITE
+	else:
+		sprite.modulate = tint
+
+
+## 受傷閃色的強度（0 = 原色）
+func set_flash(amount: float) -> void:
+	if _flash_mat == null or is_equal_approx(amount, _flash_amount):
+		return
+	_flash_amount = amount
+	_flash_mat.set_shader_parameter("amount", amount)
+
+
+func flash_amount() -> float:
+	return _flash_amount
+
+
+func has_lantern_out_art() -> bool:
+	return _lantern_out_region.has_area()
 
 
 ## 受傷時一閃紅；傳 null 還原

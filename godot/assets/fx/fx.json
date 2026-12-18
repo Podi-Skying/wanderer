@@ -395,5 +395,113 @@
   "source": "thorn-bramble.png",
   "mode": "key",
   "note": "左右兩端可無縫接，故意碰到左右邊（例外：只有上下留 16 px 以上）"
+ },
+ "rock_shadow_1": {
+  "w": 267,
+  "h": 74,
+  "center": [
+   133,
+   35
+  ],
+  "max_alpha": 0.35,
+  "source": "incoming/sprint2/02-rock-shadow.png 第 1 格（x 100–360、y 430–610，最小 alpha 反混色）"
+ },
+ "rock_shadow_2": {
+  "w": 363,
+  "h": 114,
+  "center": [
+   184,
+   63
+  ],
+  "max_alpha": 0.63,
+  "source": "incoming/sprint2/02-rock-shadow.png 第 2 格（x 490–830、y 430–610，最小 alpha 反混色）"
+ },
+ "rock_shadow_3": {
+  "w": 553,
+  "h": 196,
+  "center": [
+   283,
+   104
+  ],
+  "max_alpha": 0.63,
+  "source": "incoming/sprint2/02-rock-shadow.png 第 3 格（x 925–1460、y 430–610，最小 alpha 反混色）"
+ },
+ "terrain_sand_1": {
+  "w": 290,
+  "h": 206,
+  "center": [
+   118,
+   112
+  ],
+  "base_center": [
+   118,
+   189
+  ],
+  "source": "incoming/sprint2/07-terrain-particles.png 第 1 格"
+ },
+ "terrain_sand_2": {
+  "w": 380,
+  "h": 304,
+  "center": [
+   179,
+   199
+  ],
+  "base_center": [
+   179,
+   282
+  ],
+  "source": "incoming/sprint2/07-terrain-particles.png 第 2 格"
+ },
+ "terrain_sand_3": {
+  "w": 398,
+  "h": 241,
+  "center": [
+   204,
+   148
+  ],
+  "base_center": [
+   204,
+   224
+  ],
+  "source": "incoming/sprint2/07-terrain-particles.png 第 3 格"
+ },
+ "terrain_ripple_1": {
+  "w": 260,
+  "h": 78,
+  "center": [
+   117,
+   34
+  ],
+  "base_center": [
+   117,
+   60
+  ],
+  "source": "incoming/sprint2/07-terrain-particles.png 第 4 格，乘墨藍 (0.55, 0.68, 0.75)、對比 +15%"
+ },
+ "terrain_ripple_2": {
+  "w": 406,
+  "h": 181,
+  "center": [
+   212,
+   118
+  ],
+  "base_center": [
+   212,
+   158
+  ],
+  "source": "incoming/sprint2/07-terrain-particles.png 第 5 格，乘墨藍 (0.55, 0.68, 0.75)、對比 +15%"
+ },
+ "terrain_ripple_3": {
+  "w": 345,
+  "h": 177,
+  "center": [
+   172,
+   110
+  ],
+  "base_center": [
+   172,
+   156
+  ],
+  "source": "incoming/sprint2/07-terrain-particles.png 第 6 格，乘墨藍 (0.55, 0.68, 0.75)、對比 +15%、alpha ×0.7"
  }
 }

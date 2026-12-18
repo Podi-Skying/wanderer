@@ -39,7 +39,8 @@ static func material() -> ShaderMaterial:
 static func amount(now: float, until: float) -> float:
 	if now >= until:
 		return 0.0
-	return PEAK * clampf((until - now) / MS, 0.0, 1.0)
+	# 設定「受擊閃爍」只減弱被打中的閃光；敵人出招前的預警（EnemyRhythm.tell_flash）不經過這裡，不受影響
+	return PEAK * GameSettings.flash_k() * clampf((until - now) / MS, 0.0, 1.0)
 
 
 static func set_amount(item: CanvasItem, value: float) -> void:

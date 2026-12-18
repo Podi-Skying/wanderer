@@ -37,14 +37,18 @@ if "band" in flags:
         band.paste(f.crop((0, top, f.size[0], bottom)), (0, i * (bottom - top)))
     outputs.append(("band", band))
 # hud：每一張的左上（生命、燈火、徽章）和最下面一帶（技能欄、頭目條）原始解析度並排，檢查 HUD 不放大、不重疊
+# 右上（x 1000–1280）：設定按鈕（齒輪）在 (1204, 22, 48, 48)，檢查七夜都不和別的東西重疊（sprint3 選單）
 if "hud" in flags:
-    tl = (0, 0, 460, 140)
+    tl = (0, 0, 500, 140)
+    tr = (1000, 0, 1280, 140)
     bottom = (0, 560, 1280, 720)
     row_h = bottom[3] - bottom[1]
-    hud = Image.new("RGB", (tl[2] + bottom[2], row_h * len(frames)))
+    tr_w = tr[2] - tr[0]
+    hud = Image.new("RGB", (tl[2] + tr_w + bottom[2], row_h * len(frames)))
     for i, f in enumerate(frames):
         hud.paste(f.crop(tl), (0, i * row_h))
-        hud.paste(f.crop(bottom), (tl[2], i * row_h))
+        hud.paste(f.crop(tr), (tl[2], i * row_h))
+        hud.paste(f.crop(bottom), (tl[2] + tr_w, i * row_h))
     outputs.append(("hud", hud))
 # 夜殼藍光（main.gd 在夜殼長出來 150 毫秒後另外存 nightshell.png）：原尺寸整張，
 # 另外印出頭目條那一帶（x 320–960、y 660–690）的平均顏色和碰到上限（≥ 250）的像素比例，檢查看得到藍、沒有過曝
@@ -60,6 +64,14 @@ if shell_path.exists():
     print(f"NIGHTSHELL_STATS {prefix}nightshell mean_rgb={mean} clipped={hot:.4f}")
 else:
     print(f"NIGHTSHELL_STATS {prefix}nightshell 沒有拍到")
+# 對話框長句（#32）：main.gd 第一次出現兩行以上的台詞時存的原尺寸 dialogue.png，檢查換行、不超出面板
+dialogue_path = Path(sys.argv[1]) / "dialogue.png"
+if dialogue_path.exists():
+    outputs.append(("dialogue", Image.open(dialogue_path).convert("RGB")))
+# 特效原尺寸截圖（main.gd 的 NAMED_FX_SHOTS）：頭目倒下 0.6／1.5／1.8 秒、小怪出手第 80 毫秒、小怪死亡中段，
+# 檢查沒有斜切、壓扁、橫滑拖影，面具確實裂開（Sprint 3 第二輪 #33 #34 #35）
+for fx_path in sorted(Path(sys.argv[1]).glob("fx_*.png")):
+    outputs.append((fx_path.stem, Image.open(fx_path).convert("RGB")))
 for name, img in outputs:
     buf = io.BytesIO()
     img.save(buf, "JPEG", quality=72)

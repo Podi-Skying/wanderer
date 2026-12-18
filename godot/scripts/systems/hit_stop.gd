@@ -12,8 +12,9 @@ var frozen_left_ms := 0.0
 
 
 ## 要求停頓。重疊時取比較長的剩餘時間，不會疊加。
-func request(ms: float) -> void:
-	frozen_left_ms = maxf(frozen_left_ms, clampf(ms, 0.0, MAX_MS))
+## limit 平常是 MAX_MS；主角致命那一下（Tuning.FEEL.fatal_hit_stop_ms 140）要停得比上限久，才傳自己的上限
+func request(ms: float, limit: float = MAX_MS) -> void:
+	frozen_left_ms = maxf(frozen_left_ms, clampf(ms, 0.0, maxf(limit, 0.0)))
 
 
 func is_frozen() -> bool:

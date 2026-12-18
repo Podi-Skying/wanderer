@@ -42,6 +42,19 @@ static func load_save(path: String = PATH) -> int:
 	return apply(parsed)
 
 
+## 只看不套用（標題畫面的「繼續旅程」那一行用）：{"state": "none"／"bad"／"ok", "night", "checkpoint_x", "flags"}
+static func peek(path: String = PATH) -> Dictionary:
+	if not FileAccess.file_exists(path):
+		return {"state": "none"}
+	var d: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
+	if not (d is Dictionary) or int(d.get("version", 0)) != VERSION:
+		return {"state": "bad"}
+	var cp: Variant = d.get("checkpoint_x", -1.0)
+	var flags: Variant = d.get("story", {})
+	return {"state": "ok", "night": clampi(int(d.get("night", 0)), 0, maxi(Night.count() - 1, 0)),
+		"checkpoint_x": float(cp) if (cp is float or cp is int) else -1.0, "flags": flags if flags is Dictionary else {}}
+
+
 static func apply(d: Variant) -> int:
 	if not (d is Dictionary) or int(d.get("version", 0)) != VERSION:
 		return -1
