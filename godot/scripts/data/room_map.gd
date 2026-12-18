@@ -339,21 +339,21 @@ static func requirement_parts(req: String) -> Array:
 func all_hazards() -> Array:
 	var out: Array = []
 	for r in rooms:
-		out.append_array(r.hazards)
+		out.append_array(r.get("hazards", []))
 	return out
 
 
 func all_lamps() -> Array:
 	var out: Array = []
 	for r in rooms:
-		out.append_array(r.lamps)
+		out.append_array(r.get("lamps", []))
 	return out
 
 
 func all_mechs() -> Array:
 	var out: Array = []
 	for r in rooms:
-		out.append_array(r.mechs)
+		out.append_array(r.get("mechs", []))
 	return out
 
 
@@ -528,19 +528,19 @@ func _check_hazards_mechs() -> Array:
 	var solids := all_solids()
 	for r in rooms:
 		var rect: Rect2 = r.rect
-		for h in r.hazards:
+		for h in r.get("hazards", []):
 			var hr: Rect2 = h.rect
 			if not String(h.kind) in HAZARD_KINDS:
 				errs.append("%s 的危險區種類不認得：%s" % [r.id, h.kind])
 			if hr.size.x <= 0.0 or hr.size.y <= 0.0 or not rect.grow(0.5).encloses(hr):
 				errs.append("%s 的危險區 %s 超出房間或大小是 0" % [r.id, hr])
-		for l in r.lamps:
+		for l in r.get("lamps", []):
 			var lp: Vector2 = l.pos
 			if not contains(rect, lp + Vector2(0.0, -32.0)):
 				errs.append("%s 的燈臺 %s 不在房間裡" % [r.id, l.id])
 			if near_hazard(lp, HAZARD_CLEAR):
 				errs.append("%s 的燈臺 %s 離危險區不到 %d px" % [r.id, l.id, HAZARD_CLEAR])
-		for m in r.mechs:
+		for m in r.get("mechs", []):
 			var mr: Rect2 = m.rect
 			var mid := String(m.id)
 			if mid == "" or ids.has(mid):
