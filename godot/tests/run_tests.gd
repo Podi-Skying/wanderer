@@ -4088,6 +4088,7 @@ func _test_talk_spots() -> void:
 			check(gap >= float(t.npc_gap) - 0.01, "第 %d 夜 %s：白貓離 NPC 圖邊 %.1f（≥ %d）" % [n, tid, gap, int(t.npc_gap)])
 			check(int(sp.face) == (1 if x < float(c.x) else -1), "第 %d 夜 %s：白貓面向 NPC" % [n, tid])
 			check(TalkSpot.blocked_by(x, obs, String(c.id), false) == "", "第 %d 夜 %s：站位在地面上、不碰 NPC、燈臺、荊棘、石台、流沙" % [n, tid])
+			check(TalkSpot.npc_between(x, float(c.x), String(c.id), obs) == "", "第 %d 夜 %s：白貓和 NPC 中間沒有隔著別的 NPC（%s）" % [n, tid, TalkSpot.npc_between(x, float(c.x), String(c.id), obs)])
 			# 只有第一夜的阿絨（晾衣繩、神龕和荊棘之間太擠）准許壓在村莊背景道具前面；其他都要完全不壓
 			if not (i == 0 and tid == "arong"):
 				check(bool(sp.strict), "第 %d 夜 %s：站位不壓背景道具（%s）" % [n, tid, TalkSpot.blocked_by(x, obs, String(c.id), true)])
@@ -4113,6 +4114,16 @@ func _test_talk_spots() -> void:
 	# 純邏輯：沒有空間就找不到（不硬開）
 	var crowd := [{"name": "牆", "kind": "lamp", "id": "", "span": Vector2(0, 10000), "top": 0.0, "bottom": 600.0}]
 	check(TalkSpot.find(3500.0, 40.0, "x", crowd).is_empty(), "四周都被擋住：沒有站位，不開始")
+	# 抓 12/18 截圖的問題：第三夜營地白貓站在阿梭左邊、隔著阿梭跟禾嫂說話
+	var line := [{"name": "NPC 前", "kind": "npc", "id": "front", "span": Vector2(230, 290), "top": 500.0, "bottom": 600.0},
+		{"name": "NPC 後", "kind": "npc", "id": "back", "span": Vector2(340, 400), "top": 500.0, "bottom": 600.0}]
+	var behind := TalkSpot.find(370.0, 30.0, "back", line)
+	check(behind.is_empty() or (TalkSpot.npc_between(float(behind.x), 370.0, "back", line) == ""), "不隔著別的 NPC 說話（%s）" % [behind])
+	var hesao: Dictionary = {}
+	Night.load_night(2)
+	hesao = TalkSpot.spots(Dialogue.story_for(2), 2).get("camp", {})
+	check(not hesao.is_empty() and TalkSpot.npc_between(float(hesao.x), float(hesao.npc_x), "hesao", TalkSpot.obstacles(Dialogue.story_for(2), 2)) == "", "第三夜營地：白貓直接站在禾嫂前面（%s）" % [hesao])
+	Night.load_night(0)
 	check(TalkSpot.in_reach(float(moren.x) - 100.0, moren) and not TalkSpot.in_reach(float(moren.x) - 400.0, moren), "站位左邊 160 以內按 E 才算")
 	# 自動走去站位：到了就停
 	check(Player.auto_walk_axis(100.0, 200.0, 4.0) == 1.0 and Player.auto_walk_axis(300.0, 200.0, 4.0) == -1.0 and Player.auto_walk_axis(198.0, 200.0, 4.0) == 0.0, "自動走路往站位走、到了就停")

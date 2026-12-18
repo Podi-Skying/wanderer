@@ -133,9 +133,25 @@ static func find(npc_x: float, half_w: float, me: String, obs: Array) -> Diction
 		for side in [-1, 1]:
 			for k in tries + 1:
 				var x: float = (npc_x - half_w - near - k * step) if side < 0 else (npc_x + half_w + near + k * step)
+				# 中間隔著別的 NPC 就不是站在這位 NPC 前面；再往後退也一樣，換另一邊
+				if npc_between(x, npc_x, me, obs) != "":
+					break
 				if blocked_by(x, obs, me, strict) == "":
 					return {"x": x, "face": -side, "strict": strict, "back": k * step}
 	return {}
+
+
+## 白貓站在 x、對話的 NPC 在 npc_x：兩個中間有沒有別的 NPC（回傳名字，沒有回傳 ""）
+static func npc_between(x: float, npc_x: float, me: String, obs: Array) -> String:
+	var lo := minf(x, npc_x)
+	var hi := maxf(x, npc_x)
+	for o in obs:
+		if o.kind != "npc" or String(o.id) == me:
+			continue
+		var span: Vector2 = o.span
+		if span.x < hi and lo < span.y:
+			return String(o.name)
+	return ""
 
 
 ## 這一夜每段有人的對話的站位：talk id → {"x", "face", "strict", "npc", "npc_x", "half_w", "h"}（沒有站位的對話不在裡面）
