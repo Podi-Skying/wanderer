@@ -4278,8 +4278,8 @@ func _test_room_camera() -> void:
 	check(b.grow(0.01).encloses(view), "鏡頭夾在豎井裡")
 	near(RoomCamera.clamp_center(Vector2(9999, 9999), Rect2(0, 0, 500, 300)).x, 250.0, "比畫面小的那一軸置中")
 	# 垂直跟隨：腳在畫面 140..470 之間
-	for foot in [-400.0, 0.0, 300.0, 600.0, 1100.0]:
-		for anchor in [foot, foot - 300.0, foot + 300.0]:
+	for foot: float in [-400.0, 0.0, 300.0, 600.0, 1100.0]:
+		for anchor: float in [foot, foot - 300.0, foot + 300.0]:
 			var cy := RoomCamera.follow_y(foot, anchor)
 			var on_screen := foot - (cy - RoomCamera.VIEW.y / 2.0)
 			check(on_screen >= RoomCamera.BAND_TOP - 0.5 and on_screen <= RoomCamera.BAND_BOTTOM + 0.5, "腳在畫面裡（%d、%d → %d）" % [foot, anchor, on_screen])
@@ -4298,7 +4298,7 @@ func _test_room_camera() -> void:
 		lowest = minf(lowest, k)
 	near(lowest, RoomCamera.FADE_MIN, "最暗那一刻", 0.02)
 	check(not RoomCamera.fade_cut(100.0) and RoomCamera.fade_cut(RoomCamera.FADE_MS / 2.0), "最暗時才切鏡頭")
-	for dk in [0.4, 0.58, 0.66, 0.7, 0.9]:
+	for dk: float in [0.4, 0.58, 0.66, 0.7, 0.9]:
 		var col := RoomCamera.dark_color(dk)
 		check(col.r <= RoomCamera.DARK_BASE.r * 1.1 + 0.001 and col.b <= RoomCamera.DARK_BASE.b * 1.1 + 0.001, "房間暗度 %.2f 不比七夜亮" % dk)
 	near(RoomCamera.dark_color(0.58).r, RoomCamera.DARK_BASE.r, "第一夜的暗度一樣")
@@ -4370,7 +4370,7 @@ func _test_rooms_ui() -> void:
 	# 地圖排版：框不重疊、都在地圖區裡；縮放、平移後點得到同一間
 	var m := RoomMap.load_file("res://data/rooms/graybox.json")
 	var ids := m.ids()
-	for z in [1.0, 0.5]:
+	for z: float in [1.0, 0.5]:
 		var rects := MapScreen.layout(m, ids, MapScreen.AREA, z, Vector2.ZERO)
 		check(rects.size() == ids.size(), "每間都排上")
 		for a in rects:
@@ -4407,7 +4407,7 @@ func _test_rooms_ui() -> void:
 	for piece in RoomLevel.row_pieces(10.0, 250.0, 64.0, 20.0):
 		check(float(piece[0]) >= 10.0 - 0.01 and float(piece[0]) + float(piece[1]) <= 250.0 + 0.01, "一塊石塊在範圍裡")
 	# 操作說明多兩列，最後一列放得下（不壓到返回）
-	for y0 in [196.0, 236.0]:
+	for y0: float in [196.0, 236.0]:
 		var step := MenuFlow.control_row_step(y0)
 		check(y0 + step * (MenuFlow.CONTROLS.size() - 1) <= 580.0 and step >= 28.0, "操作說明 %d 列放得下（從 %d、行距 %.1f）" % [MenuFlow.CONTROLS.size(), y0, step])
 	# 字型不缺字：地圖畫面、房間名
