@@ -4217,7 +4217,7 @@ func _test_rooms_graybox() -> void:
 	# 自動路線：每一跳跳得上去（單跳 ≤ 110 px、二段跳 ≤ 230 px），水平距離跳得到
 	var y := float((m.start.pos as Vector2).y)
 	var x := float((m.start.pos as Vector2).x)
-	var visited := {}
+	var visited := {String(m.start.room): true}
 	for step in m.autoroute:
 		var act := String(step.get("act", "walk"))
 		var ty := float(step.get("y", y))
