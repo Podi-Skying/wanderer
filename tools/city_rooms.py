@@ -71,7 +71,7 @@ room("G03", "前哨", (4, 0), (1, 1),
      solids=[(4320, 600, 780, 120), (5340, 600, 60, 120)],
      exits=[ex("left", "G02", WALK0), ex("right", "G04", WALK0),
             ex("bottom", "G08", (5100, 5340), kind="one_way_down", requires="flag:hatch", transition="fade")],
-     lamps=[{"id": "outpost", "x": 4480, "y": 600}],
+     lamps=[{"id": "gate-lamp-3", "x": 4480, "y": 600}],
      mechs=[{"id": "hatch", "kind": "hatch", "rect": [5100, 600, 240, 20], "requires": "flag:ross_warned", "side": "above"}])
 room("G15", "倉庫", (4, -1), (1, 1),
      solids=[(4320, 0, 1080, 120), (4320, -480, 40, 480)],
@@ -96,7 +96,7 @@ room("G06", "落沙井", (8, -1), (1, 2),
 room("G07", "說書台", (9, 0), (2, 1),
      solids=[(9720, 600, 2160, 120)],
      exits=[ex("left", "G06", (240, 600)), ex("right", "G12", WALK0)],
-     lamps=[{"id": "stage", "x": 9880, "y": 600}])
+     lamps=[{"id": "stage-lamp", "x": 9880, "y": 600}])
 room("G12", "後台", (11, 0), (1, 1),
      solids=[(11880, 600, 1080, 120)],
      exits=[ex("left", "G07", WALK0), ex("right", "G13", WALK0)])
@@ -234,6 +234,34 @@ LOW = [
     step("walk", 10000, 600, note="說書台"),
 ]
 
+# ---- 第三夜進城（sprint4）：第三夜的人、怪、燈、頭目放進城市房間 ----
+# 設計依據：world-map-v2-city.md §4.2 的配置表（設計文件不進 repo）。主遊戲加 --city 時讀這一段（CityNight）。
+# enemies 的 from 是 nights.json 第三夜 enemies 的第幾隻（拿牠的種類、外觀、大小），x、y、home 換成城市座標。
+# 頭目區靠著 G13 右邊的頭目門（15040），寬 1280、頭目離左牆 700，和直線版第三夜一樣。
+CAST3 = {
+    "start": {"room": "G01", "x": 160, "y": 600},
+    "lamps": {"camp_fire": {"name": "城門營地的營火", "lines": ["營火還暖著。沙城的城門就在前面。"]}},
+    "npcs": {"ross": 4750, "aedren": 10760},
+    "talks": {"camp": {"room": "G01"}, "ross": {"x": 4655, "room": "G03"}, "desk": {"x": 10640, "room": "G07"}},
+    "triggers": {"left_camp": {"room": "G02", "drop": ["x_gt"]}, "deadline_med": {"room": "G07", "drop": ["x_gt"]},
+                 "pouch_deliver": {"room": "G01"}, "late_visit": {"room": "G01"}, "camp_amends": {"room": "G01"}},
+    "hints": [{"from": 0, "x": 3300, "y": 600, "room": "G02"}],
+    "enemies": [
+        {"from": 0, "room": "G02", "x": 2850, "y": 600, "home": [2700, 3000]},
+        {"from": 1, "room": "G04", "x": 5950, "y": 600, "home": [5600, 6300]},
+        {"from": 2, "room": "G05", "x": 7120, "y": 0, "home": [6940, 7300]},
+        {"from": 0, "room": "G10", "x": 6100, "y": 1200, "home": [5800, 6400]},
+        {"from": 1, "room": "G18", "x": 10800, "y": 1200, "home": [10500, 11100]},
+        {"from": 3, "room": "G12", "x": 12400, "y": 600, "home": [12100, 12700]},
+    ],
+    "moths": [[6000, 250], [7700, -270], [6900, 950]],
+    "arena": {"room": "G13", "left": 13760, "right": 15040, "gate_x": 13820, "boss_x": 14460, "exit_x": 14890},
+    # 自動試玩的停靠點：依序送到這些地方（站在地上），附近有怪就打倒、有對話就開；最後進頭目區打頭目
+    "stops": [[1300, 600], [2600, 600], [4480, 600], [4700, 600], [5500, 600], [6640, 0], [7775, -120],
+              [9880, 600], [10660, 600], [11950, 600], [5500, 1200], [10300, 1200], [13600, 600]],
+}
+
+
 data = {
     "format": 1, "area": "city", "name": "沙城　城門區・鏡市", "art_set": "sandgate",
     "grid": {"cell_w": CW, "cell_h": CH, "origin_x": 0, "origin_y": OY},
@@ -250,6 +278,7 @@ data = {
                            "flags": ["hatch"]}},
     },
     "rooms": rooms,
+    "casts": {"2": CAST3},
 }
 
 
@@ -394,6 +423,79 @@ def check():
             if in_solid(tx, ty - 10):
                 errs.append(f"{name} 路點在牆裡：{s}")
             x, y = tx, ty
+
+    errs += check_cast(rr, solids)
+    return errs
+
+
+def _floor_at(solids, x, y):
+    """(x, y) 正下方是不是一塊地形的上緣"""
+    return any(s[0] <= x <= s[2] and abs(s[1] - y) < 0.5 for s in solids)
+
+
+def check_cast(rr, solids):
+    errs = []
+    c = CAST3
+    hazards = [rect(h["rect"]) for r in rooms for h in r.get("hazards", [])]
+    lamps = [(l["x"], l["y"]) for r in rooms for l in r.get("lamps", [])]
+    room_of = {}
+
+    def in_room(rid, x, y):
+        R = rr[rid]
+        return R[0] <= x < R[2] and R[1] <= y - 32 < R[3]
+
+    st = c["start"]
+    if not in_room(st["room"], st["x"], st["y"]) or not _floor_at(solids, st["x"], st["y"]):
+        errs.append(f"第三夜起點不在 {st['room']} 的地上")
+    patrols = []
+    for e in c["enemies"]:
+        hl, hr = e["home"]
+        if not (hl <= e["x"] <= hr):
+            errs.append(f"第三夜敵人 {e} 起點不在巡邏範圍裡")
+        for x in range(hl - 40, hr + 41, 20):
+            if not in_room(e["room"], x, e["y"]):
+                errs.append(f"第三夜敵人 {e['room']} 巡邏到房間外 x {x}")
+                break
+            if not _floor_at(solids, x, e["y"]):
+                errs.append(f"第三夜敵人 {e['room']} 巡邏範圍 x {x} 腳下沒有地")
+                break
+        zone = (hl - 80, e["y"] - 200, hr + 80, e["y"])
+        for h in hazards:
+            if inter(zone, h):
+                errs.append(f"第三夜敵人 {e['room']} 巡邏範圍離危險區不到 80 px")
+        for lx, ly in lamps:
+            if ly == e["y"] and hl - 80 < lx < hr + 80:
+                errs.append(f"第三夜敵人 {e['room']} 巡邏範圍離燈臺 {lx} 不到 80 px")
+        if st["y"] == e["y"] and hl - 80 < st["x"] < hr + 80:
+            errs.append("第三夜敵人離起點不到 80 px")
+        patrols.append((hl, hr, e["y"]))
+    npc_x = dict(c["npcs"])
+    for nid, x in npc_x.items():
+        for hl, hr, y in patrols:
+            if y == 600 and hl - 150 < x < hr + 150:
+                errs.append(f"第三夜 NPC {nid} 離巡邏範圍不到 150 px")
+    for tid, t in c["talks"].items():
+        if "x" in t and not in_room(t["room"], t["x"], 600):
+            errs.append(f"第三夜對話 {tid} 不在 {t['room']}")
+    for m in c["moths"]:
+        if not any(R[0] <= m[0] < R[2] and R[1] <= m[1] < R[3] for R in rr.values()):
+            errs.append(f"第三夜飛蛾 {m} 不在任何房間")
+        if any(contains(s, m[0], m[1]) for s in solids):
+            errs.append(f"第三夜飛蛾 {m} 在牆裡")
+    a = c["arena"]
+    if not (a["left"] < a["gate_x"] < a["boss_x"] < a["exit_x"] < a["right"]):
+        errs.append("第三夜頭目區的左牆、閘門、頭目、出口順序不對")
+    for x in (a["left"], a["boss_x"], a["right"] - 1):
+        if not in_room(a["room"], x, 600) or not _floor_at(solids, x, 600):
+            errs.append(f"第三夜頭目區 x {x} 不在 {a['room']} 的地上")
+    door = [m for r in rooms for m in r.get("mechanisms", []) if m["kind"] == "boss_door"]
+    if not door or door[0]["rect"][0] != a["right"]:
+        errs.append("第三夜頭目區右牆要貼著頭目門")
+    for sx, sy in c["stops"]:
+        if not _floor_at(solids, sx, sy) and not any(abs(l[1] - sy) < 0.5 and l[0] <= sx <= l[0] + l[2] for r in rooms for l in r["ledges"]):
+            errs.append(f"第三夜自動試玩停靠點 {sx},{sy} 腳下沒有地")
+        if any(inter((sx - 40, sy - 64, sx + 40, sy), h) for h in hazards):
+            errs.append(f"第三夜自動試玩停靠點 {sx},{sy} 在危險區旁")
     return errs
 
 

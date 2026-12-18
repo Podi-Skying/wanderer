@@ -36,11 +36,12 @@ static func material() -> ShaderMaterial:
 
 
 ## 閃光強度：until 前 MS 毫秒內從 PEAK 線性退到 0
-static func amount(now: float, until: float) -> float:
-	if now >= until:
+## peak／ms 不給就是預設 0.35／90；打擊感（HitFeel）各事件給自己的值，峰值一律夾在 0.40（光敏安全）
+static func amount(now: float, until: float, peak: float = PEAK, ms: float = MS) -> float:
+	if now >= until or ms <= 0.0:
 		return 0.0
 	# 設定「受擊閃爍」只減弱被打中的閃光；敵人出招前的預警（EnemyRhythm.tell_flash）不經過這裡，不受影響
-	return PEAK * GameSettings.flash_k() * clampf((until - now) / MS, 0.0, 1.0)
+	return minf(peak, 0.40) * GameSettings.flash_k() * clampf((until - now) / ms, 0.0, 1.0)
 
 
 static func set_amount(item: CanvasItem, value: float) -> void:

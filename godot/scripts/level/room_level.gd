@@ -36,6 +36,11 @@ var mech_meta := {}
 ## 機關的碰撞體：{id: StaticBody2D}；打開了就拿掉
 var mech_bodies := {}
 var opened := {}
+## 夜晚模式（第三夜進城）：燈臺一開始是暗的，主角點了才亮（light_lamp）；房間灰盒、全城切片照舊一直亮著
+var night_lamps := false
+var lit_lamps := {}
+## 燈臺的燈光：{燈臺 id: PointLight2D}
+var lamp_lights := {}
 
 
 func setup(m: RoomMap) -> void:
@@ -78,7 +83,24 @@ func _add_lamp_light(lamp: Dictionary) -> void:
 	light.energy = LAMP_ENERGY
 	light.texture_scale = 1.6
 	light.position = lamp_glow_point(art_meta.lamp_lit, lamp.pos)
+	light.enabled = not night_lamps
 	add_child(light)
+	lamp_lights[String(lamp.id)] = light
+
+
+func light_lamp(id: String) -> void:
+	lit_lamps[id] = true
+	if lamp_lights.has(id):
+		(lamp_lights[id] as PointLight2D).enabled = true
+	queue_redraw()
+
+
+## 燈臺燈頭在世界上的位置（id 找不到就回傳 NAN 向量）
+func lamp_glow(id: String) -> Vector2:
+	for lamp in map.all_lamps():
+		if String(lamp.id) == id and art_meta.has("lamp_lit"):
+			return lamp_glow_point(art_meta.lamp_lit, lamp.pos)
+	return Vector2(NAN, NAN)
 
 
 static func lamp_glow_point(meta: Dictionary, base: Vector2) -> Vector2:
@@ -301,7 +323,8 @@ func _draw_water(r: Rect2) -> void:
 func _draw_lamp(lamp: Dictionary) -> void:
 	if not art_meta.has("lamp_lit"):
 		return
-	var meta: Dictionary = art_meta.lamp_lit
+	var key := "lamp_unlit" if night_lamps and not lit_lamps.has(String(lamp.id)) and art_meta.has("lamp_unlit") else "lamp_lit"
+	var meta: Dictionary = art_meta[key]
 	var base: Vector2 = lamp.pos
 	var size := Vector2(float(meta.w), float(meta.h)) * LAMP_K
-	draw_texture_rect(art.lamp_lit, Rect2(base - Vector2(float(meta.base_x), float(meta.base_y)) * LAMP_K + Vector2(0.0, 4.0), size), false)
+	draw_texture_rect(art[key], Rect2(base - Vector2(float(meta.base_x), float(meta.base_y)) * LAMP_K + Vector2(0.0, 4.0), size), false)
