@@ -86,6 +86,11 @@ func _init() -> void:
 	_run("白貓骨架：頭和兜帽畫在披肩前、頭不朝天、燈籠不倒立、站姿兩腳分開、後手臂垂下、靴底貼地、後側顏色（美術 sprint3-art-cat A1–A10）", _test_cat_rig_art)
 	_run("白貓提燈放大：燈高約頭高 0.7 倍、所有動作不蓋臉不拖地、光心在燈芯（美術 sprint3-art-lantern-menu 1.3、1.4）", _test_lantern_size)
 	_run("設定：存在 user://、讀回來一樣、壞檔和超出範圍用預設、震動閃爍字幕係數（menus.md 3）", _test_settings_store)
+	_run("音效：24 組即時合成、16 位元單聲道、輸出非空且決定性一致，音訊匯流排可用", _test_sfx)
+	_run("觸控：76 px 命中區在畫面內、照安全區整組內縮、不蓋 HUD／對話面板、動作與字型齊全", _test_touch_controls)
+	_run("觸控確認：一次觸控只推進一句，不綁 ui_accept", _test_touch_confirm_once)
+	_run("音量試聽：聲音分頁已開放、音效滑桿 160 ms 內只響一次", _test_volume_preview)
+	_run("素材政策：保留原始 PNG、匯入預設 lossy 0.9、WebP 工具不刪原圖", _test_webp_policy)
 	_run("主選單：選項、預設選中、存檔摘要、確認框文字、游標與按住連續移動（menus.md 1）", _test_menu_flow)
 	_run("暫停：一般遊玩、對話中、頭目戰中、倒下中都能叫出；自動試玩、轉場、已暫停時不行（menus.md 2.1）", _test_pause_rules)
 	_run("選單滑鼠／觸控：滑過亮起、點了執行、和鍵盤一樣（Kai 12/18）", _test_menu_mouse)
@@ -4600,3 +4605,179 @@ func _test_city_hazards_mechs() -> void:
 	var gp := RoomLevel.lamp_glow_point(lamp_meta, Vector2(1300, 600))
 	check(gp.y < 600.0 - 60.0 and absf(gp.x - 1300.0) < 80.0, "燈光在燈頭（%s）" % gp)
 	check(RoomLevel.LAMP_ENERGY <= 0.6, "燈臺的燈不過亮")
+
+
+func _test_sfx() -> void:
+	var ids := Sfx.ids()
+	check(ids.size() == 24, "應有 24 組音效，得到 %d" % ids.size())
+	for needed in ["jump", "swing", "hit", "lamp", "telegraph", "slam", "bossDown", "menu", "sand", "splash"]:
+		check(ids.has(needed), "缺少音效 %s" % needed)
+	for id in ids:
+		var stream := Sfx.synthesize(String(id))
+		check(stream != null, "%s 應合成成功" % id)
+		if stream != null:
+			check(stream.mix_rate == Sfx.SAMPLE_RATE and stream.format == AudioStreamWAV.FORMAT_16_BITS and not stream.stereo,
+				"%s 格式應為 44.1 kHz／16 位元／單聲道" % id)
+			check(stream.data.size() > 512, "%s 音訊不可為空" % id)
+			var non_zero := false
+			for i in range(0, stream.data.size(), 64):
+				if stream.data[i] != 0 or stream.data[i + 1] != 0:
+					non_zero = true
+					break
+			check(non_zero, "%s 不可只有靜音" % id)
+	check(Sfx.synthesize("missing") == null, "未知音效應回傳 null")
+	var a := Sfx.synthesize("finisher")
+	var b := Sfx.synthesize("finisher")
+	check(a != null and b != null and a.data == b.data, "同一組參數每次合成結果應一致")
+	GameSettings.apply_audio()
+	for bus in GameSettings.BUSES:
+		check(AudioServer.get_bus_index(bus) >= 0, "應有 %s 音訊匯流排" % bus)
+
+
+func _test_touch_controls() -> void:
+	check(ResourceLoader.exists(TouchControls.SLOT_PATH), "觸控鍵背景圖存在")
+	for k in TouchControls.SKILL_ICONS:
+		check(ResourceLoader.exists(String(TouchControls.SKILL_ICONS[k])), "觸控技能圖 %s 存在" % k)
+	for group in ["game", "dialogue", "ending"]:
+		var rects := TouchControls.rects_for(group)
+		var visuals := TouchControls.visual_rects_for(group)
+		check(not rects.is_empty(), "%s 觸控群不可為空" % group)
+		for i in rects.size():
+			var r: Rect2 = rects[i]
+			check(r.size.x >= 76.0 and r.size.y >= 76.0, "%s 第 %d 鍵命中區至少 76 px" % [group, i])
+			check(Rect2(Vector2.ZERO, TouchControls.VIEWPORT).encloses(r), "%s 第 %d 鍵在畫面內" % [group, i])
+			check(r.encloses(visuals[i]), "%s 第 %d 鍵命中區包住圖案" % [group, i])
+			check(r.position.x <= visuals[i].position.x and r.end.x >= visuals[i].end.x, "%s 第 %d 鍵左右置中" % [group, i])
+			for j in range(i + 1, rects.size()):
+				check(not r.intersects(rects[j]), "%s 第 %d、%d 鍵重疊" % [group, i, j])
+		for def in TouchControls.buttons_for(group):
+			if String(def.action) != "":
+				check(InputMap.has_action(String(def.action)), "%s 的動作 %s 存在" % [group, def.action])
+	var blocked := {
+		"vitals": Rect2(0, 0, 490, 130),
+		"gear": MenuFlow.GEAR_HIT,
+		"skills": Hud.skill_bar_rect(),
+		"boss": Rect2(Hud.boss_bar_rect().position.x - 10.0, 630.0, Hud.boss_bar_rect().size.x + 20.0, 70.0),
+	}
+	for r in TouchControls.rects_for("game"):
+		for key in blocked:
+			check(not (r as Rect2).intersects(blocked[key]), "遊玩觸控鍵 %s 和 HUD %s 重疊" % [r, key])
+	var lay_dialogue: Dictionary = DialogueBox.layout(4, 4, 30.0, false)
+	var panel_end: float = (lay_dialogue.frame as Rect2).end.x
+	for r in TouchControls.rects_for("dialogue"):
+		check((r as Rect2).position.x > panel_end + 24.0, "對話觸控鍵應在面板右側，留 24 px 以上")
+	var move_rect: Rect2 = TouchControls.rects_for("game")[0]
+	check(move_rect.end.y + 40.0 <= Hud.skill_bar_rect().position.y, "移動鍵和技能欄至少留 40 px")
+	var font := DialogueBox.ui_font()
+	check(font != null, "有字型")
+	if font != null:
+		for text in TouchControls.LABELS + ["點「確認」繼續 ▶", "互動　繼續 ▶"]:
+			for ch in text:
+				check(font.has_char(ch.unicode_at(0)), "觸控字型缺少「%s」" % ch)
+		for text in TouchControls.LABELS:
+			var size := TouchControls.label_font_size(text)
+			var width := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
+			check(width <= TouchControls.LABEL_FIT_WIDTH, "觸控標籤「%s」不可超出石板內框" % text)
+		for hint_def in Night.TUTORIAL_HINTS:
+			if hint_def.has("text"):
+				var touch_text := TouchControls.touch_hint_text(String(hint_def.text))
+				for key_word in ["Space", "Shift", "按住 V", "按 E", "按 A"]:
+					check(not touch_text.contains(key_word), "觸控提示不應留下鍵盤字「%s」：%s" % [key_word, touch_text])
+				if font != null:
+					for ch in touch_text:
+						if not font.has_char(ch.unicode_at(0)):
+							check(false, "觸控提示字型缺少「%s」：%s" % [ch, touch_text])
+	check(TouchControls.touch_hint_text("Space 跳躍　・　按久一點跳得更高").begins_with("跳躍"), "Space 提示改成觸控用語")
+	var src := FileAccess.get_file_as_string("res://scripts/ui/touch_controls.gd")
+	for fn in ["draw_rect(", "draw_circle(", "draw_polygon(", "draw_line("]:
+		check(not src.contains(fn), "觸控介面不畫程式幾何 %s" % fn)
+	# 安全區：四邊都有內縮時，整組按鍵移進安全區，組內不重疊
+	var insets := TouchControls.safe_insets(Rect2i(120, 200, 1760, 520), Rect2i(0, 0, 2000, 1000), Vector2(1280, 720))
+	check(float(insets.left) > 0.0 and float(insets.right) > 0.0 and float(insets.top) > 0.0 and float(insets.bottom) > 0.0, "四邊內縮都算得出來")
+	var area := TouchControls.safe_rect(insets)
+	for group in ["game", "dialogue", "ending"]:
+		var safe_rects := TouchControls.rects_for(group, insets)
+		for i in safe_rects.size():
+			var r: Rect2 = safe_rects[i]
+			check(area.encloses(r), "%s 第 %d 鍵照安全區內縮後仍在安全區內" % [group, i])
+			for j in range(i + 1, safe_rects.size()):
+				check(not r.intersects(safe_rects[j]), "%s 安全區內第 %d、%d 鍵不重疊" % [group, i, j])
+	# 一般手機瀏海（2400×1080 螢幕上下各 60 px）：安全區算成 1280×720 座標的上下 40 px
+	var notch := TouchControls.safe_insets(Rect2i(0, 60, 2400, 960), Rect2i(0, 0, 2400, 1080), Vector2(1280, 720))
+	near(float(notch.top), 40.0, "上安全區換算成 40 遊戲 px")
+	near(float(notch.bottom), 40.0, "下安全區換算成 40 遊戲 px")
+	near(float(notch.left), 0.0, "左右沒有內縮")
+
+
+func _test_touch_confirm_once() -> void:
+	var talk := {"start": "a", "nodes": {
+		"a": {"speaker": "白貓", "text": "第一句", "next": "b"},
+		"b": {"speaker": "白貓", "text": "第二句", "next": "c"},
+		"c": {"speaker": "白貓", "text": "第三句"},
+	}}
+	var box := DialogueBox.new()
+	box.open(Dialogue.new("touch", talk), 0.0)
+	var controls := TouchControls.new()
+	controls._build_group("dialogue", TouchControls.DIALOGUE_BUTTONS)
+	controls.confirm_requested.connect(box.press_confirm)
+	var confirm_def: Dictionary = TouchControls.DIALOGUE_BUTTONS[2]
+	check(String(confirm_def.get("action", "")) == "", "對話確認鍵不綁 ui_accept（免得同時觸發）")
+	var confirm_button := controls.find_child("dialogue_confirm", true, false) as TouchScreenButton
+	check(confirm_button != null, "找得到對話確認鍵")
+	if confirm_button != null:
+		check(String(confirm_button.action) == "", "確認按鈕的 action 是空的")
+		box.step(300.0)
+		check(box.dialogue.node_id == "a", "沒有觸控時停在第一句")
+		confirm_button.pressed.emit()
+		box.step(300.0)
+		check(box.dialogue.node_id == "b", "一次觸控推進到下一句")
+		box.step(360.0)
+		check(box.dialogue.node_id == "b", "同一次觸控不會再推進第二句")
+		confirm_button.pressed.emit()
+		box.step(600.0)
+		check(box.dialogue.node_id == "c", "再點一次才到第三句")
+		box.step(660.0)
+		check(box.dialogue.node_id == "c", "放開後不會自己前進")
+	controls.free()
+	box.free()
+
+
+func _test_volume_preview() -> void:
+	check(MenuScreen.AUDIO_TAB_SHOWN and MenuScreen.visible_tabs().size() == 4, "音效分頁已開放，共四個分頁")
+	var audio_tab: Dictionary = MenuScreen.TABS[0]
+	check(audio_tab.id == "audio" and "master" in audio_tab.rows and "sfx" in audio_tab.rows, "聲音分頁有主音量與音效滑桿")
+	check(MenuScreen.preview_sound_for("sfx") == "lamp", "改音效滑桿時試聽燈臺音")
+	check(MenuScreen.preview_sound_for("master") == "", "主音量滑桿不另外播音效")
+	var m := MenuScreen.new()
+	m._sfx_preview_ms = 1000.0
+	check(m.preview_at("sfx", 1100.0) == "", "160 ms 內不重複播音效")
+	check(m.preview_at("sfx", 1159.0) == "", "159 ms 還不播")
+	check(m.preview_at("sfx", 1160.0) == "lamp", "滿 160 ms 再播一次")
+	check(m.preview_at("sfx", 1200.0) == "", "播完後 160 ms 內不重播")
+	check(m.preview_at("master", 1400.0) == "", "主音量不試聽")
+	var played: Array = []
+	m.sound_requested.connect(func(id: String): played.append(id))
+	m._sfx_preview_ms = -100000.0
+	var old_sfx := int(GameSettings.value("sfx"))
+	m.set_slider("sfx", 50)
+	check(played == ["lamp"], "拖動音效滑桿會發出一次試聽")
+	GameSettings.set_value("sfx", old_sfx)
+	GameSettings.apply_audio()
+	m.free()
+
+
+func _test_webp_policy() -> void:
+	check(FileAccess.file_exists("res://assets/characters/cat/cat-parts.png"), "原始 PNG 還在（cat-parts）")
+	check(FileAccess.file_exists("res://assets/ui/slot.png"), "原始 PNG 還在（slot）")
+	check(FileAccess.file_exists("res://assets/environment/far.png"), "原始 PNG 還在（far）")
+	check(FileAccess.file_exists("res://assets/ui/slot.png.import"), "slot.png.import 存在且進版控")
+	var tool := FileAccess.get_file_as_string("res://tools/convert_assets_webp.py")
+	check(tool != "", "讀得到 WebP 工具")
+	check(not tool.contains("src.unlink()"), "WebP 工具不刪原圖")
+	check(tool.contains("art") and tool.contains("source"), "WebP 工具把原圖保留在 art/source")
+	var cat_import := FileAccess.get_file_as_string("res://assets/characters/cat/cat-parts.png.import")
+	check(cat_import.contains("compress/mode=0"), "cat-parts 匯入維持無損（逐像素測試）")
+	check(FileAccess.file_exists("res://assets/ui/slot.png.import"), "貼圖 .import 可以讀")
+	var project := FileAccess.get_file_as_string("res://project.godot")
+	check(project.contains("[importer_defaults]") and project.contains("\"compress/lossy_quality\": 0.9"), "project.godot 有匯入預設 lossy 0.9")
+	check(project.contains("pointing/emulate_mouse_from_touch=true"), "觸控模擬滑鼠已開啟")

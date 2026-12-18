@@ -10,6 +10,7 @@ extends Control
 
 signal chosen(id: String)
 signal closed
+signal sound_requested(id: String)
 ## 換頁（根頁、設定、操作說明、確認框…）：暫停時 main.gd 用來在子頁把 HUD 收起來（暫代標題牌會蓋到左上的生命框）
 signal page_changed(kind: String)
 
@@ -21,8 +22,8 @@ const ROW_H := 76.0
 const ROW_W := 380.0
 ## 設定分頁之間的距離
 const TAB_GAP := 160.0
-## 設定的分頁（聲音分頁等 Godot 版有音效再打開：AUDIO_TAB_SHOWN）
-const AUDIO_TAB_SHOWN := false
+## 設定的分頁（Godot 版已接上即時合成音效，聲音分頁開放）
+const AUDIO_TAB_SHOWN := true
 const TABS := [
 	{"id": "audio", "name": "聲音", "rows": ["master", "sfx"]},
 	{"id": "video", "name": "畫面", "rows": ["fullscreen", "shake", "flash"]},
@@ -39,6 +40,8 @@ const ROW_HELP := {
 const LEVELS := ["關", "弱", "標準"]
 const SPEEDS := ["慢", "標準", "快"]
 const SLIDERS := ["master", "sfx", "music"]
+## 音效滑桿試聽的最短間隔（毫秒）
+const SFX_PREVIEW_MS := 160.0
 ## 畫面上其他固定字（測試對照字型有沒有缺字）
 const UI_STRINGS := ["旅途暫歇", "〈 返回", "還原預設值", "已得到的能力", "還沒有得到能力。打倒每一夜的守夜頭目，就會得到新的能力。",
 	"取消", "開", "關", "動作", "鍵盤", "手把", "%d／2", "Enter 選擇　Esc 返回", "A 選擇　B 返回", "Esc 繼續　・　Enter 選擇", "Start 繼續　・　A 選擇"]
@@ -74,6 +77,7 @@ var _held_prev := {}
 var _press_target := ""
 var _hover := ""
 var _settings_dirty_ms := -1.0
+var _sfx_preview_ms := -1000.0
 ## 截圖、自動測試可以直接把畫面當成已經開好（不等動畫）
 var instant := false
 
@@ -331,6 +335,8 @@ func handle(key: String) -> void:
 			_handle_settings(key, guarded)
 		"controls":
 			_handle_controls(key)
+	if key != "pause":
+		sound_requested.emit("menu")
 	queue_redraw()
 
 
@@ -494,13 +500,35 @@ func _change(key: String, d: int, wrap: bool) -> void:
 	GameSettings.set_value(key, clampi(v, int(f[2]), int(f[3])))
 	if key in SLIDERS:
 		GameSettings.apply_audio()
+		_play_slider_preview(key)
 	_mark_dirty()
 
 
 func set_slider(key: String, v: int) -> void:
 	GameSettings.set_value(key, v)
 	GameSettings.apply_audio()
+	_play_slider_preview(key)
 	_mark_dirty()
+
+
+## 音效滑桿改值時試聽一次（menus.md 3.2）；按住、拖動連續改值時最多每 160 ms 播一次。
+func _play_slider_preview(key: String) -> void:
+	var cue := preview_at(key, now_ms())
+	if cue != "":
+		sound_requested.emit(cue)
+
+
+## 純邏輯：這一刻該不該播試聽音效；該播就更新上次時間並回傳音效名，不該播回傳 ""
+func preview_at(key: String, at_ms: float) -> String:
+	var cue := preview_sound_for(key)
+	if cue == "" or at_ms - _sfx_preview_ms < SFX_PREVIEW_MS:
+		return ""
+	_sfx_preview_ms = at_ms
+	return cue
+
+
+static func preview_sound_for(key: String) -> String:
+	return "lamp" if key == "sfx" else ""
 
 
 func _mark_dirty() -> void:
@@ -548,6 +576,8 @@ func _gui_input(event: InputEvent) -> void:
 	if locked or closing_ms >= 0.0:
 		return
 	if event is InputEventMouseMotion:
+		if _press_target.begins_with("track:") and (event.button_mask & MOUSE_BUTTON_MASK_LEFT) != 0:
+			_drag_slider(_press_target.substr(6), event.position.x)
 		var target := _target_at(event.position)
 		if target != _hover:
 			_hover = target
@@ -596,6 +626,8 @@ func _hover_select(target: String) -> void:
 func _click(target: String) -> void:
 	if now_ms() - page_ms < 120.0 and not instant:
 		return
+	if target != "":
+		sound_requested.emit("menu")
 	match kind():
 		"root":
 			if target.begins_with("row:"):

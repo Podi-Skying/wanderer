@@ -30,6 +30,8 @@ var lines: Array = []
 var dialogue_open := false
 ## 對話框在畫面上方（DialogueBox.top）：這時左上的生命和燈火也收起來，面板不會蓋到它們
 var dialogue_top := false
+## 觸控裝置：技能欄不顯示鍵盤按鍵字（螢幕上已有對應的觸控按鈕）
+var touch_mode := false
 ## 這一夜的字幕加淡深色底（第七夜的地面是淺色欄杆，字看不清楚）
 var subtitle_backing := false
 var line_until := 0.0
@@ -1037,8 +1039,9 @@ func _draw_skills(c: Control, font: Font) -> void:
 			var slot: Texture2D = ui.slot
 			# 外框等比例縮小（高對齊格子往外 7），不壓扁
 			c.draw_texture_rect_region(slot, skill_frame_rect(i, slot.get_size()), skill_frame_src(slot.get_size()), Color.WHITE if usable else Color(0.6, 0.55, 0.5))
-		# 按鍵字在外框下面置中，不蓋圖示
-		c.draw_string(font, Vector2(r.position.x - 8.0, skill_key_baseline(i)), String(skill.get("key", "")), HORIZONTAL_ALIGNMENT_CENTER, size + 16.0, SKILL_KEY_SIZE, Color(0.95, 0.9, 0.8))
+		# 按鍵字在外框下面置中，不蓋圖示；觸控模式改用螢幕按鈕上的圖示
+		if not touch_mode:
+			c.draw_string(font, Vector2(r.position.x - 8.0, skill_key_baseline(i)), String(skill.get("key", "")), HORIZONTAL_ALIGNMENT_CENTER, size + 16.0, SKILL_KEY_SIZE, Color(0.95, 0.9, 0.8))
 		c.draw_string(font, Vector2(r.position.x, r.position.y - 12), String(skill.get("name", "")), HORIZONTAL_ALIGNMENT_CENTER, size, 13, Color(0.92, 0.86, 0.72, 0.9))
 
 
