@@ -1,7 +1,9 @@
 extends Node2D
 ## 房間灰盒（Kai 12/18 整座城一張大地圖的底層）：照 data/rooms/graybox.json 蓋出 5 間房（入口、大廳、豎井、屋頂、地窖），
 ## 用房間制攝影機、換房過渡、探索記錄、地圖畫面，給 CI 自動走一遍並截圖。
-## 執行：godot --path godot res://rooms.tscn -- --smoke-frames=4200 [--shot-dir=<資料夾>]
+## 全城切片（sprint4）：--rooms=city 讀 data/rooms/city.json（城門區 17 間＋鏡市 2 間），--route=main|low 選自動試玩路線；
+## 多了危險區（碰到回安全點、扣血）、機關（裂牆突進撞開、鐵柵和活門按互動、頭目門看旗標）、燈臺。
+## 執行：godot --path godot res://rooms.tscn -- --smoke-frames=4200 [--rooms=city --route=main] [--shot-dir=<資料夾>]
 ## 玩家也可以直接開這個場景試走（方向鍵、跳躍、下＋跳穿平台、按住下看下方、Tab／M 地圖）。
 
 const DATA := "res://data/rooms/graybox.json"
@@ -10,6 +12,13 @@ const LANTERN_ENERGY := 0.9
 const SMOKE_FRAMES_ARG := "--smoke-frames="
 const SHOT_DIR_ARG := "--shot-dir="
 const ROOMS_ARG := "--rooms="
+const ROUTE_ARG := "--route="
+## 互動（鐵柵、活門）要站多近：主角身體中間到機關方塊的距離
+const INTERACT_RANGE := 180.0
+## 衝刺撞裂牆：身體往外 30 px 碰到就算
+const DASH_REACH := 30.0
+## 安全點：站在地上、身體往外 40 px 都碰不到危險區
+const SAFE_MARGIN := 40.0
 ## 每個路點最多走幾格，超過就送過去（記一次 skip；CI 要求 0）
 const WP_TIMEOUT := 420
 ## 進新房間後幾格拍一張（等滑動做完、鏡頭追上）
@@ -38,8 +47,17 @@ var trans := {}
 var dark_from := Color.WHITE
 var dark_to := Color.WHITE
 var data_errors: Array = []
+## 這次跑的路線（全城切片）：{start, abilities, flags, steps, checks, map_hover}；灰盒是空的
+var route_name := ""
+var route_def := {}
+## 旗標（機關打開、劇情事件）
+var flags := {}
+var safe_pos := Vector2.ZERO
+var hazard_at := -100000.0
+var hazard_frame_at := -1000
 
 # ---- 自動試玩 ----
+var rooms_name := ""
 var smoke_frames := -1
 var smoke_total := 0
 var shot_dir := ""
@@ -62,7 +80,8 @@ const HOLD_FRAMES := 3
 var shots_due := {}
 var shots_taken := {}
 var trace := {"skips": 0, "slides": 0, "fades": 0, "drops": 0, "entries": {}, "cam_out": 0, "bright": 0,
-	"map_opened": 0, "map_closed": 0, "wall_frames": 0, "look_px": 0.0, "retries": 0, "dash_frames": 0, "double_frames": 0}
+	"map_opened": 0, "map_closed": 0, "wall_frames": 0, "look_px": 0.0, "retries": 0, "dash_frames": 0, "double_frames": 0,
+	"hazard_resets": 0, "opened": []}
 
 
 func _ready() -> void:
@@ -72,13 +91,29 @@ func _ready() -> void:
 			smoke_total = smoke_frames
 		elif arg.begins_with(SHOT_DIR_ARG):
 			shot_dir = arg.substr(SHOT_DIR_ARG.length())
+		elif arg.begins_with(ROOMS_ARG):
+			rooms_name = arg.substr(ROOMS_ARG.length())
+		elif arg.begins_with(ROUTE_ARG):
+			route_name = arg.substr(ROUTE_ARG.length())
 	GameSettings.ensure_loaded()
-	# 灰盒用第三夜（沉沙門）的調色和地形圖；六個能力都給（二段跳、空中閃避在垂直空間裡試）
+	# 灰盒、全城切片都用第三夜（沉沙門）的調色和地形圖
 	Night.load_night(2)
-	Journey.start_at(Night.count() - 1)
-	for id in Journey.ABILITIES:
-		Journey.grant(id)
-	map = RoomMap.load_file(DATA)
+	map = RoomMap.load_file(DATA if rooms_name == "" else RoomMap.DIR + rooms_name + ".json")
+	if not map.routes.is_empty():
+		# 全城切片：只給路線開頭有的能力（第三夜開頭：霧行、沙行），其他的照路線拿
+		if route_name == "" or not map.routes.has(route_name):
+			route_name = String(map.routes.keys()[0])
+		route_def = map.routes[route_name]
+		Journey.start_at(0)
+		for id in route_def.abilities:
+			Journey.grant(String(id))
+		for f in route_def.flags:
+			flags[String(f)] = true
+	else:
+		# 灰盒：六個能力都給（二段跳、空中閃避在垂直空間裡試）
+		Journey.start_at(Night.count() - 1)
+		for id in Journey.ABILITIES:
+			Journey.grant(id)
 	data_errors = map.validate()
 	if not data_errors.is_empty():
 		print("ROOMS_DATA bad ", data_errors)
@@ -89,7 +124,10 @@ func _ready() -> void:
 	add_child(level)
 	player = Player.new()
 	var start_pos: Vector2 = map.start.get("pos", Vector2(160, 600))
+	if not route_def.is_empty():
+		start_pos = route_def.start.pos
 	player.position = start_pos + Vector2(0.0, -2.0)
+	safe_pos = start_pos
 	player.x_min = world.position.x + 20.0
 	player.x_max = world.end.x - 20.0
 	player.health = Tuning.ACTION.max_health
@@ -128,7 +166,8 @@ func _ready() -> void:
 	map_screen = MapScreen.new()
 	map_layer.add_child(map_screen)
 	map_screen.closed.connect(_on_map_closed)
-	route = map.autoroute
+	route = map.autoroute if route_def.is_empty() else route_def.steps
+	_update_mechs()
 	_update_backgrounds()
 
 
@@ -204,6 +243,8 @@ func _physics_process(delta: float) -> void:
 		trace.double_frames += 1
 	if try_now:
 		print("DROP_TRY f%d %s → dropping %s vy %d" % [frame, try_state, player.drop_until > now, player.velocity.y])
+	_check_hazards()
+	_update_mechs()
 	_track_room()
 	_update_camera(delta)
 	_update_light()
@@ -302,6 +343,91 @@ func _update_camera(delta: float) -> void:
 		trace.look_px = maxf(float(trace.look_px), absf(cam_center.y - base.y))
 
 
+## ---- 危險區、機關（全城切片）----
+
+func _body_rect() -> Rect2:
+	var p := player.global_position
+	return Rect2(p.x - Player.BODY_SIZE.x / 2.0, p.y - Player.BODY_SIZE.y, Player.BODY_SIZE.x, Player.BODY_SIZE.y)
+
+
+## 身體碰到（有效的）危險區：回到最後站穩的安全點、扣血；站在地上、離危險區夠遠就記成安全點
+func _check_hazards() -> void:
+	var hazards := map.all_hazards()
+	if hazards.is_empty():
+		return
+	var body := _body_rect()
+	if now - hazard_at > 300.0:
+		for h in hazards:
+			if RoomMap.hazard_active(String(h.kind), Journey.abilities) and body.intersects(h.rect):
+				_hazard_reset(String(h.kind))
+				return
+	if player.is_on_floor():
+		var wide := body.grow(SAFE_MARGIN)
+		for h in hazards:
+			if RoomMap.hazard_active(String(h.kind), Journey.abilities) and wide.intersects(h.rect):
+				return
+		safe_pos = player.global_position
+
+
+func _hazard_reset(kind: String) -> void:
+	hazard_at = now
+	hazard_frame_at = frame
+	trace.hazard_resets += 1
+	player.global_position = safe_pos + Vector2(0.0, -2.0)
+	player.velocity = Vector2.ZERO
+	player.hurt(RoomMap.HAZARD_DAMAGE, safe_pos.x, now, true, false)
+	print("HAZARD_RESET %s → %s f%d hp %d" % [kind, safe_pos, frame, player.health])
+
+
+## 機關：頭目門看旗標；裂牆要衝刺撞上（還要有要的能力）；鐵柵、活門要站在對的那一側、夠近，按互動
+func _update_mechs() -> void:
+	var body := _body_rect()
+	var center := body.get_center()
+	var interact := Input.is_action_just_pressed("interact")
+	for m in map.all_mechs():
+		if flags.has(String(m.flag)) or level.is_open(String(m.id)):
+			if not level.is_open(String(m.id)):
+				_open_mech(m)
+			continue
+		if not RoomMap.requirement_met(String(m.requires), Journey.abilities, flags):
+			continue
+		var r: Rect2 = m.rect
+		match String(m.kind):
+			"boss_door":
+				_open_mech(m)
+			"crack":
+				if player.is_dashing(now) and body.grow(DASH_REACH).intersects(r):
+					_open_mech(m)
+			"grate", "hatch":
+				if interact and _side_ok(String(m.side), center, r) and _dist_to_rect(center, r) <= INTERACT_RANGE:
+					_open_mech(m)
+
+
+static func _side_ok(side: String, c: Vector2, r: Rect2) -> bool:
+	match side:
+		"above":
+			return c.y < r.position.y
+		"below":
+			return c.y > r.end.y
+		"left":
+			return c.x < r.position.x
+		"right":
+			return c.x > r.end.x
+	return true
+
+
+static func _dist_to_rect(p: Vector2, r: Rect2) -> float:
+	var q := Vector2(clampf(p.x, r.position.x, r.end.x), clampf(p.y, r.position.y, r.end.y))
+	return p.distance_to(q)
+
+
+func _open_mech(m: Dictionary) -> void:
+	flags[String(m.flag)] = true
+	level.open_mech(String(m.id))
+	(trace.opened as Array).append(String(m.id))
+	print("MECH_OPEN %s %s f%d" % [m.id, m.kind, frame])
+
+
 ## ---- 地圖 ----
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -348,7 +474,8 @@ func _next_wp() -> void:
 		wp = {}
 		route_done_at = frame
 		return
-	wp = route[wp_i]
+	wp = (route[wp_i] as Dictionary).duplicate()
+	wp["_resets"] = int(trace.hazard_resets)
 
 
 func _autopilot() -> void:
@@ -368,15 +495,58 @@ func _autopilot() -> void:
 	if act == "map":
 		_map_step()
 		return
+	if act == "flag":
+		flags[String(wp.get("flag", ""))] = true
+		_next_wp()
+		return
+	if act == "grant":
+		Journey.grant(String(wp.get("ability", "")))
+		_next_wp()
+		return
 	var p := player.global_position
 	var tx := float(wp.get("x", p.x))
 	var ty := float(wp.get("y", p.y))
 	var fx := float(wp.get("from_x", NAN))
 	var on_floor := player.is_on_floor()
 	var axis := 0.0
+	var interact_held := false
 	match act:
 		"walk", "fall":
 			axis = _toward(p.x, tx)
+		"hazard":
+			axis = _toward(p.x, tx)
+			if int(trace.hazard_resets) > int(wp.get("_resets", 0)):
+				wp_phase = 1
+				axis = 0.0
+		"interact":
+			if wp_phase == 0:
+				axis = _toward(p.x, tx)
+				if axis == 0.0 and on_floor:
+					wp_phase = 1
+					wp_phase_frame = frame
+			elif frame - wp_phase_frame < HOLD_FRAMES:
+				interact_held = true
+			elif frame - wp_phase_frame > 30 and not _mech_open(String(wp.get("mech", ""))):
+				wp_phase = 0
+				trace.retries += 1
+		"dash":
+			if wp_phase == 0:
+				axis = _toward(p.x, fx)
+				if axis == 0.0 and on_floor:
+					wp_phase = 1
+					wp_phase_frame = frame
+					dash_hold_until = frame + HOLD_FRAMES
+					axis = _toward(p.x, tx)
+			elif wp_phase == 1:
+				axis = _toward(p.x, tx)
+				if _mech_open(String(wp.get("mech", ""))):
+					wp_phase = 2
+				elif frame - wp_phase_frame > 40 and on_floor:
+					# 沒撞開：走回起點再衝一次
+					wp_phase = 0
+					trace.retries += 1
+			else:
+				axis = _toward(p.x, tx)
 		"look":
 			look_held = true
 			if frame - wp_start == 70 and shot_dir != "":
@@ -443,6 +613,10 @@ func _autopilot() -> void:
 		Input.action_press("look_down")
 	else:
 		Input.action_release("look_down")
+	if interact_held:
+		Input.action_press("interact")
+	else:
+		Input.action_release("interact")
 	if _arrived(act, p, tx, ty, on_floor):
 		_next_wp()
 	elif frame - wp_start > WP_TIMEOUT:
@@ -458,10 +632,20 @@ func _release_moves() -> void:
 	Input.action_release("move_right")
 
 
+func _mech_open(id: String) -> bool:
+	return id != "" and level.is_open(id)
+
+
 func _arrived(act: String, p: Vector2, tx: float, ty: float, on_floor: bool) -> bool:
 	match act:
 		"look":
 			return frame - wp_start > 80
+		"hazard":
+			return wp_phase == 1 and on_floor and frame - hazard_frame_at > 20
+		"interact":
+			return _mech_open(String(wp.get("mech", ""))) and on_floor
+		"dash":
+			return wp_phase == 2 and on_floor and absf(p.x - tx) < 14.0 and absf(p.y - ty) < 8.0
 		"walk":
 			return on_floor and absf(p.x - tx) < 10.0 and absf(p.y - ty) < 8.0
 		"drop":
@@ -479,11 +663,14 @@ func _map_step() -> void:
 	var t := frame - wp_start
 	if t == 1:
 		_open_map(false)
-		_due(frame + 12, "map_graybox")
+		_due(frame + 12, "map_" + map.area)
 	elif t == 20:
-		map_screen.hover = "gb_shaft"
+		map_screen.hover = "gb_shaft" if route_def.is_empty() else String(route_def.get("map_hover", ""))
 		map_screen.queue_redraw()
 		_due(frame + 6, "map_hover")
+	elif t == 34 and not route_def.is_empty():
+		map_screen.close()
+		_next_wp()
 	elif t == 34:
 		var n1 := RoomMap.for_night(0)
 		var ids := n1.ids()
@@ -512,8 +699,51 @@ func _process(_delta: float) -> void:
 		image.save_png("%s/f_%04d.png" % [shot_dir, frame])
 
 
+## 全城切片：照路線的 checks 判斷（all_rooms、rooms、min_slides、min_fades、min_drops、hazard_resets、revisit、flags、map）
+func route_ok(seen: Array) -> Array:
+	var bad: Array = []
+	var c: Dictionary = route_def.get("checks", {})
+	if not data_errors.is_empty():
+		bad.append("data")
+	if int(trace.skips) != 0:
+		bad.append("skips")
+	if route_done_at < 0:
+		bad.append("not_done")
+	if int(trace.cam_out) != 0:
+		bad.append("cam_out")
+	if int(trace.bright) != 0:
+		bad.append("bright")
+	if bool(c.get("all_rooms", false)) and seen.size() != map.rooms.size():
+		bad.append("rooms %d/%d" % [seen.size(), map.rooms.size()])
+	for id in c.get("rooms", []):
+		if not seen.has(String(id)):
+			bad.append("room " + String(id))
+	for key in ["slides", "fades", "drops"]:
+		if int(trace[key]) < int(c.get("min_" + key, 0)):
+			bad.append("%s %d < %d" % [key, int(trace[key]), int(c.get("min_" + key, 0))])
+	if c.has("hazard_resets") and int(trace.hazard_resets) != int(c.hazard_resets):
+		bad.append("hazard_resets %d" % int(trace.hazard_resets))
+	for id in c.get("revisit", []):
+		if int(trace.entries.get(String(id), 0)) < 2:
+			bad.append("revisit " + String(id))
+	for f in c.get("flags", []):
+		if not flags.has(String(f)):
+			bad.append("flag " + String(f))
+	if bool(c.get("map", false)) and (int(trace.map_opened) < 1 or int(trace.map_closed) < 1):
+		bad.append("map")
+	return bad
+
+
 func _print_trace() -> void:
 	var seen := Explore.seen(map.area)
+	if not route_def.is_empty():
+		var bad := route_ok(seen)
+		print("ROUTE_TRACE %s %s/%s rooms %d/%d skips %d slides %d fades %d drops %d retries %d hazards %d opened %s cam_out %d bright %d hp %d done %s %s" % [
+			"ok" if bad.is_empty() else "bad", map.area, route_name, seen.size(), map.rooms.size(), int(trace.skips), int(trace.slides),
+			int(trace.fades), int(trace.drops), int(trace.retries), int(trace.hazard_resets), trace.opened, int(trace.cam_out),
+			int(trace.bright), player.health, route_done_at >= 0, bad])
+		print("ROUTE_SEEN ", seen, " entries ", trace.entries, " player ", player.global_position, " flags ", flags.keys())
+		return
 	var revisit := int(trace.entries.get("gb_shaft", 0)) >= 2 and int(trace.entries.get("gb_hall", 0)) >= 2
 	var ok: bool = data_errors.is_empty() and seen.size() == map.rooms.size() and int(trace.skips) == 0 \
 		and route_done_at >= 0 and revisit and int(trace.drops) >= 4 and int(trace.fades) >= 1 and int(trace.slides) >= 4 \

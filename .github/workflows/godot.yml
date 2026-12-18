@@ -5,7 +5,8 @@ name: Godot build
 
 on:
   push:
-    branches: [main, "claude/**"]
+    # claude/city-* 是全城切片的工作分支，跑比較快的 godot-quick.yml（合回 sprint 分支時再跑完整的這個）
+    branches: [main, "claude/**", "!claude/city-*"]
     paths: ["godot/**", ".github/workflows/godot.yml", ".github/scripts/**"]
   pull_request:
     paths: ["godot/**", ".github/workflows/godot.yml", ".github/scripts/**"]
@@ -115,6 +116,25 @@ jobs:
           timeout 180 godot --headless --path godot --fixed-fps 60 res://rooms.tscn -- --smoke-frames=7200 2>&1 | tee rooms.log | grep -E "ROUTE|ROOM|ROOMS_DATA|DROP|SCRIPT ERROR|Parse Error" || true
           if grep -E "SCRIPT ERROR|Parse Error|Failed to load script" rooms.log; then exit 1; fi
           grep -q "ROUTE_TRACE ok" rooms.log
+
+      - name: 全城切片（城門區 17 間＋鏡市 2 間）：main 走過 19 間、碰一次荊棘、開四個機關、開關地圖；low 走活門那條
+        run: |
+          set -o pipefail
+          for route in main low; do
+            timeout 420 godot --headless --path godot --fixed-fps 60 res://rooms.tscn -- --smoke-frames=16000 --rooms=city --route=$route 2>&1 | tee city_$route.log | grep -E "ROUTE|ROOM_ENTER|ROOMS_DATA|HAZARD|MECH|SCRIPT ERROR|Parse Error" || true
+            if grep -E "SCRIPT ERROR|Parse Error|Failed to load script" city_$route.log; then exit 1; fi
+            grep -q "ROUTE_TRACE ok" city_$route.log
+          done
+
+      - name: 全城切片截圖（每間第一次進去拍一張，失敗不擋建置）
+        continue-on-error: true
+        run: |
+          set -o pipefail
+          python3 -m pip install --quiet pillow
+          mkdir -p "$PWD/shots_city"
+          timeout 600 xvfb-run -a -s "-screen 0 1280x720x24" godot --path godot --rendering-driver opengl3 --fixed-fps 60 res://rooms.tscn -- --smoke-frames=16000 --rooms=city --route=main "--shot-dir=$PWD/shots_city" 2>&1 | grep -E "ROUTE|SCRIPT ERROR|Parse Error" || true
+          ls shots_city
+          python3 .github/scripts/shots_montage.py shots_city city-
 
       - name: 房間灰盒截圖（失敗不擋建置）
         continue-on-error: true

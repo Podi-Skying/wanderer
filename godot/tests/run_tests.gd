@@ -112,6 +112,9 @@ func _init() -> void:
 	_run("房間鏡頭：夾在房間裡、垂直跟隨、看上看下、滑動換房、淡出淡入只變暗、房間暗度不比七夜亮", _test_room_camera)
 	_run("探索記錄、存檔第 3 版：進房記一次、存讀一樣；第 2 版、第 1 版舊檔轉得過來、繼續旅程還在、備份", _test_explore_save_v3)
 	_run("往下穿平台、貼牆判定、地圖畫面排版（不重疊、在框裡）、新檔不用程式畫的幾何圖形、操作說明放得下、字型不缺字", _test_rooms_ui)
+	_run("全城切片資料：城門區 17 間＋鏡市 2 間、資料檢查全過、走得到每一間也都走得回營地（不卡死）、沒有影偶突進只差倉庫和鏡市", _test_city_slice_data)
+	_run("全城切片路線：main 走過 19 間、low 走活門那條；每一跳跳得上去、往下的洞至少 240 寬、燈臺和起點離危險區 80 px 以上", _test_city_slice_routes)
+	_run("危險區和機關：深流沙有沙行不算、水有星潛不算、扣 18；機關打開給旗標、條件 a+b、壞資料抓得到；鐵柵站對邊夠近才開；圖的擺法", _test_city_hazards_mechs)
 	print("")
 	print("通過 %d 項，失敗 %d 項" % [passes, failures])
 	quit(1 if failures > 0 else 0)
@@ -4433,3 +4436,167 @@ func _test_rooms_ui() -> void:
 			if ch.unicode_at(0) >= 0x20 and font != null and not font.has_char(ch.unicode_at(0)):
 				missing[ch] = true
 	check(font != null and missing.is_empty(), "地圖字型缺字：%s" % "".join(missing.keys()))
+
+
+## ---- sprint4 全城切片（城門區 17 間＋鏡市 2 間）----
+
+const CITY_IDS := ["G01", "G02", "G03", "G04", "G05", "G06", "G07", "G08", "G09", "G10", "G11", "G12", "G13", "G14", "G15",
+	"G18", "G19", "M01", "M12"]
+const CITY_START_ABILITIES := ["mistStep", "sandWalk"]
+
+
+func _test_city_slice_data() -> void:
+	var m := RoomMap.load_file("res://data/rooms/city.json")
+	check(m.load_errors.is_empty(), "讀得進來：%s" % [m.load_errors])
+	var errors := m.validate()
+	check(errors.is_empty(), "資料檢查全過：%s" % [errors])
+	check(m.area == "city" and m.rooms.size() == 19, "19 間（%d）" % m.rooms.size())
+	for id in CITY_IDS:
+		check(m.by_id.has(id), "有 %s" % id)
+	for id in ["G16", "G17", "W11", "M02", "M13"]:
+		check(not m.by_id.has(id), "%s 這次不開" % id)
+	# 不卡死：開機關、拿事件旗標之後，從營地走得到每一間，每一間也都走得回營地
+	var full: Array = CITY_START_ABILITIES + ["puppetThrust"]
+	var c := m.closure("G01", full)
+	check((c.rooms as Dictionary).size() == 19, "從營地走得到每一間（%d）" % (c.rooms as Dictionary).size())
+	for id in CITY_IDS:
+		check(m.reachable(id, full, c.flags).has("G01"), "%s 走得回營地" % id)
+	for f in ["S1", "S2", "hatch", "g04_crack", "g14_crack", "boss_door", "boss_down", "ross_warned"]:
+		check((c.flags as Dictionary).has(f), "拿得到旗標 %s" % f)
+	# 還沒有影偶突進（第三夜頭目前）：只差倉庫和鏡市兩間；從走得到的每一間也都回得去
+	var c2 := m.closure("G01", CITY_START_ABILITIES)
+	var missing: Array = []
+	for id in CITY_IDS:
+		if not (c2.rooms as Dictionary).has(id):
+			missing.append(id)
+	missing.sort()
+	check(missing == ["G15", "M01", "M12"], "沒有影偶突進時走不到的：%s" % [missing])
+	for id in c2.rooms:
+		check(m.reachable(String(id), CITY_START_ABILITIES, c2.flags).has("G01"), "沒有影偶突進時 %s 也回得去" % id)
+	# 沒有霧行上不了城牆
+	check(not m.closure("G01", ["sandWalk", "puppetThrust"]).rooms.has("G05"), "沒有霧行上不了城牆頂")
+	# 單向：跳下落沙井回不去（要墨線）；活門往下掉回不去
+	check(String(m.exit_between("G05", "G06").kind) == "one_way" and String(m.exit_between("G06", "G05").requires) == "inkLine", "落沙井單向，回去要墨線")
+	check(String(m.exit_between("G03", "G08").kind) == "one_way_down" and m.exit_between("G08", "G03").is_empty(), "活門往下掉回不去")
+	check(String(m.exit_between("G14", "M01").transition) == "fade", "進鏡市淡出淡入")
+	# 字型不缺字
+	var font := DialogueBox.ui_font()
+	var miss := {}
+	for text in [m.title] + m.rooms.map(func(r): return String(r.name)):
+		for ch in String(text):
+			if ch.unicode_at(0) >= 0x20 and font != null and not font.has_char(ch.unicode_at(0)):
+				miss[ch] = true
+	check(font != null and miss.is_empty(), "房間名字型缺字：%s" % "".join(miss.keys()))
+
+
+func _test_city_slice_routes() -> void:
+	var m := RoomMap.load_file("res://data/rooms/city.json")
+	check(m.routes.has("main") and m.routes.has("low"), "有 main、low 兩條路線")
+	for key in m.routes:
+		var rd: Dictionary = m.routes[key]
+		var x := float((rd.start.pos as Vector2).x)
+		var y := float((rd.start.pos as Vector2).y)
+		var visited := {String(rd.start.room): true}
+		for step in rd.steps:
+			var act := String(step.get("act", "walk"))
+			var tx := float(step.get("x", x))
+			var ty := float(step.get("y", y))
+			var fx := float(step.get("from_x", x))
+			if act == "jump":
+				check(y - ty <= 110.0 and absf(tx - fx) <= 200.0, "%s 單跳 %s：高 %d 寬 %d" % [key, step.get("note", ""), y - ty, absf(tx - fx)])
+			elif act == "jump_dash":
+				check(y - ty <= 110.0 and absf(tx - fx) <= 400.0, "%s 跳起閃避 %s：高 %d 寬 %d" % [key, step.get("note", ""), y - ty, absf(tx - fx)])
+			elif act == "drop" or act == "fall":
+				check(ty > y, "%s 往下 %s" % [key, step.get("note", "")])
+			elif act in ["interact", "dash"]:
+				var found := false
+				for mm in m.all_mechs():
+					found = found or String(mm.id) == String(step.get("mech", ""))
+				check(found, "%s 的 %s 指到存在的機關 %s" % [key, act, step.get("mech", "")])
+			if act in ["walk", "fall", "jump", "jump_dash", "drop", "interact", "dash", "hazard"]:
+				check(not m.point_in_solid(Vector2(tx, ty - 10.0)), "%s 路點不在牆裡：%s" % [key, step])
+				var rid := m.room_at(Vector2(tx, ty - 32.0))
+				check(rid != "", "%s 路點在房間裡：%s" % [key, step])
+				visited[rid] = true
+				x = tx
+				y = ty
+		if key == "main":
+			check(visited.size() == 19, "main 走過 19 間（%d）" % visited.size())
+			check(String(rd.steps[rd.steps.size() - 1].get("act", "")) == "map", "main 最後打開地圖")
+		var checks: Dictionary = rd.checks
+		check(checks.has("hazard_resets"), "%s 有寫要碰幾次危險區" % key)
+	# 往下的洞（上下出口）至少 240 寬：掉得下去、從下面爬得上來
+	for r in m.rooms:
+		for e in r.exits:
+			if String(e.side) in ["top", "bottom"]:
+				check((e.span as Vector2).y - (e.span as Vector2).x >= 240.0, "%s → %s 的洞寬 %d" % [r.id, e.to, (e.span as Vector2).y - (e.span as Vector2).x])
+	# 燈臺、起點離危險區 80 px 以上（validate 也檢查；這裡再算一次）
+	for lamp in m.all_lamps():
+		check(not m.near_hazard(lamp.pos, RoomMap.HAZARD_CLEAR), "燈臺 %s 附近沒有危險區" % lamp.id)
+	for key in m.routes:
+		check(not m.near_hazard(m.routes[key].start.pos, RoomMap.HAZARD_CLEAR), "%s 起點附近沒有危險區" % key)
+	# 豎井爬得上去：每間豎井（城牆、西水道、豎坑、地窖）相鄰兩階高差 ≤ 110
+	for id in ["G04", "G09", "G11", "M12"]:
+		var ys: Array = []
+		for l in m.get_room(id).ledges:
+			if not ys.has((l as Rect2).position.y):
+				ys.append((l as Rect2).position.y)
+		ys.sort()
+		for i in range(1, ys.size()):
+			check(float(ys[i]) - float(ys[i - 1]) <= 110.0, "%s 平台高差 %d" % [id, float(ys[i]) - float(ys[i - 1])])
+
+
+func _test_city_hazards_mechs() -> void:
+	check(RoomMap.HAZARD_DAMAGE == 18, "碰到危險區扣 18")
+	check(not RoomMap.hazard_active("deep_sand", ["sandWalk"]) and RoomMap.hazard_active("deep_sand", []), "深流沙：有沙行不算")
+	check(not RoomMap.hazard_active("water", ["starDive"]) and RoomMap.hazard_active("water", ["sandWalk"]), "積水：有星潛不算")
+	check(RoomMap.hazard_active("spikes", Journey.ABILITIES.keys()) and RoomMap.hazard_active("pit", Journey.ABILITIES.keys()), "荊棘、坑什麼能力都算")
+	check(RoomMap.requirement_met("puppetThrust+flag:x", ["puppetThrust"], {"x": true}) and not RoomMap.requirement_met("puppetThrust+flag:x", ["puppetThrust"]), "條件 a+b 要全部滿足")
+	var m := RoomMap.load_file("res://data/rooms/city.json")
+	var by := {}
+	for mm in m.all_mechs():
+		by[String(mm.id)] = mm
+	check(String(by.S1.from) == "G09" and String(by.S1.side) == "below", "S1 從西水道下面開")
+	check(String(by.S2.from) == "M12" and String(by.S2.side) == "right", "S2 從鏡市地窖那一側開")
+	check(String(by.g04_crack.requires) == "puppetThrust" and String(by.g14_crack.requires) == "puppetThrust", "裂牆要影偶突進")
+	check(String(by.hatch.requires) == "flag:ross_warned", "活門要先聽過羅斯提醒")
+	check(String(by.boss_door.requires) == "flag:boss_down", "頭目門打倒頭目才開")
+	# 機關沒打開前擋路（是實心的）：出口條件寫著那個機關的旗標
+	check(String(m.exit_between("G04", "G15").requires) == "flag:g04_crack" and String(m.exit_between("G19", "M12").requires) == "flag:S2", "出口要機關打開")
+	# 壞資料抓得到：危險區超出房間、機關種類不認得、旗標沒有來源、燈臺貼著危險區
+	var bad := RoomMap.from_dict({"format": 1, "area": "bad", "rooms": [
+		{"id": "a", "cell": [0, 0], "size": [1, 1], "solids": [[0, 600, 1080, 120]],
+			"hazards": [{"kind": "spikes", "rect": [1000, 570, 200, 30]}, {"kind": "lava", "rect": [100, 570, 50, 30]}],
+			"lamps": [{"id": "l", "x": 90, "y": 600}],
+			"mechanisms": [{"id": "x", "kind": "door_of_doom", "rect": [500, 400, 40, 230]}],
+			"exits": [{"side": "right", "to": "b", "span": [360, 600], "requires": "flag:nobody"}]},
+		{"id": "b", "cell": [1, 0], "size": [1, 1], "solids": [[1080, 600, 1080, 120]],
+			"exits": [{"side": "left", "to": "a", "span": [360, 600]}]}]})
+	var errs := bad.validate()
+	var text := "\n".join(errs)
+	check(text.contains("危險區") and text.contains("超出房間"), "危險區超出房間抓得到：%s" % [errs])
+	check(text.contains("種類不認得：lava") and text.contains("door_of_doom"), "不認得的種類抓得到")
+	check(text.contains("沒有機關或事件給"), "旗標沒有來源抓得到")
+	check(text.contains("燈臺 l 離危險區"), "燈臺貼著危險區抓得到")
+	check(text.contains("壓到地形"), "機關壓到地形抓得到")
+	# 鐵柵、活門：站在對的那一側、夠近
+	var W = load("res://scripts/room_world.gd")
+	var reach := float(W.get_script_constant_map().INTERACT_RANGE)
+	var grate := Rect2(2300, 600, 240, 20)
+	check(W.call("_side_ok", "below", Vector2(2500, 668), grate) and not W.call("_side_ok", "below", Vector2(2500, 568), grate), "S1 要在下面")
+	check(float(W.call("_dist_to_rect", Vector2(2500, 668), grate)) <= reach and float(W.call("_dist_to_rect", Vector2(2500, 900), grate)) > reach, "要站得夠近")
+	# 圖的擺法：深流沙的沙帶蓋過危險區、積水的水寬等於危險區、燈光在燈頭（地面上方）
+	var qm := NightLevel.read_mech_meta()
+	var sand := Rect2(3400, 590, 500, 10)
+	var sl := RoomLevel.sand_layout(qm.quicksand_wide, sand)
+	var band: Array = qm.quicksand_wide.band_x
+	check(sl.pos.x + float(band[0]) * float(sl.k) <= sand.position.x and sl.pos.x + float(band[1]) * float(sl.k) >= sand.end.x, "沙帶蓋過整段深流沙")
+	check(float(sl.k) <= 1.0, "沙圖不放大")
+	var water := Rect2(15220, 1210, 300, 50)
+	var wl := RoomLevel.water_layout(qm.ink_pool, water)
+	var wx: Array = qm.ink_pool.water_x
+	check(absf(wl.pos.x + float(wx[0]) * float(wl.k) - water.position.x) < 1.0 and absf(wl.pos.x + float(wx[1]) * float(wl.k) - water.end.x) < 1.0, "水寬對齊坑寬")
+	var lamp_meta: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://assets/environment/sandgate/sandgate.json")).lamp_lit
+	var gp := RoomLevel.lamp_glow_point(lamp_meta, Vector2(1300, 600))
+	check(gp.y < 600.0 - 60.0 and absf(gp.x - 1300.0) < 80.0, "燈光在燈頭（%s）" % gp)
+	check(RoomLevel.LAMP_ENERGY <= 0.6, "燈臺的燈不過亮")
