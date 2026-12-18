@@ -2525,7 +2525,7 @@ func _npc_autopilot(frame: int) -> void:
 		for doll in enemies:
 			if doll.alive():
 				doll.brain.shell_intact = false
-				_hit_doll(doll, doll.brain.health + 999, 0.0)
+				_hit_doll(doll, doll.brain.health + 999, "light")
 		for moth in moths:
 			if moth.alive():
 				moth.damage(99999, now)
