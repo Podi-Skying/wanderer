@@ -1,6 +1,6 @@
-# 生圖卡（ChatGPT 寫提示詞 → Gemini 生圖）
+# ChatGPT 生圖卡
 
-2026-12-18 起：ChatGPT 依 Gemini 的素材規格寫好 `[提示詞]`，Claude 整理成這張卡，貼給 Gemini 生圖。一張卡只做一個素材編號，可以一次貼多張卡。
+2026-12-18 起：ChatGPT 依 Gemini 的素材規格寫好 `[提示詞]`，也由 ChatGPT 照這張卡生圖（Gemini 試做畫風不符）。一張卡只做一個素材編號；同一批在同一個對話裡生，先生一張定調。
 
 ```
 [素材編號] ENM-sloth-idle-v01
@@ -9,7 +9,7 @@
 (ChatGPT 寫的英文提示詞，原樣貼上)
 [硬性要求]
 - Background: flat solid gray #808080, no gradient, no floor shadow
-- Hand-painted dark fairytale storybook style, soft brush strokes, no black outlines, not flat vector
+- ART STYLE: dark gothic fantasy 2D side-scrolling game art, hand-drawn with fine, thin, slightly sketchy dark ink linework and light cross-hatching over muted gouache and watercolor washes. Heavily desaturated: ash grey, bone white, charcoal, cold slate teal, green-black shadows; colour only as tiny accents (dim amber lantern glow, faded dark crimson). Not pixel art, not 3D, not glossy, not cartoon, no thick outlines
 - Every frame fully inside the canvas with wide empty gaps between frames, nothing overlapping or cropped
 - Same character design in every frame
 [檔名] Save the images as ENM-sloth-idle-v01-a.png ... -d.png
