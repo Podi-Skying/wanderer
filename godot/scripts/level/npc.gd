@@ -1,8 +1,8 @@
 class_name Npc
 extends Node2D
-## 村民和守夜人站在關卡裡的樣子。圖在 res://assets/npc/<key>.png（腳底在圖的底邊中央、面朝左）；
+## 村民和守夜人站在關卡裡的樣子。圖在 res://assets/npc/<key>.webp（腳底在圖的底邊中央、面朝左）；
 ## 還沒有圖時畫一個披斗篷的剪影，頭頂有小提示。
-## 七罪 v1：劇本 npcs 表裡的人用自己的 id（以後有 <id>.png 就換上），還沒有圖時用表裡的 art 那張暫代；
+## 七罪 v1：劇本 npcs 表裡的人用自己的 id（以後有 <id>.webp 就換上），還沒有圖時用表裡的 art 那張暫代；
 ## 可攻擊的人被打到時縮身抖一下（6 px、120 ms），第三下往遠離白貓的方向跑出畫面。
 
 const NPC_DIR := "res://assets/npc/"
@@ -28,15 +28,15 @@ var flee_speed := 0.0
 var flee_dir := 1.0
 
 
-## art：還沒有 <key>.png 時用哪一張（第一夜 key 就是 art）；h：畫出來的高度（-1 照 HEIGHTS）
+## art：還沒有 <key>.webp 時用哪一張（第一夜 key 就是 art）；h：畫出來的高度（-1 照 HEIGHTS）
 func setup(npc_key: String, x: float, ground: float, art: String = "", h: float = -1.0) -> void:
 	key = npc_key
 	id = npc_key
 	position = Vector2(x, ground)
 	z_index = -2
-	var path := NPC_DIR + key + ".png"
+	var path := NPC_DIR + key + ".webp"
 	if not ResourceLoader.exists(path) and art != "":
-		path = NPC_DIR + art + ".png"
+		path = NPC_DIR + art + ".webp"
 	var look := art if art != "" else key
 	height = h if h > 0.0 else float(HEIGHTS.get(look, 120.0))
 	if ResourceLoader.exists(path):

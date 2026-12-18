@@ -6,7 +6,7 @@ extends Node2D
 ## AnimationPlayer 用手動推進，只在 update_pose(now) 時往前走，所以打擊停頓時動畫也一起停。
 ## 換動作的過渡交給 AnimationPlayer 自己的混合。腳底中心就是這個節點的原點。
 
-const ATLAS_PATH := "res://assets/characters/cat/cat-parts.png"
+const ATLAS_PATH := "res://assets/characters/cat/cat-parts.webp"
 const FRAMES_PATH := "res://assets/characters/cat/cat-parts.json"
 ## 後側手腳的顏色（美術 sprint3-art-cat A6）：乘 0.76、偏一點冷。原本 #A4A4B2（乘 0.64）白毛變中灰、靴子近黑，
 ## 讀起來像另一種材質；改淡後是「在後面、比較暗」
@@ -179,10 +179,6 @@ func set_flash(amount: float) -> void:
 		return
 	_flash_amount = amount
 	_flash_mat.set_shader_parameter("amount", amount)
-
-
-func flash_amount() -> float:
-	return _flash_amount
 
 
 func has_lantern_out_art() -> bool:

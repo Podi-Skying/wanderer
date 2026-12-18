@@ -23,9 +23,9 @@ static func cast(story: Dictionary) -> Array:
 
 
 static func npc_half_w(id: String, art: String, h: float) -> float:
-	var path := NPC_DIR + id + ".png"
+	var path := NPC_DIR + id + ".webp"
 	if not ResourceLoader.exists(path):
-		path = NPC_DIR + art + ".png"
+		path = NPC_DIR + art + ".webp"
 	if not ResourceLoader.exists(path):
 		# 沒有圖的剪影：斗篷最寬 0.44 倍身高
 		return h * 0.22

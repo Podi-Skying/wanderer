@@ -11,8 +11,8 @@ extends Control
 
 signal closed
 
-const SLOT := "res://assets/ui/slot.png"
-const CHARM := "res://assets/ui/panels/star_charm.png"
+const SLOT := "res://assets/ui/slot.webp"
+const CHARM := "res://assets/ui/panels/star_charm.webp"
 ## slot.png 128×125：四角（含菱形）切 36 px
 const SLOT_CORNER := 36.0
 ## 框在地圖上的角大小（原圖角 36 × 這個倍數）

@@ -468,7 +468,7 @@ func respawn(x: float, now: float) -> void:
 
 func _make_sheet_sprite() -> Sprite2D:
 	var sprite := Sprite2D.new()
-	sprite.texture = load(PlayerDeath.SHEET_PNG)
+	sprite.texture = load(PlayerDeath.SHEET_PATH)
 	sprite.centered = false
 	sprite.region_enabled = true
 	sprite.visible = false

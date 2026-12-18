@@ -26,7 +26,7 @@ const FALL_SINGLE := "single"
 const FALL_POSE := "pose"
 const FALL_ART := "fall_art"
 
-## rock_chips.png（405×277）裡單顆石頭的框（原圖像素 x, y, w, h）。
+## rock_chips.webp（405×277）裡單顆石頭的框（原圖像素 x, y, w, h）。
 ## 美術總監給的框（A2）R1 下緣切到石頭 5 px、R2 左上切到 1–2 px；這裡改成每顆石頭不透明區（alpha > 40）外擴 3 px
 const ROCK_PIECES := [
 	Rect2(159, 26, 95, 96),   # R1 大塊帶苔蘚
@@ -38,7 +38,7 @@ const ROCK_PIECES := [
 ]
 const ROCK_SCALES := [0.42, 0.42, 0.32, 0.32, 0.25, 0.25]
 const ROCK_TINT := Color(0.86, 0.86, 0.82)
-## straw_scraps.png（487×344）裡的稻草和面具碎片（A4）；中間那塊正面大面具不用（和草偶側面灰木面具對不上）。
+## straw_scraps.webp（487×344）裡的稻草和面具碎片（A4）；中間那塊正面大面具不用（和草偶側面灰木面具對不上）。
 ## 同樣是不透明區外擴 3 px
 const STRAW_PIECES := [
 	Rect2(161, 195, 71, 60),  # S1 三角形面具碎片

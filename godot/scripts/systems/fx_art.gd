@@ -6,8 +6,6 @@ extends RefCounted
 
 const FX_DIR := "res://assets/fx/"
 const GATE_DIR := "res://assets/environment/gate/"
-## 縮小到這個比例以下的圖開 mipmap 取樣，不然會閃爍、鋸齒
-const MIPMAP_BELOW := 0.5
 
 static var _meta: Dictionary = {}
 static var _tex: Dictionary = {}
@@ -27,9 +25,9 @@ static func _ensure() -> void:
 			continue
 		for key in parsed:
 			_meta[key] = parsed[key]
-			var png: String = dir + key + ".png"
-			if ResourceLoader.exists(png):
-				_tex[key] = load(png)
+			var path: String = dir + key + ".webp"
+			if ResourceLoader.exists(path):
+				_tex[key] = load(path)
 
 
 static func has(key: String) -> bool:

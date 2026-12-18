@@ -9,8 +9,8 @@
 		{
 			"id": "gb_entry", "name": "入口", "cell": [0, 0], "size": [1, 1], "camera": "follow", "darkness": 0.58,
 			"bg": [
-				{"art": "far/night3.jpg", "scroll": [0.15, 0.0], "z": -20},
-				{"art": "mid.png", "scroll": [0.4, 0.0], "z": -19, "tint": [0.55, 0.5, 0.45], "alpha": 0.7}
+				{"art": "far/night3.webp", "scroll": [0.15, 0.0], "z": -20},
+				{"art": "mid.webp", "scroll": [0.4, 0.0], "z": -19, "tint": [0.55, 0.5, 0.45], "alpha": 0.7}
 			],
 			"solids": [[0, 600, 1080, 120], [0, 120, 40, 480]],
 			"exits": [{"side": "right", "to": "gb_hall", "span": [120, 600]}]
@@ -18,8 +18,8 @@
 		{
 			"id": "gb_hall", "name": "大廳", "cell": [1, 0], "size": [1, 1], "camera": "follow", "darkness": 0.58,
 			"bg": [
-				{"art": "far/night3.jpg", "scroll": [0.15, 0.0], "z": -20},
-				{"art": "mid.png", "scroll": [0.4, 0.0], "z": -19, "tint": [0.55, 0.5, 0.45], "alpha": 0.7}
+				{"art": "far/night3.webp", "scroll": [0.15, 0.0], "z": -20},
+				{"art": "mid.webp", "scroll": [0.4, 0.0], "z": -19, "tint": [0.55, 0.5, 0.45], "alpha": 0.7}
 			],
 			"solids": [[1080, 600, 1080, 120]],
 			"ledges": [[1500, 500, 240]],
@@ -30,7 +30,7 @@
 		},
 		{
 			"id": "gb_shaft", "name": "豎井", "cell": [2, -1], "size": [1, 2], "camera": "follow", "darkness": 0.66,
-			"bg": [{"art": "far/night3.jpg", "scroll": [0.15, 0.0], "z": -20, "tint": [0.62, 0.62, 0.68]}],
+			"bg": [{"art": "far/night3.webp", "scroll": [0.15, 0.0], "z": -20, "tint": [0.62, 0.62, 0.68]}],
 			"solids": [[2160, 600, 1080, 120], [2160, -480, 40, 960], [2920, 0, 320, 40], [3200, 40, 40, 440]],
 			"ledges": [[2300, 500, 240], [2580, 400, 240], [2880, 300, 200], [2560, 100, 260]],
 			"exits": [
@@ -42,8 +42,8 @@
 		{
 			"id": "gb_roof", "name": "屋頂", "cell": [3, -1], "size": [1, 1], "camera": "follow", "darkness": 0.58,
 			"bg": [
-				{"art": "far/night3.jpg", "scroll": [0.15, 0.0], "z": -20},
-				{"art": "mid.png", "scroll": [0.4, 0.0], "z": -19, "tint": [0.55, 0.5, 0.45], "alpha": 0.7}
+				{"art": "far/night3.webp", "scroll": [0.15, 0.0], "z": -20},
+				{"art": "mid.webp", "scroll": [0.4, 0.0], "z": -19, "tint": [0.55, 0.5, 0.45], "alpha": 0.7}
 			],
 			"solids": [[3240, 0, 600, 120], [4040, 0, 280, 120], [4280, -480, 40, 480]],
 			"exits": [
@@ -53,7 +53,7 @@
 		},
 		{
 			"id": "gb_cellar", "name": "地窖", "cell": [3, 0], "size": [1, 2], "camera": "follow", "darkness": 0.7,
-			"bg": [{"art": "far/night5.jpg", "scroll": [0.15, 0.0], "z": -20, "tint": [0.55, 0.55, 0.62]}],
+			"bg": [{"art": "far/night5.webp", "scroll": [0.15, 0.0], "z": -20, "tint": [0.55, 0.55, 0.62]}],
 			"solids": [[3240, 600, 240, 120], [3240, 720, 40, 480], [3240, 1200, 1080, 120], [4280, 120, 40, 1080]],
 			"ledges": [
 				[3800, 400, 280], [3820, 620, 240], [3820, 840, 240],

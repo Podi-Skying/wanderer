@@ -3,7 +3,7 @@ extends RefCounted
 ## 選單用的美術圖（設計部 menus.md 第 6 節、美術 sprint3-art-lantern-menu 第二節 M1–M8）。
 ## 新圖放進 godot/assets/ui/menu/（或美術交接單寫的 ui/title/、ui/hud/）就會自動換上；切圖的數字寫在 ui/menu/menu.json。
 ## 新圖還沒到時用現有的 UI 圖暫代（不用程式畫的幾何圖形）：
-##   title_bg       → environment/far/night3.jpg（沙城夜景）裁 16:9、壓暗
+##   title_bg       → environment/far/night3.webp（沙城夜景）裁 16:9、壓暗
 ##   menu_panel     → 對話框面板 dialogue_panel 縮小當「標題牌」，選項排在下面（不拉高面板）
 ##   settings_panel → 同上
 ##   selector_arrow → HUD 短條 bar_short 左端的菱形尖端（右箭頭水平翻轉）
@@ -12,29 +12,29 @@ extends RefCounted
 ##   settings_icon  → 能力圓章 ability_4 的外環＋石板底（HUD 用 shader 合成，見 hud.gd），中間程式字型「‖」
 ##   page_turn      → 沒有可借的圖：轉場改成整個畫面淡出淡入
 
-const MENU_DIR := "res://assets/ui/menu/"
 const META_PATH := "res://assets/ui/menu/menu.json"
 ## 每張圖可以放的位置（前面的優先）
 const PATHS := {
-	"title_bg": ["menu/title_bg.jpg", "menu/title_bg.png", "title/title_bg.jpg", "title/title_bg.png"],
-	"page_turn": ["menu/page_turn.png", "title/page_turn.png"],
-	"menu_panel": ["menu/menu_panel.png"],
-	"settings_panel": ["menu/settings_panel.png"],
-	"slider_knob": ["menu/slider_knob.png"],
-	"selector_arrow": ["menu/selector_arrow.png"],
-	"settings_icon": ["menu/settings_icon.png", "hud/settings_icon.png"],
-	"title_flourish": ["menu/title_flourish.png", "title/title_flourish.png"],
+	"title_bg": ["menu/title_bg", "title/title_bg"],
+	"page_turn": ["menu/page_turn", "title/page_turn"],
+	"menu_panel": ["menu/menu_panel"],
+	"settings_panel": ["menu/settings_panel"],
+	"slider_knob": ["menu/slider_knob"],
+	"selector_arrow": ["menu/selector_arrow"],
+	"settings_icon": ["menu/settings_icon", "hud/settings_icon"],
+	"title_flourish": ["menu/title_flourish", "title/title_flourish"],
 }
+const ART_EXTENSIONS := [".webp", ".png", ".jpg"]
 const UI_ROOT := "res://assets/ui/"
 ## 暫代圖
-const STAND_IN_BG := "res://assets/environment/far/night3.jpg"
-## night3.jpg 2172×724：取左邊有月亮的 16:9（1287×724 → 1280×720，幾乎 1:1）
+const STAND_IN_BG := "res://assets/environment/far/night3.webp"
+## night3 2172×724：取左邊有月亮的 16:9（1287×724 → 1280×720，幾乎 1:1）
 const STAND_IN_BG_SRC := Rect2(0, 0, 1287, 724)
 const STAND_IN_BG_TINT := Color(0.62, 0.62, 0.68)
-const BAR_SHORT := "res://assets/ui/bar_short.png"
+const BAR_SHORT := "res://assets/ui/bar_short.webp"
 ## bar_short 左端的菱形尖端（frames.json：左端 0–30）
 const ARROW_SRC := Rect2(0, 0, 30, 36)
-const CHOICE_HIGHLIGHT := "res://assets/ui/panels/choice_highlight.png"
+const CHOICE_HIGHLIGHT := "res://assets/ui/panels/choice_highlight.webp"
 ## choice_highlight 左邊的菱形（panels.json diamond_x 40–112，看得到的 y 24–98）
 const KNOB_SRC := Rect2(40, 24, 72, 74)
 
@@ -46,8 +46,9 @@ static var _meta_read := false
 ## 新圖的路徑（沒有回傳 ""）
 static func path_of(key: String) -> String:
 	for rel in PATHS.get(key, []):
-		if ResourceLoader.exists(UI_ROOT + rel):
-			return UI_ROOT + rel
+		for ext in ART_EXTENSIONS:
+			if ResourceLoader.exists(UI_ROOT + rel + ext):
+				return UI_ROOT + rel + ext
 	return ""
 
 
@@ -157,7 +158,7 @@ const OPAQUE_PASSES := 3
 
 static func draw_plaque(c: CanvasItem, dest: Rect2, k: float, alpha: float = 1.0, opaque: bool = false) -> void:
 	var meta := DialogueBox.panel_meta()
-	var t := load_path(DialogueBox.PANEL_DIR + "dialogue_panel.png")
+	var t := load_path(DialogueBox.PANEL_DIR + "dialogue_panel.webp")
 	if t == null or not meta.has("dialogue_panel"):
 		return
 	var cells := DialogueBox.five_slice_cells(meta.dialogue_panel, dest, k)

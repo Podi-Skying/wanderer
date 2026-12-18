@@ -9,7 +9,7 @@ extends CanvasLayer
 ## 台詞換行（#32）：自己以字為單位換行（wrap_text），不靠字型引擎的斷詞——網頁版的文字引擎不會在中文字之間斷行，
 ## 整句會衝出面板右邊。行首不放逗號句號、行尾不放開括號。行數多時面板長高（不分頁），最多 MAX_LINES 行。
 ## 美術圖（任務單 #18，交接單 sprint1-ui-art-to-eng.md）：assets/ui/panels/ 的對話框面板（五段式拉伸）、
-## 頭像框、選項高亮條。頭像圖放在 res://assets/portraits/<key>.png，畫在頭像框底下、圓形遮罩。
+## 頭像框、選項高亮條。頭像圖放在 res://assets/portraits/<key>.webp，畫在頭像框底下、圓形遮罩。
 ## 對話打開時 HUD 的技能欄、提示和字幕隱藏（Hud.dialogue_open），面板不會蓋到它們。
 ## 位置（Sprint 1 QA 複驗 P2：面板蓋住主角下半身）：依主角在畫面上的位置決定放上方或下方——
 ## 主角在畫面下半部（平常都是）時面板放上方（看得到的框離上緣 24 px，多的選項往下長），
@@ -17,6 +17,7 @@ extends CanvasLayer
 ## 選好的那一邊若還是會壓到主角、另一邊不會，就換到另一邊（resolve_top）。
 
 signal closed(talk_id: String)
+signal sound_requested(id: String)
 
 const PORTRAIT_DIR := "res://assets/portraits/"
 const PANEL_DIR := "res://assets/ui/panels/"
@@ -87,6 +88,8 @@ var dialogue: Dialogue
 var selected := 0
 ## 面板現在在上方嗎（_layout_now 依主角位置決定，HUD 讀它收起左上的生命和燈火）
 var top := false
+## 觸控模式：提示改成螢幕按鈕用語，選項不強調鍵盤數字
+var touch_prompt := false
 ## 打開時主角在畫面上的範圍（main.gd 傳進來；沒有就當成照舊放下方）
 var hero_rect := Rect2()
 var opened_at := 0.0
@@ -149,8 +152,8 @@ func _make_layer(painter: Callable) -> Control:
 func _load_art() -> void:
 	_meta = panel_meta()
 	for key in _meta:
-		if ResourceLoader.exists(PANEL_DIR + key + ".png"):
-			_art[key] = load(PANEL_DIR + key + ".png")
+		if ResourceLoader.exists(PANEL_DIR + key + ".webp"):
+			_art[key] = load(PANEL_DIR + key + ".webp")
 
 
 static func panel_meta() -> Dictionary:
@@ -240,17 +243,18 @@ func open(d: Dialogue, now: float, hero: Rect2 = Rect2()) -> void:
 
 ## 每格呼叫一次；回傳對話是否還開著
 func step(now: float) -> bool:
+	var forced := _forced_confirm
+	_forced_confirm = false
 	if not is_open():
 		return false
 	# 每格都讀一次按鍵（記下按住的狀態），之後的防連按才不會把「一直按著」當成新按下
 	var input := {
 		"up": _pressed(["ui_up"]) or _key(KEY_W),
 		"down": _pressed(["ui_down"]) or _key(KEY_S),
-		"confirm": _confirm_pressed() or _forced_confirm,
+		"confirm": _confirm_pressed() or forced,
 		"number": -1,
 		"click": -1,
 	}
-	_forced_confirm = false
 	for i in 4:
 		if _key(KEY_1 + i) and input.number < 0:
 			input.number = i
@@ -264,7 +268,7 @@ func step(now: float) -> bool:
 	return step_with(now, input)
 
 
-## 自動試玩、截圖：下一格當成按了 Enter（E 已經不推進對話）
+## 自動試玩、截圖、觸控確認鍵：下一格當成按了 Enter（E 已經不推進對話）
 func press_confirm() -> void:
 	_forced_confirm = true
 
@@ -367,6 +371,7 @@ func _confirm(now: float) -> void:
 	else:
 		dialogue.choose(clampi(selected, 0, dialogue.choices().size() - 1))
 		selected = 0
+	sound_requested.emit("menu")
 	node_at = now
 	# 下一個節點若有選項，從現在開始算防連按時間
 	_mark_choices(now)
@@ -473,7 +478,7 @@ static func portrait_path(key: String) -> String:
 	for k in [key, base, String(portrait_aliases.get(key, "")), String(portrait_aliases.get(base, ""))]:
 		if k == "":
 			continue
-		var path: String = PORTRAIT_DIR + String(k) + ".png"
+		var path: String = PORTRAIT_DIR + String(k) + ".webp"
 		if ResourceLoader.exists(path):
 			return path
 	return ""
@@ -577,14 +582,14 @@ func _draw_front() -> void:
 	for i in mini(wrapped.size(), MAX_LINES):
 		c.draw_string(font, lay.line + Vector2(0.0, i * line_h), wrapped[i], HORIZONTAL_ALIGNMENT_LEFT, -1, LINE_SIZE, Color(1, 0.96, 0.88))
 	if list.is_empty():
-		c.draw_string(font, lay.more, CONTINUE_HINT, HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color(0.85, 0.8, 0.7, 0.8))
+		c.draw_string(font, lay.more, "確認　繼續 ▶" if touch_prompt else CONTINUE_HINT, HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color(0.85, 0.8, 0.7, 0.8))
 		return
 	for i in list.size():
 		var on := i == selected
 		var center: float = lay.rows[i]
 		if on and _art.has("choice_highlight"):
 			_draw_choice_bar(c, choice_bar(center))
-		var line := choice_label(i, String(list[i].text))
+		var line := String(list[i].text) if touch_prompt else choice_label(i, String(list[i].text))
 		c.draw_string(font, Vector2(TEXT_X, center + 8.0), line, HORIZONTAL_ALIGNMENT_LEFT, -1, choice_font_size(font, line),
 			CHOICE_ON_COLOR if on else CHOICE_OFF_COLOR)
 

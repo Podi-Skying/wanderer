@@ -3,13 +3,13 @@ extends Node2D
 ## 提燈蛾：撲向舉起的燈，不舉燈時在原地繞圈。
 
 ## ChatGPT 畫的六格振翅（朝右）
-const FLAP_PATH := "res://assets/enemies/lantern-moth-flap.png"
+const FLAP_PATH := "res://assets/enemies/lantern-moth-flap.webp"
 const FLAP_FRAMES := 6
 const FLAP_SCALE := 0.42
 const FLAP_MS := 60.0
 static var _flap: Texture2D = null
 var _face := 1.0
-## 燈蛾粉（assets/fx/moth_dust.png）
+## 燈蛾粉（assets/fx/moth_dust.webp）
 const DUST_SCALE := 0.22
 var glow_layer: FxLayer
 

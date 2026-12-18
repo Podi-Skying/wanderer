@@ -40,7 +40,7 @@ func _load_art() -> void:
 	if meta is Dictionary:
 		for key in meta:
 			art_meta[key] = meta[key]
-			art[key] = load(FOREST_DIR + key + ".png")
+			art[key] = load(FOREST_DIR + key + ".webp")
 	if map.art_set == "":
 		return
 	var dir := "res://assets/environment/%s/" % map.art_set
@@ -51,9 +51,9 @@ func _load_art() -> void:
 	if not extra is Dictionary:
 		return
 	for key in extra:
-		if ResourceLoader.exists(dir + key + ".png"):
+		if ResourceLoader.exists(dir + key + ".webp"):
 			art_meta[key] = extra[key]
-			art[key] = load(dir + key + ".png")
+			art[key] = load(dir + key + ".webp")
 
 
 func _add_body(rect: Rect2, layer: int, one_way: bool) -> StaticBody2D:
