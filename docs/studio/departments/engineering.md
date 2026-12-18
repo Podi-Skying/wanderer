@@ -1,6 +1,14 @@
 # 程式開發部規章
 
-**負責人：** 程式代理（Claude）
+**負責人：** 程式代理（Claude，主力）。Summer 依工作單實作指定模組（`inbox/summer/`）。
+
+## 分工與整合
+- 每個 Sprint 開始時，`sprints/sprint-NN.md` 列出檔案歸屬；同一時間一個檔案只有一個 Owner
+- Summer 在 `summer/*` 分支工作，從當期 Sprint 分支開；任務主線審查、跑 CI 後才整合進 Sprint 分支
+- 沒推上分支的改動不審
+- `*.import`、`*.uid` 要進版控（Godot 官方建議），不准加進 .gitignore
+- 原始美術圖不准刪；要壓縮就用匯出設定或把原圖移到 `art/source/`
+- 模組照「先寫測試或驗收條件 → 實作 → 驗證」循環（章程第九節）
 
 ## 範圍
 Godot 4.5 GDScript：主角控制、戰鬥、敵人與頭目 AI、存檔、星辰人格、對話、HUD 邏輯、工具（`godot/tools/`）、測試、CI、網頁版匯出。

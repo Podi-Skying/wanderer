@@ -86,10 +86,10 @@ void fragment() {
 
 var dialogue: Dialogue
 var selected := 0
+## 觸控模式：提示改用觸控按鈕用語，選項不顯示鍵盤數字
+var touch_prompt := false
 ## 面板現在在上方嗎（_layout_now 依主角位置決定，HUD 讀它收起左上的生命和燈火）
 var top := false
-## 觸控模式：提示改成螢幕按鈕用語，選項不強調鍵盤數字
-var touch_prompt := false
 ## 打開時主角在畫面上的範圍（main.gd 傳進來；沒有就當成照舊放下方）
 var hero_rect := Rect2()
 var opened_at := 0.0
@@ -582,7 +582,8 @@ func _draw_front() -> void:
 	for i in mini(wrapped.size(), MAX_LINES):
 		c.draw_string(font, lay.line + Vector2(0.0, i * line_h), wrapped[i], HORIZONTAL_ALIGNMENT_LEFT, -1, LINE_SIZE, Color(1, 0.96, 0.88))
 	if list.is_empty():
-		c.draw_string(font, lay.more, "確認　繼續 ▶" if touch_prompt else CONTINUE_HINT, HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color(0.85, 0.8, 0.7, 0.8))
+		var hint := "點「確認」繼續 ▶" if touch_prompt else CONTINUE_HINT
+		c.draw_string(font, lay.more, hint, HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color(0.85, 0.8, 0.7, 0.8))
 		return
 	for i in list.size():
 		var on := i == selected

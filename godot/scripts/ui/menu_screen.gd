@@ -40,6 +40,8 @@ const ROW_HELP := {
 const LEVELS := ["關", "弱", "標準"]
 const SPEEDS := ["慢", "標準", "快"]
 const SLIDERS := ["master", "sfx", "music"]
+## 音效滑桿試聽的最短間隔（毫秒）
+const SFX_PREVIEW_MS := 160.0
 ## 畫面上其他固定字（測試對照字型有沒有缺字）
 const UI_STRINGS := ["旅途暫歇", "〈 返回", "還原預設值", "已得到的能力", "還沒有得到能力。打倒每一夜的守夜頭目，就會得到新的能力。",
 	"取消", "開", "關", "動作", "鍵盤", "手把", "%d／2", "Enter 選擇　Esc 返回", "A 選擇　B 返回", "Esc 繼續　・　Enter 選擇", "Start 繼續　・　A 選擇"]
@@ -509,13 +511,20 @@ func set_slider(key: String, v: int) -> void:
 	_mark_dirty()
 
 
-## 音效滑桿改值時試聽一次（menus.md 3.2）；按住連續改值時最多每 160 ms 播一次。
+## 音效滑桿改值時試聽一次（menus.md 3.2）；按住、拖動連續改值時最多每 160 ms 播一次。
 func _play_slider_preview(key: String) -> void:
+	var cue := preview_at(key, now_ms())
+	if cue != "":
+		sound_requested.emit(cue)
+
+
+## 純邏輯：這一刻該不該播試聽音效；該播就更新上次時間並回傳音效名，不該播回傳 ""
+func preview_at(key: String, at_ms: float) -> String:
 	var cue := preview_sound_for(key)
-	if cue == "" or now_ms() - _sfx_preview_ms < 160.0:
-		return
-	_sfx_preview_ms = now_ms()
-	sound_requested.emit(cue)
+	if cue == "" or at_ms - _sfx_preview_ms < SFX_PREVIEW_MS:
+		return ""
+	_sfx_preview_ms = at_ms
+	return cue
 
 
 static func preview_sound_for(key: String) -> String:
@@ -567,6 +576,8 @@ func _gui_input(event: InputEvent) -> void:
 	if locked or closing_ms >= 0.0:
 		return
 	if event is InputEventMouseMotion:
+		if _press_target.begins_with("track:") and (event.button_mask & MOUSE_BUTTON_MASK_LEFT) != 0:
+			_drag_slider(_press_target.substr(6), event.position.x)
 		var target := _target_at(event.position)
 		if _press_target.begins_with("track:") and (event.button_mask & MOUSE_BUTTON_MASK_LEFT) != 0:
 			_drag_slider(_press_target.substr(6), event.position.x)
