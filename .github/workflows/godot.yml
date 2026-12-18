@@ -109,6 +109,23 @@ jobs:
           # 12/18：三罪最重的第六夜要走完（上一輪是自動試玩爬不上 2800 的蓮花石台，不是懲罰卡關）
           grep -q "SMOKE_OK.*finished true" smoke_s6.log
 
+      - name: 房間灰盒（sprint4 整座城地圖的底層）：自動走過入口、大廳、豎井、屋頂、地窖再走回來，開關地圖
+        run: |
+          set -o pipefail
+          timeout 180 godot --headless --path godot --fixed-fps 60 res://rooms.tscn -- --smoke-frames=7200 2>&1 | tee rooms.log | grep -E "ROUTE|ROOM|ROOMS_DATA|SCRIPT ERROR|Parse Error" || true
+          if grep -E "SCRIPT ERROR|Parse Error|Failed to load script" rooms.log; then exit 1; fi
+          grep -q "ROUTE_TRACE ok" rooms.log
+
+      - name: 房間灰盒截圖（失敗不擋建置）
+        continue-on-error: true
+        run: |
+          set -o pipefail
+          python3 -m pip install --quiet pillow
+          mkdir -p "$PWD/shots_rooms"
+          timeout 300 xvfb-run -a -s "-screen 0 1280x720x24" godot --path godot --rendering-driver opengl3 --fixed-fps 60 res://rooms.tscn -- --smoke-frames=7200 "--shot-dir=$PWD/shots_rooms" 2>&1 | grep -E "ROUTE|SCRIPT ERROR|Parse Error" || true
+          ls shots_rooms
+          python3 .github/scripts/shots_montage.py shots_rooms rooms-
+
       - name: 畫面截圖（虛擬螢幕、軟體算圖，失敗不擋建置）
         continue-on-error: true
         run: |

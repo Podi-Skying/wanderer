@@ -1,0 +1,94 @@
+{
+	"format": 1,
+	"area": "graybox",
+	"name": "灰盒測試房",
+	"art_set": "sandgate",
+	"grid": {"cell_w": 1080, "cell_h": 600, "origin_x": 0, "origin_y": 120},
+	"start": {"room": "gb_entry", "x": 160, "y": 600},
+	"rooms": [
+		{
+			"id": "gb_entry", "name": "入口", "cell": [0, 0], "size": [1, 1], "camera": "follow", "darkness": 0.58,
+			"bg": [
+				{"art": "far/night3.jpg", "scroll": [0.15, 0.0], "z": -20},
+				{"art": "mid.png", "scroll": [0.4, 0.0], "z": -19, "tint": [0.55, 0.5, 0.45], "alpha": 0.7}
+			],
+			"solids": [[0, 600, 1080, 120], [0, 120, 40, 480]],
+			"exits": [{"side": "right", "to": "gb_hall", "span": [120, 600]}]
+		},
+		{
+			"id": "gb_hall", "name": "大廳", "cell": [1, 0], "size": [1, 1], "camera": "follow", "darkness": 0.58,
+			"bg": [
+				{"art": "far/night3.jpg", "scroll": [0.15, 0.0], "z": -20},
+				{"art": "mid.png", "scroll": [0.4, 0.0], "z": -19, "tint": [0.55, 0.5, 0.45], "alpha": 0.7}
+			],
+			"solids": [[1080, 600, 1080, 120]],
+			"ledges": [[1500, 500, 240]],
+			"exits": [
+				{"side": "left", "to": "gb_entry", "span": [120, 600]},
+				{"side": "right", "to": "gb_shaft", "span": [480, 600]}
+			]
+		},
+		{
+			"id": "gb_shaft", "name": "豎井", "cell": [2, -1], "size": [1, 2], "camera": "follow", "darkness": 0.66,
+			"bg": [{"art": "far/night3.jpg", "scroll": [0.15, 0.0], "z": -20, "tint": [0.62, 0.62, 0.68]}],
+			"solids": [[2160, 600, 1080, 120], [2160, -480, 40, 960], [2920, 0, 320, 40], [3200, 40, 40, 440]],
+			"ledges": [[2300, 500, 240], [2580, 400, 240], [2880, 300, 200], [2560, 100, 260]],
+			"exits": [
+				{"side": "left", "to": "gb_hall", "span": [480, 600]},
+				{"side": "right", "to": "gb_roof", "span": [-480, 0]},
+				{"side": "right", "to": "gb_cellar", "span": [480, 600]}
+			]
+		},
+		{
+			"id": "gb_roof", "name": "屋頂", "cell": [3, -1], "size": [1, 1], "camera": "follow", "darkness": 0.58,
+			"bg": [
+				{"art": "far/night3.jpg", "scroll": [0.15, 0.0], "z": -20},
+				{"art": "mid.png", "scroll": [0.4, 0.0], "z": -19, "tint": [0.55, 0.5, 0.45], "alpha": 0.7}
+			],
+			"solids": [[3240, 0, 600, 120], [4040, 0, 280, 120], [4280, -480, 40, 480]],
+			"exits": [
+				{"side": "left", "to": "gb_shaft", "span": [-480, 0]},
+				{"side": "bottom", "to": "gb_cellar", "span": [3840, 4040], "kind": "one_way_down", "transition": "fade"}
+			]
+		},
+		{
+			"id": "gb_cellar", "name": "地窖", "cell": [3, 0], "size": [1, 2], "camera": "follow", "darkness": 0.7,
+			"bg": [{"art": "far/night5.jpg", "scroll": [0.15, 0.0], "z": -20, "tint": [0.55, 0.55, 0.62]}],
+			"solids": [[3240, 600, 240, 120], [3240, 720, 40, 480], [3240, 1200, 1080, 120], [4280, 120, 40, 1080]],
+			"ledges": [
+				[3800, 400, 280], [3820, 620, 240], [3820, 840, 240],
+				[3560, 1100, 200], [3300, 1000, 200], [3560, 900, 200], [3300, 800, 200], [3560, 700, 200]
+			],
+			"exits": [{"side": "left", "to": "gb_shaft", "span": [480, 600]}]
+		}
+	],
+	"autoroute": [
+		{"act": "walk", "x": 1440, "y": 600, "note": "入口 → 大廳（滑動換房）"},
+		{"act": "jump", "from_x": 1440, "x": 1600, "y": 500, "note": "跳上大廳的棧板（從下面穿上去）"},
+		{"act": "drop", "x": 1600, "y": 600, "note": "下＋跳：往下穿過棧板"},
+		{"act": "walk", "x": 1780, "y": 600},
+		{"act": "jump_dash", "from_x": 1780, "x": 2080, "y": 600, "note": "跳起來空中閃避（霧行）"},
+		{"act": "walk", "x": 2280, "y": 600, "note": "大廳 → 豎井（從牆腳的洞進去）"},
+		{"act": "jump", "from_x": 2280, "x": 2420, "y": 500, "note": "豎井第 1 階"},
+		{"act": "jump", "from_x": 2520, "x": 2660, "y": 400, "note": "第 2 階"},
+		{"act": "jump", "from_x": 2800, "x": 2960, "y": 300, "note": "第 3 階"},
+		{"act": "double", "from_x": 2900, "x": 2690, "y": 100, "note": "二段跳（紙鳶）上升 200"},
+		{"act": "jump", "from_x": 2800, "x": 2970, "y": 0, "note": "井口"},
+		{"act": "walk", "x": 3600, "y": 0, "note": "豎井 → 屋頂（滑動換房）"},
+		{"act": "fall", "x": 3940, "y": 400, "note": "從屋頂的洞掉進地窖（淡出淡入，單向）"},
+		{"act": "look", "x": 3940, "y": 400, "note": "按住下：鏡頭看下方"},
+		{"act": "drop", "x": 3940, "y": 620, "note": "往下穿過棧板"},
+		{"act": "drop", "x": 3940, "y": 840},
+		{"act": "drop", "x": 3940, "y": 1200, "note": "地窖底"},
+		{"act": "walk", "x": 3790, "y": 1200},
+		{"act": "jump", "from_x": 3790, "x": 3680, "y": 1100, "note": "往回爬"},
+		{"act": "jump", "from_x": 3580, "x": 3420, "y": 1000},
+		{"act": "jump", "from_x": 3480, "x": 3640, "y": 900},
+		{"act": "jump", "from_x": 3580, "x": 3420, "y": 800},
+		{"act": "jump", "from_x": 3480, "x": 3640, "y": 700},
+		{"act": "jump", "from_x": 3580, "x": 3400, "y": 600, "note": "爬上地窖左上的石台"},
+		{"act": "walk", "x": 2600, "y": 600, "note": "地窖 → 豎井（回到舊房間）"},
+		{"act": "walk", "x": 1800, "y": 600, "note": "豎井 → 大廳"},
+		{"act": "map", "note": "打開地圖"}
+	]
+}

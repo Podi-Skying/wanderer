@@ -107,6 +107,11 @@ func _init() -> void:
 	_run("七罪 v1 打 NPC：連按＝1 下、三下受傷離開、憤怒加分、附近有敵人時打不到、孩子和關鍵角色沒有受擊判定（E7）", _test_npc_hits)
 	_run("七罪 v1 第三夜劇本：照最壞的玩家走一遍，罪的數字和規格 6.3 一樣（憤怒 50、傲慢 35、懶惰 51）；藥袋、期限點、遲來兌現、補救（E10）", _test_night3_story)
 	_run("七罪 v1 懲罰不卡關：三罪 3 級時七夜每個缺口跳得過、荊棘收回時走得過、空中速度和閃避不變（E5）", _test_sins_traversal)
+	_run("房間資料：灰盒 5 間（豎井、往下的路）資料檢查全過、從入口走得到每一間也走得回來、自動路線每一跳跳得上去", _test_rooms_graybox)
+	_run("房間相容層：七夜包成一列房間，接得剛好、每間不比畫面窄、鏡頭範圍和以前一樣（0..寬 × 0..720）", _test_rooms_compat)
+	_run("房間鏡頭：夾在房間裡、垂直跟隨、看上看下、滑動換房、淡出淡入只變暗、房間暗度不比七夜亮", _test_room_camera)
+	_run("探索記錄、存檔第 3 版：進房記一次、存讀一樣；第 2 版、第 1 版舊檔轉得過來、繼續旅程還在、備份", _test_explore_save_v3)
+	_run("往下穿平台、貼牆判定、地圖畫面排版（不重疊、在框裡）、新檔不用程式畫的幾何圖形、操作說明放得下、字型不缺字", _test_rooms_ui)
 	print("")
 	print("通過 %d 項，失敗 %d 項" % [passes, failures])
 	quit(1 if failures > 0 else 0)
@@ -3772,12 +3777,12 @@ func _test_save_v2_migration() -> void:
 	check(FileAccess.get_file_as_string(path) == original, "讀檔不改原檔")
 	check(SaveGame.save(1, path), "再存")
 	var raw: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
-	check(raw is Dictionary and int(raw.version) == 2 and raw.has("sins") and raw.has("events_done"), "再存是第 2 版")
+	check(raw is Dictionary and int(raw.version) == SaveGame.VERSION and raw.has("sins") and raw.has("events_done") and raw.has("explore"), "再存是現在的版本（第 3 版）")
 	check(FileAccess.file_exists(bak) and FileAccess.get_file_as_string(bak) == original, "原檔備份成 .v1.bak.json")
 	SaveGame.save(1, path)
 	check(FileAccess.get_file_as_string(bak) == original, "備份不被覆蓋")
 	SaveGame.clear_progress()
-	check(SaveGame.load_save(path) == 1 and Sins.value("sloth") == 14 and EventLog.is_done("n1_finale_keep"), "第 2 版讀回來一樣")
+	check(SaveGame.load_save(path) == 1 and Sins.value("sloth") == 14 and EventLog.is_done("n1_finale_keep"), "新版讀回來一樣")
 	# 讀檔後再走一次結局：不重複加分
 	var story := Dialogue.story_for(0)
 	for c in story.talks.finale.nodes.e2.choices:
@@ -4184,3 +4189,240 @@ func _test_smoke_climb() -> void:
 	check(main_script.smoke_reskip_x([], 5120.0) == 4920.0, "沒有燈臺：照舊送到頭目區前 200")
 	var main_src := FileAccess.get_file_as_string("res://scripts/main.gd")
 	check(main_src.contains("if action == \"jump\" and (climb_stage == 1 or climb_stage == 3):"), "爬石台時跳躍鍵按住，不被每格放開削減")
+
+
+## ---- sprint4 房間制（整座城一張大地圖的底層）----
+
+func _test_rooms_graybox() -> void:
+	var m := RoomMap.load_file("res://data/rooms/graybox.json")
+	check(m.load_errors.is_empty(), "讀得進來：%s" % [m.load_errors])
+	var errors := m.validate()
+	check(errors.is_empty(), "資料檢查全過：%s" % [errors])
+	check(m.rooms.size() >= 3 and m.rooms.size() <= 5, "3–5 間（%d）" % m.rooms.size())
+	var tall := false
+	var down := false
+	for r in m.rooms:
+		if (r.size as Vector2).y >= 2.0 and (r.size as Vector2).x <= 1.0:
+			tall = true
+		for e in r.exits:
+			if String(e.side) == "bottom":
+				down = true
+	check(tall, "有一間豎井（一格寬、兩格高以上）")
+	check(down, "有一條往下的路（下方出口）")
+	var all := m.reachable(String(m.start.room), Journey.ABILITIES.keys())
+	check(all.size() == m.rooms.size(), "從入口走得到每一間（%d／%d）" % [all.size(), m.rooms.size()])
+	for r in m.rooms:
+		check(m.reachable(String(r.id), Journey.ABILITIES.keys()).has(m.start.room), "%s 走得回入口" % r.id)
+	check(RoomMap.requirement_met("", []) and not RoomMap.requirement_met("paperKite", []) and RoomMap.requirement_met("flag:x", [], {"x": true}), "能力、旗標條件")
+	# 自動路線：每一跳跳得上去（單跳 ≤ 110 px、二段跳 ≤ 230 px），水平距離跳得到
+	var y := float((m.start.pos as Vector2).y)
+	var x := float((m.start.pos as Vector2).x)
+	var visited := {}
+	for step in m.autoroute:
+		var act := String(step.get("act", "walk"))
+		var ty := float(step.get("y", y))
+		var tx := float(step.get("x", x))
+		var fx := float(step.get("from_x", x))
+		if act == "jump":
+			check(y - ty <= 110.0 and absf(tx - fx) <= 200.0, "單跳 %s：高 %d 寬 %d" % [step.get("note", ""), y - ty, absf(tx - fx)])
+		elif act == "double":
+			check(y - ty <= 230.0, "二段跳 %s：高 %d" % [step.get("note", ""), y - ty])
+		elif act == "drop" or act == "fall":
+			check(ty > y, "往下 %s" % step.get("note", ""))
+		check(not m.point_in_solid(Vector2(tx, ty - 10.0)), "路點不在牆裡：%s" % [step])
+		var rid := m.room_at(Vector2(tx, ty - 32.0))
+		check(rid != "", "路點在房間裡：%s" % [step])
+		visited[rid] = true
+		x = tx
+		y = ty
+	check(visited.size() == m.rooms.size(), "自動路線走過每一間（%d）" % visited.size())
+	check(String(m.autoroute[m.autoroute.size() - 1].get("act", "")) == "map", "最後一站打開地圖")
+	# 換房的判定：出口兩邊的房間 room_at 有遲滯（站在邊界上不會一直換來換去）
+	var hall: Rect2 = m.get_room("gb_hall").rect
+	check(m.room_at(Vector2(hall.position.x + 1.0, 560.0), "gb_entry") == "gb_hall" and m.room_at(Vector2(hall.position.x - 1.0, 560.0), "gb_hall") == "gb_entry", "邊界兩側各屬一間")
+	check(m.room_at(Vector2(-5000.0, -5000.0), "gb_hall") == "gb_hall", "跑出所有房間時留在原來那間")
+	check(m.exit_between("gb_roof", "gb_cellar").get("transition", "") == "fade" and m.exit_between("gb_entry", "gb_hall").get("transition", "") == "slide", "往下掉進地窖是淡出淡入、走過去是滑動")
+	check(ResourceLoader.exists("res://rooms.tscn"), "灰盒場景在")
+	# 壞資料：檢查抓得到
+	var bad := RoomMap.from_dict({"format": 1, "area": "bad", "rooms": [
+		{"id": "a", "cell": [0, 0], "size": [1, 1], "exits": [{"side": "right", "to": "b", "span": [120, 600]}]},
+		{"id": "a", "cell": [0, 0], "size": [0.5, 1]}]})
+	check(bad.validate().size() >= 3, "重複 id、太小、重疊、出口接不到都抓得到（%d）" % bad.validate().size())
+
+
+func _test_rooms_compat() -> void:
+	for i in Night.count():
+		var d: Dictionary = Night.all[i]
+		var m := RoomMap.from_night(d, i)
+		var w := float(d.width)
+		check(m.validate().is_empty(), "第 %d 夜資料檢查：%s" % [i + 1, m.validate()])
+		check(m.area == "n%d" % (i + 1) and m.rooms.size() >= 2, "第 %d 夜是一列房間（%d 間）" % [i + 1, m.rooms.size()])
+		var x := 0.0
+		for r in m.rooms:
+			var rr: Rect2 = r.rect
+			near(rr.position.x, x, "第 %d 夜 %s 接在前一間後面" % [i + 1, r.id])
+			check(rr.size.x >= RoomMap.VIEW.x - 0.5, "第 %d 夜 %s 不比畫面窄" % [i + 1, r.id])
+			check(String(r.camera) == "legacy" and m.camera_bounds(String(r.id)) == Rect2(0, 0, w, 720), "第 %d 夜 %s 鏡頭範圍不變" % [i + 1, r.id])
+			x = rr.end.x
+		near(x, w, "第 %d 夜接到最右邊" % (i + 1))
+		check(m.room_at(Vector2(float(d.hero_start_x), 560.0)) == String(m.start.room), "第 %d 夜起點在第一間" % (i + 1))
+		check(m.room_at(Vector2(float(d.boss_x), 560.0)).ends_with("arena") or float(d.arena_left) >= w - RoomMap.VIEW.x, "第 %d 夜頭目在頭目場" % (i + 1))
+		check(m.reachable(String(m.start.room), []).size() == m.rooms.size(), "第 %d 夜一路走得到底" % (i + 1))
+		check(RoomMap.for_night(i).rooms.size() == m.rooms.size(), "for_night 沒有資料檔時用相容層")
+
+
+func _test_room_camera() -> void:
+	var b := Rect2(2160, -480, 1080, 1200)
+	var c := RoomCamera.clamp_center(Vector2(0, 0), b)
+	var view := Rect2(c - RoomCamera.VIEW / 2.0, RoomCamera.VIEW)
+	check(b.grow(0.01).encloses(view), "鏡頭夾在豎井裡")
+	near(RoomCamera.clamp_center(Vector2(9999, 9999), Rect2(0, 0, 500, 300)).x, 250.0, "比畫面小的那一軸置中")
+	# 垂直跟隨：腳在畫面 140..470 之間
+	for foot in [-400.0, 0.0, 300.0, 600.0, 1100.0]:
+		for anchor in [foot, foot - 300.0, foot + 300.0]:
+			var cy := RoomCamera.follow_y(foot, anchor)
+			var on_screen := foot - (cy - RoomCamera.VIEW.y / 2.0)
+			check(on_screen >= RoomCamera.BAND_TOP - 0.5 and on_screen <= RoomCamera.BAND_BOTTOM + 0.5, "腳在畫面裡（%d、%d → %d）" % [foot, anchor, on_screen])
+	near(RoomCamera.look_offset(100.0, 1), 0.0, "按一下不看下方")
+	near(RoomCamera.look_offset(400.0, 1), RoomCamera.LOOK_DOWN_PX, "按住看下方")
+	near(RoomCamera.look_offset(400.0, -1), -RoomCamera.LOOK_UP_PX, "舉燈看上方")
+	var lock := RoomCamera.target(Vector2(100, 100), 1, Rect2(0, 0, 1080, 600), "lock", 100.0, 0.0)
+	near(lock.x, 540.0, "鎖定房間在中心")
+	near(RoomCamera.slide(0.0, Vector2.ZERO, Vector2(100, 0)).x, 0.0, "滑動從起點開始")
+	near(RoomCamera.slide(RoomCamera.SLIDE_MS, Vector2.ZERO, Vector2(100, 0)).x, 100.0, "滑動停在終點")
+	check(RoomCamera.SLIDE_MS <= 400.0 and RoomCamera.FADE_MS <= 500.0, "換房過渡很短")
+	var lowest := 1.0
+	for t in range(-20, 420, 10):
+		var k := RoomCamera.fade_k(float(t))
+		check(k <= 1.0 and k >= RoomCamera.FADE_MIN - 0.001, "淡出淡入只變暗、不閃白（t %d → %.2f）" % [t, k])
+		lowest = minf(lowest, k)
+	near(lowest, RoomCamera.FADE_MIN, "最暗那一刻", 0.02)
+	check(not RoomCamera.fade_cut(100.0) and RoomCamera.fade_cut(RoomCamera.FADE_MS / 2.0), "最暗時才切鏡頭")
+	for dk in [0.4, 0.58, 0.66, 0.7, 0.9]:
+		var col := RoomCamera.dark_color(dk)
+		check(col.r <= RoomCamera.DARK_BASE.r * 1.1 + 0.001 and col.b <= RoomCamera.DARK_BASE.b * 1.1 + 0.001, "房間暗度 %.2f 不比七夜亮" % dk)
+	near(RoomCamera.dark_color(0.58).r, RoomCamera.DARK_BASE.r, "第一夜的暗度一樣")
+	var mid := RoomCamera.dark_blend(200.0, Color(0.4, 0.4, 0.4), Color(0.2, 0.2, 0.2))
+	near(mid.r, 0.3, "換房暗度漸變")
+
+
+func _test_explore_save_v3() -> void:
+	Explore.reset()
+	check(Explore.see("graybox", "gb_entry") and not Explore.see("graybox", "gb_entry") and Explore.see("graybox", "gb_hall"), "同一間只記一次")
+	check(Explore.seen("graybox") == ["gb_entry", "gb_hall"] and Explore.has_seen("graybox", "gb_hall") and not Explore.has_seen("graybox", "gb_roof"), "照順序記")
+	var d := Explore.to_dict()
+	Explore.reset()
+	Explore.from_dict(JSON.parse_string(JSON.stringify(d)))
+	check(Explore.seen("graybox") == ["gb_entry", "gb_hall"], "存讀一樣")
+	Explore.from_dict({"rooms_seen": {"x": "壞", "y": [1, "ok"]}})
+	check(Explore.seen("x").is_empty() and Explore.seen("y") == ["ok"], "壞資料跳過")
+	Explore.from_dict(d)
+	var inf := Explore.infer(2, -1.0)
+	check(Explore.seen("graybox") == ["gb_entry", "gb_hall"], "推算不動到目前的記錄")
+	var rs: Dictionary = inf.rooms_seen
+	check(rs.has("n1") and rs.has("n2") and (rs.n1 as Array).size() == RoomMap.for_night(0).rooms.size(), "前兩夜的房間都算走過")
+	check(rs.has("n3") and (rs.n3 as Array).size() == 1, "第三夜只算開頭那間")
+	var lamp_x := float(Night.all[2].width) - 10.0
+	check((Explore.infer(2, lamp_x).rooms_seen.n3 as Array).size() == RoomMap.for_night(2).rooms.size(), "燈臺在最後：整夜都算走過")
+	SaveGame.clear_progress()
+	check(Explore.rooms_seen.is_empty(), "清進度也清探索")
+	# 第 2 版 → 第 3 版
+	var path := "user://test_v2_save.json"
+	var bak := SaveGame.backup_path(path, 2)
+	SaveGame.erase(path)
+	SaveGame.erase(bak)
+	var v2 := {"version": 2, "night": 2, "checkpoint_x": 1500, "abilities": ["mistStep", "sandWalk"],
+		"story": {"night_01_done": true, "night_02_done": true}, "personality": {"scores": {"ei": 0.0, "sn": 0.0, "tf": 0.0, "jp": 0.0}, "current": "", "pending": "", "pending_events": 0, "events": 0},
+		"sins": {}, "events_done": []}
+	var original := JSON.stringify(v2, "\t")
+	var f := FileAccess.open(path, FileAccess.WRITE)
+	f.store_string(original)
+	f.close()
+	var pk := SaveGame.peek(path)
+	check(String(pk.state) == "ok" and int(pk.night) == 2, "第 2 版 peek 是 ok（%s）" % [pk])
+	check(MenuFlow.title_options(String(pk.state)).has("continue"), "第 2 版的「繼續旅程」還在")
+	check(SaveGame.load_save(path) == 2, "讀回第三夜")
+	check(Journey.has("sandWalk") and Story.has("night_02_done"), "能力、旗標不變")
+	check(Explore.seen("n1").size() == RoomMap.for_night(0).rooms.size() and Explore.seen("n3").size() >= 1, "探索照進度補上（第三夜 %s）" % [Explore.seen("n3")])
+	check(FileAccess.get_file_as_string(path) == original, "讀檔不改原檔")
+	check(SaveGame.save(2, path, 1500.0), "再存")
+	var raw: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
+	check(raw is Dictionary and int(raw.version) == 3 and raw.has("explore"), "再存是第 3 版")
+	check(FileAccess.file_exists(bak) and FileAccess.get_file_as_string(bak) == original, "原檔備份成 .v2.bak.json")
+	SaveGame.clear_progress()
+	check(SaveGame.load_save(path) == 2 and Explore.seen("n1").size() == RoomMap.for_night(0).rooms.size(), "第 3 版讀回來一樣")
+	# 第 1 版一路轉到第 3 版
+	var v1 := {"version": 1, "night": 1, "checkpoint_x": -1, "abilities": ["mistStep"], "story": {"night_01_done": true},
+		"personality": {"scores": {"ei": 0.0, "sn": 0.0, "tf": 0.0, "jp": 0.0}, "current": "", "pending": "", "pending_events": 0, "events": 0}}
+	var m1 := SaveGame.migrate(v1)
+	check(int(m1.version) == 3 and m1.has("sins") and m1.has("explore") and (m1.explore.rooms_seen as Dictionary).has("n1"), "第 1 版一路轉到第 3 版")
+	SaveGame.erase(path)
+	SaveGame.erase(bak)
+	SaveGame.erase(SaveGame.backup_path(path, 1))
+	SaveGame.clear_progress()
+
+
+func _test_rooms_ui() -> void:
+	check(Player.wants_drop(true, true, true) and not Player.wants_drop(true, false, true) and not Player.wants_drop(false, true, true) and not Player.wants_drop(true, true, false), "站在單向平台上按住下再跳才往下穿")
+	check(Player.contact_side(-1.0) == 1 and Player.contact_side(1.0) == -1 and Player.contact_side(0.2) == 0, "貼牆：牆在右 1、在左 -1、地板不算")
+	check(Player.pushing_wall(1, 1) and not Player.pushing_wall(1, -1) and not Player.pushing_wall(0, 1), "往牆推")
+	check(InputMap.has_action("look_down") and InputMap.has_action("map"), "有 look_down、map 動作")
+	# 地圖排版：框不重疊、都在地圖區裡；縮放、平移後點得到同一間
+	var m := RoomMap.load_file("res://data/rooms/graybox.json")
+	var ids := m.ids()
+	for z in [1.0, 0.5]:
+		var rects := MapScreen.layout(m, ids, MapScreen.AREA, z, Vector2.ZERO)
+		check(rects.size() == ids.size(), "每間都排上")
+		for a in rects:
+			check(MapScreen.AREA.grow(1.0).encloses(rects[a]), "%s 在地圖框裡（縮放 %.1f）" % [a, z])
+			for bb in rects:
+				if a < bb:
+					check(not (rects[a] as Rect2).intersects(rects[bb]), "%s 和 %s 不重疊" % [a, bb])
+		var shaft: Rect2 = rects["gb_shaft"]
+		check(MapScreen.room_under(rects, shaft.get_center()) == "gb_shaft", "滑鼠指到豎井")
+		var at := MapScreen.world_to_map(m, ids, MapScreen.AREA, z, Vector2.ZERO, (m.get_room("gb_cellar").rect as Rect2).get_center())
+		check((rects["gb_cellar"] as Rect2).has_point(at), "主角標記畫在所在房間上")
+	check(MapScreen.layout(m, ["gb_entry"], MapScreen.AREA, 1.0, Vector2.ZERO).size() == 1, "沒去過的房間不畫")
+	check(MapScreen.layout(m, [], MapScreen.AREA, 1.0, Vector2.ZERO).is_empty(), "一間都沒去過：空的")
+	var cells := MapScreen.frame_cells(Rect2(0, 0, 100, 60), Vector2(128, 128), 36.0, 15.0)
+	check(cells.size() == 8, "九宮格框八塊（中間不畫）")
+	var n1 := RoomMap.for_night(0)
+	var r1 := MapScreen.layout(n1, n1.ids(), MapScreen.AREA, 1.0, Vector2.ZERO)
+	for a in r1:
+		for bb in r1:
+			if a < bb:
+				check(not (r1[a] as Rect2).intersects(r1[bb]), "第一夜 %s 和 %s 不重疊" % [a, bb])
+	for path in ["res://assets/ui/slot.png", "res://assets/ui/panels/star_charm.png"]:
+		check(ResourceLoader.exists(path), "地圖用現有的圖 %s" % path)
+	# 新檔不用程式畫的幾何圖形
+	var banned := ["draw_rect(", "draw_line(", "draw_circle(", "draw_polygon(", "draw_colored_polygon(", "draw_arc(", "draw_polyline(", "draw_multiline("]
+	for path in ["res://scripts/level/room_level.gd", "res://scripts/ui/map_screen.gd", "res://scripts/room_world.gd", "res://scripts/systems/room_camera.gd"]:
+		var src := FileAccess.get_file_as_string(path)
+		check(src.length() > 0, "%s 在" % path)
+		for fn in banned:
+			check(not src.contains(fn), "%s 不用 %s" % [path.get_file(), fn])
+	# 地形一塊一塊鋪在牆裡面（不超出）
+	for row in RoomLevel.fill_rows(Rect2(0, 0, 200, 130), 40.0):
+		check(float(row[0]) >= 0.0 and float(row[0]) + float(row[1]) <= 130.01 and float(row[2]) <= RoomLevel.SHADE_TOP, "石塊一列在範圍裡、不比表面亮")
+	for piece in RoomLevel.row_pieces(10.0, 250.0, 64.0, 20.0):
+		check(float(piece[0]) >= 10.0 - 0.01 and float(piece[0]) + float(piece[1]) <= 250.0 + 0.01, "一塊石塊在範圍裡")
+	# 操作說明多兩列，最後一列放得下（不壓到返回）
+	for y0 in [196.0, 236.0]:
+		var step := MenuFlow.control_row_step(y0)
+		check(y0 + step * (MenuFlow.CONTROLS.size() - 1) <= 580.0 and step >= 28.0, "操作說明 %d 列放得下（從 %d、行距 %.1f）" % [MenuFlow.CONTROLS.size(), y0, step])
+	# 字型不缺字：地圖畫面、房間名
+	var font := DialogueBox.ui_font()
+	var strings: Array = ["地圖　・　", "目前　", "已探索 0／5", "〈 返回", "Tab、M 關閉　拖曳移動　滾輪縮放", m.title]
+	for r in m.rooms:
+		strings.append(r.name)
+	for i in Night.count():
+		var nm := RoomMap.for_night(i)
+		strings.append(nm.title)
+		for r in nm.rooms:
+			strings.append(r.name)
+	var missing := {}
+	for text in strings:
+		for ch in String(text):
+			if ch.unicode_at(0) >= 0x20 and font != null and not font.has_char(ch.unicode_at(0)):
+				missing[ch] = true
+	check(font != null and missing.is_empty(), "地圖字型缺字：%s" % "".join(missing.keys()))

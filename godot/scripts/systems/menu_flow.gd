@@ -194,13 +194,22 @@ const CONTROLS := [
 	["對話下一句", "Enter、點一下對話框", "A", ""],
 	["對話選項", "↑／↓ 選，Enter 確定", "十字鍵、A", ""],
 	["暫停", "Esc、P", "Start", "pause"],
+	["看下方、往下穿過平台", "按住 S、↓（再按跳躍）", "十字鍵下（再按 A）", "look_down"],
+	["地圖", "Tab、M", "Back", "map"],
 ]
 ## 按鍵表裡寫的鍵盤鍵，對到 input_map 的實體鍵碼（測試：表格寫的鍵都真的綁在那個動作上）
 const CONTROL_KEYS := {
 	"move_left": [KEY_A, KEY_LEFT], "jump": [KEY_SPACE, KEY_W, KEY_UP], "attack": [KEY_X, KEY_J],
 	"starfire": [KEY_C, KEY_K], "dash": [KEY_SHIFT], "raise_lantern": [KEY_V, KEY_L], "interact": [KEY_E],
-	"pause": [KEY_ESCAPE, KEY_P],
+	"pause": [KEY_ESCAPE, KEY_P], "look_down": [KEY_S, KEY_DOWN], "map": [KEY_TAB, KEY_M],
 }
+## 按鍵表最後一列不低於這裡（下面是返回鈕 616）；列多時列距縮小，最多 36
+const CONTROL_TABLE_BOTTOM := 576.0
+
+
+## 按鍵表的列距（列多了就縮，最後一列不壓到返回鈕）
+static func control_row_step(y0: float) -> float:
+	return minf(36.0, (CONTROL_TABLE_BOTTOM - y0) / maxf(1.0, CONTROLS.size() - 1.0))
 
 
 ## 每個矩形和齒輪點擊區都不相交（測試用）：回傳相交的名字

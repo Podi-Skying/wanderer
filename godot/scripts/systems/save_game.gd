@@ -6,10 +6,13 @@ extends RefCounted
 ## 第 2 版（七罪 v1）：加 event_seq、events_done、night_events、sins、npcs。
 ## 第 1 版自動轉換（migrate）：補欄位，舊旗標照回放表補進 events_done（人格不重算、不重複計分）；
 ## 第一次以第 2 版寫檔前把原檔複製成 <檔名>.v1.bak.json（已存在就不覆蓋）。
+## 第 3 版（房間制地圖，Kai 12/18）：加 explore（每個區域去過的房間）。
+## 第 2 版自動轉換：照進度補上去過的房間（前面幾夜全部、這一夜到存檔的燈臺為止），其他欄位不動；
+## 第一次以第 3 版寫檔前把原檔複製成 <檔名>.v2.bak.json。第 1 版先轉第 2 版再轉第 3 版（備份照舊是 .v1.bak.json）。
 ## 比現在新的版本：peek 回 "newer"，不讀、不覆蓋、不刪除。
 
 const PATH := "user://save.json"
-const VERSION := 2
+const VERSION := 3
 
 ## 讀檔後：存檔時最後點亮的燈臺位置（-1 表示從這一夜開頭走）
 static var last_checkpoint := -1.0
@@ -44,15 +47,17 @@ static func snapshot(night_index: int, checkpoint_x: float = -1.0) -> Dictionary
 		"night_events": ev.night_events,
 		"sins": Sins.to_dict(),
 		"npcs": NpcState.to_dict(),
+		"explore": Explore.to_dict(),
 	}
 
 
-static func backup_path(path: String) -> String:
-	return path.get_basename() + ".v1.bak.json"
+## 舊版存檔的備份檔名（第 1 版 .v1.bak.json、第 2 版 .v2.bak.json）
+static func backup_path(path: String, version: int = 1) -> String:
+	return path.get_basename() + ".v%d.bak.json" % version
 
 
 static func save(night_index: int, path: String = PATH, checkpoint_x: float = -1.0) -> bool:
-	_backup_v1(path)
+	_backup_old(path)
 	var f := FileAccess.open(path, FileAccess.WRITE)
 	if f == null:
 		return false
@@ -61,15 +66,18 @@ static func save(night_index: int, path: String = PATH, checkpoint_x: float = -1
 	return true
 
 
-## 第一次以第 2 版覆蓋第 1 版存檔前，留一份原檔（已經有備份就不動）
-static func _backup_v1(path: String) -> void:
+## 第一次以新版覆蓋舊版存檔前，留一份原檔（.v<舊版>.bak.json；已經有備份就不動）
+static func _backup_old(path: String) -> void:
 	if not FileAccess.file_exists(path):
 		return
 	var text := FileAccess.get_file_as_string(path)
 	var d: Variant = JSON.parse_string(text)
-	if not (d is Dictionary) or int(d.get("version", 0)) != 1:
+	if not (d is Dictionary):
 		return
-	var bak := backup_path(path)
+	var v := int(d.get("version", 0))
+	if v < 1 or v >= VERSION:
+		return
+	var bak := backup_path(path, v)
 	if FileAccess.file_exists(bak):
 		return
 	var f := FileAccess.open(bak, FileAccess.WRITE)
@@ -90,7 +98,7 @@ static func load_save(path: String = PATH) -> int:
 	return apply(parsed)
 
 
-## 存檔版本的狀態："ok"（1、2 都算）、"newer"（比遊戲新）、"bad"
+## 存檔版本的狀態："ok"（1、2、3 都算）、"newer"（比遊戲新）、"bad"
 static func version_state(d: Variant) -> String:
 	if not (d is Dictionary):
 		return "bad"
@@ -122,13 +130,31 @@ static func _flag_on(flags: Dictionary, f: String) -> bool:
 	return flags.has(f) and flags[f] != false and flags[f] != null
 
 
-## 第 1 版 → 第 2 版（只在記憶體裡做）：補欄位、照回放表補 events_done；
-## 答應過阿絨又選了「什麼都不改變」的存檔，照新玩家同一條公式補懶惰（scene n1_finale）
+## 舊版 → 現在的版本（只在記憶體裡做）：一版一版往上轉
 static func migrate(d: Dictionary) -> Dictionary:
-	if int(d.get("version", 0)) >= VERSION:
-		return d
+	var out := d
+	if int(out.get("version", 0)) < 2:
+		out = migrate_v1(out)
+	if int(out.get("version", 0)) < 3:
+		out = migrate_v2(out)
+	return out
+
+
+## 第 2 版 → 第 3 版：補 explore（照進度推得出來的房間），其他欄位不動
+static func migrate_v2(d: Dictionary) -> Dictionary:
 	var out := d.duplicate(true)
-	out["version"] = VERSION
+	out["version"] = 3
+	var night := clampi(int(out.get("night", 0)), 0, maxi(Night.count() - 1, 0))
+	var cp: Variant = out.get("checkpoint_x", -1.0)
+	out["explore"] = Explore.infer(night, float(cp) if (cp is float or cp is int) else -1.0)
+	return out
+
+
+## 第 1 版 → 第 2 版：補欄位、照回放表補 events_done；
+## 答應過阿絨又選了「什麼都不改變」的存檔，照新玩家同一條公式補懶惰（scene n1_finale）
+static func migrate_v1(d: Dictionary) -> Dictionary:
+	var out := d.duplicate(true)
+	out["version"] = 2
 	var flags: Dictionary = out.get("story", {}) if out.get("story", {}) is Dictionary else {}
 	var keys: Array = []
 	for pair in V1_REPLAY:
@@ -188,6 +214,7 @@ static func apply(d: Variant) -> int:
 	EventLog.from_dict(data)
 	Sins.from_dict(data.get("sins", {}))
 	NpcState.from_dict(data.get("npcs", {}))
+	Explore.from_dict(data.get("explore", {}))
 	return night
 
 
@@ -198,6 +225,7 @@ static func clear_progress() -> void:
 	EventLog.reset()
 	Sins.reset()
 	NpcState.reset()
+	Explore.reset()
 
 
 static func erase(path: String = PATH) -> void:

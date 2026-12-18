@@ -943,7 +943,7 @@ func _can_step(key: String, d: int) -> bool:
 func _draw_control_table(y0: float, a: float) -> void:
 	for i in MenuFlow.CONTROLS.size():
 		var r: Array = MenuFlow.CONTROLS[i]
-		var y := y0 + 36.0 * i
+		var y := y0 + MenuFlow.control_row_step(y0) * i
 		MenuArt.text(self, Vector2(TABLE_COLS[0], y), String(r[0]), 20, Color(INFO, a), -1, TEXT_OUTLINE)
 		MenuArt.text(self, Vector2(TABLE_COLS[1], y), String(r[1]), 20, Color(PALE, a), -1, TEXT_OUTLINE)
 		MenuArt.text(self, Vector2(TABLE_COLS[2], y), String(r[2]), 20, Color(PALE, a), -1, TEXT_OUTLINE)

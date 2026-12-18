@@ -160,6 +160,11 @@ var tour_lit_lamp := ""
 ## 暫停選單（menus.md 第 2 節）：CanvasLayer 在暫停時照樣處理（PROCESS_MODE_ALWAYS）
 var pause_layer: CanvasLayer
 var pause_menu: MenuScreen
+## 房間（sprint4 整座城地圖的底層）：七夜先包成「一列房間」（RoomMap.from_night），鏡頭照舊是七夜的 legacy 模式
+var rooms: RoomMap
+var room_id := ""
+var map_layer: CanvasLayer
+var map_screen: MapScreen
 var dark_before_pause := Color.WHITE
 var from_title := false
 var fade_from_ms := -1.0
@@ -292,10 +297,15 @@ func _ready() -> void:
 	add_child(dark)
 	_build_foreground()
 	camera = Camera2D.new()
-	camera.limit_left = 0
-	camera.limit_right = int(Night.WIDTH)
-	camera.limit_top = 0
-	camera.limit_bottom = 720
+	rooms = RoomMap.for_night(Night.index)
+	room_id = rooms.room_at(Vector2(player.global_position.x, G - 32.0)) if player != null else String(rooms.start.room)
+	Explore.see(rooms.area, room_id)
+	# 界線從房間資料來：七夜包成一列房間，整夜同一個鏡頭群組，範圍就是 0..WIDTH × 0..720（和以前一樣）
+	var cam_rect := rooms.camera_bounds(room_id)
+	camera.limit_left = int(cam_rect.position.x)
+	camera.limit_right = int(cam_rect.end.x)
+	camera.limit_top = int(cam_rect.position.y)
+	camera.limit_bottom = int(cam_rect.end.y)
 	camera.position_smoothing_enabled = true
 	camera.position_smoothing_speed = 7.0
 	# 鏡頭拉近 1.2 倍：白貓在 720p 畫面上約 90px 高，接近一般橫向動作遊戲的 1/8 畫面高
@@ -505,6 +515,7 @@ func _physics_process(delta: float) -> void:
 				_print_talk_trace()
 			print("SMOKE_PATH downs ", smoke_stats.downs, " respawn_x ", smoke_path.respawn_x, " skips ", smoke_path.skips,
 				" climbed ", smoke_path.climbed)
+			print("ROOM_TRACE area %s rooms %d seen %d now %s" % [rooms.area, rooms.rooms.size(), Explore.seen(rooms.area).size(), room_id])
 			print("SMOKE_OK player at ", player.global_position, " health ", player.health,
 				" max_x ", smoke_stats.max_x, " downs ", smoke_stats.downs, " dolls_down ", killed,
 				" boss ", boss.brain.mode, " boss_hp ", boss.brain.health, " finished ", finished)
@@ -557,6 +568,7 @@ func _physics_process(delta: float) -> void:
 
 func _update_world(delta_ms: float) -> void:
 	var p := player.global_position
+	_track_room(p)
 	# 掉進坑：扣血，回到起跳那一側（最後站在地面上的那一段）站得住的地方
 	if p.y > 720.0 + 120.0:
 		player.global_position = Vector2(Traversal.pit_return_x(player.last_safe_x, player.last_ground_x, Night.GROUND_SEGMENTS, Night.BLOCKS, Night.QUICKSAND, Night.THORN_ROWS), G - 4.0)
@@ -808,6 +820,46 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("pause") and not event.is_echo():
 		if _open_pause():
 			get_viewport().set_input_as_handled()
+	# Tab、M、手把 Back：地圖（和暫停一樣把世界停住）
+	elif event.is_action_pressed("map") and not event.is_echo():
+		if _open_map():
+			get_viewport().set_input_as_handled()
+
+
+## ---- 房間、地圖 ----
+
+## 主角身體中間在哪一間房：換了就記進探索（存檔第 3 版）。七夜整夜同一個鏡頭群組，換房不動鏡頭
+func _track_room(p: Vector2) -> void:
+	if rooms == null:
+		return
+	var id := rooms.room_at(Vector2(p.x, minf(p.y, G) - 32.0), room_id)
+	if id != "" and id != room_id:
+		room_id = id
+		Explore.see(rooms.area, id)
+
+
+func _open_map() -> bool:
+	if rooms == null or not MenuFlow.can_pause(_pause_ctx()) or dialogue_box.is_open() or player.dying:
+		return false
+	if map_layer == null:
+		map_layer = CanvasLayer.new()
+		map_layer.layer = 20
+		map_layer.process_mode = Node.PROCESS_MODE_ALWAYS
+		add_child(map_layer)
+		map_screen = MapScreen.new()
+		map_layer.add_child(map_screen)
+		map_screen.closed.connect(_on_map_closed)
+	map_screen.open_map(rooms, room_id, player.global_position)
+	get_tree().paused = true
+	hud.set_gear_shown(false)
+	return true
+
+
+func _on_map_closed() -> void:
+	get_tree().paused = false
+	for action in MenuFlow.RESUME_GUARD_ACTIONS + ["map"]:
+		Input.action_release(action)
+	hud.set_gear_shown(MenuFlow.gear_shown(_pause_ctx()))
 
 
 ## ---- 暫停選單 ----
