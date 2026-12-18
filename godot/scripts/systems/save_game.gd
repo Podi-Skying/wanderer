@@ -1,16 +1,37 @@
 class_name SaveGame
 extends RefCounted
-## 存檔：夜晚進度、能力、故事旗標、人格分數。存成 user://save.json（網頁版存在瀏覽器裡）。
+## 存檔：夜晚進度、能力、故事旗標、人格分數、事件記錄、七罪、NPC 狀態。存成 user://save.json（網頁版存在瀏覽器裡）。
 ## 讀檔時每一項都檢查過才套用，壞掉的欄位就用預設值。
+##
+## 第 2 版（七罪 v1）：加 event_seq、events_done、night_events、sins、npcs。
+## 第 1 版自動轉換（migrate）：補欄位，舊旗標照回放表補進 events_done（人格不重算、不重複計分）；
+## 第一次以第 2 版寫檔前把原檔複製成 <檔名>.v1.bak.json（已存在就不覆蓋）。
+## 比現在新的版本：peek 回 "newer"，不讀、不覆蓋、不刪除。
 
 const PATH := "user://save.json"
-const VERSION := 1
+const VERSION := 2
 
 ## 讀檔後：存檔時最後點亮的燈臺位置（-1 表示從這一夜開頭走）
 static var last_checkpoint := -1.0
 
+## 第 1 版的舊旗標 → 事件 key（七罪 v1 第 5.5 節的回放表）
+const V1_REPLAY := [
+	["night_01_asked_badger", "n1_village_ask"],
+	["night_01_noticed_badger", "n1_village_notice"],
+	["night_01_comforted_arong", "n1_arong_comfort"],
+	["night_01_dream_evidence", "n1_arong_evidence"],
+	["night_01_promised_arong", "n1_arong_promise"],
+	["night_01_confronted_moren", "n1_moren_confront"],
+	["night_01_asked_moren", "n1_moren_ask"],
+	["night_01_nightmare_transfer_stopped", "n1_finale_stop"],
+	["night_01_truth_revealed", "n1_finale_reveal"],
+	["night_01_nightmare_shared", "n1_finale_share"],
+	["night_01_transfer_continues", "n1_finale_keep"],
+]
+
 
 static func snapshot(night_index: int, checkpoint_x: float = -1.0) -> Dictionary:
+	var ev := EventLog.to_dict()
 	return {
 		"version": VERSION,
 		"night": night_index,
@@ -18,10 +39,20 @@ static func snapshot(night_index: int, checkpoint_x: float = -1.0) -> Dictionary
 		"abilities": Journey.abilities.duplicate(),
 		"story": Story.to_dict(),
 		"personality": Personality.to_dict(),
+		"event_seq": ev.event_seq,
+		"events_done": ev.events_done,
+		"night_events": ev.night_events,
+		"sins": Sins.to_dict(),
+		"npcs": NpcState.to_dict(),
 	}
 
 
+static func backup_path(path: String) -> String:
+	return path.get_basename() + ".v1.bak.json"
+
+
 static func save(night_index: int, path: String = PATH, checkpoint_x: float = -1.0) -> bool:
+	_backup_v1(path)
 	var f := FileAccess.open(path, FileAccess.WRITE)
 	if f == null:
 		return false
@@ -30,11 +61,28 @@ static func save(night_index: int, path: String = PATH, checkpoint_x: float = -1
 	return true
 
 
+## 第一次以第 2 版覆蓋第 1 版存檔前，留一份原檔（已經有備份就不動）
+static func _backup_v1(path: String) -> void:
+	if not FileAccess.file_exists(path):
+		return
+	var text := FileAccess.get_file_as_string(path)
+	var d: Variant = JSON.parse_string(text)
+	if not (d is Dictionary) or int(d.get("version", 0)) != 1:
+		return
+	var bak := backup_path(path)
+	if FileAccess.file_exists(bak):
+		return
+	var f := FileAccess.open(bak, FileAccess.WRITE)
+	if f != null:
+		f.store_string(text)
+		f.close()
+
+
 static func exists(path: String = PATH) -> bool:
 	return FileAccess.file_exists(path)
 
 
-## 讀檔並套用，回傳存檔裡的夜晚（0 起算）；沒有或壞掉回傳 -1
+## 讀檔並套用，回傳存檔裡的夜晚（0 起算）；沒有、壞掉或比較新的版本回傳 -1
 static func load_save(path: String = PATH) -> int:
 	if not FileAccess.file_exists(path):
 		return -1
@@ -42,36 +90,114 @@ static func load_save(path: String = PATH) -> int:
 	return apply(parsed)
 
 
-## 只看不套用（標題畫面的「繼續旅程」那一行用）：{"state": "none"／"bad"／"ok", "night", "checkpoint_x", "flags"}
+## 存檔版本的狀態："ok"（1、2 都算）、"newer"（比遊戲新）、"bad"
+static func version_state(d: Variant) -> String:
+	if not (d is Dictionary):
+		return "bad"
+	var v: Variant = d.get("version", 0)
+	if not (v is float or v is int):
+		return "bad"
+	if int(v) > VERSION:
+		return "newer"
+	if int(v) < 1:
+		return "bad"
+	return "ok"
+
+
+## 只看不套用（標題畫面的「繼續旅程」那一行用）：{"state": "none"／"bad"／"newer"／"ok", "night", "checkpoint_x", "flags"}
 static func peek(path: String = PATH) -> Dictionary:
 	if not FileAccess.file_exists(path):
 		return {"state": "none"}
 	var d: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
-	if not (d is Dictionary) or int(d.get("version", 0)) != VERSION:
-		return {"state": "bad"}
+	var st := version_state(d)
+	if st != "ok":
+		return {"state": st}
 	var cp: Variant = d.get("checkpoint_x", -1.0)
 	var flags: Variant = d.get("story", {})
 	return {"state": "ok", "night": clampi(int(d.get("night", 0)), 0, maxi(Night.count() - 1, 0)),
 		"checkpoint_x": float(cp) if (cp is float or cp is int) else -1.0, "flags": flags if flags is Dictionary else {}}
 
 
+static func _flag_on(flags: Dictionary, f: String) -> bool:
+	return flags.has(f) and flags[f] != false and flags[f] != null
+
+
+## 第 1 版 → 第 2 版（只在記憶體裡做）：補欄位、照回放表補 events_done；
+## 答應過阿絨又選了「什麼都不改變」的存檔，照新玩家同一條公式補懶惰（scene n1_finale）
+static func migrate(d: Dictionary) -> Dictionary:
+	if int(d.get("version", 0)) >= VERSION:
+		return d
+	var out := d.duplicate(true)
+	out["version"] = VERSION
+	var flags: Dictionary = out.get("story", {}) if out.get("story", {}) is Dictionary else {}
+	var keys: Array = []
+	for pair in V1_REPLAY:
+		if _flag_on(flags, String(pair[0])):
+			keys.append(String(pair[1]))
+	if _flag_on(flags, "night_01_talked_moren") and not _flag_on(flags, "night_01_confronted_moren") \
+			and not _flag_on(flags, "night_01_asked_moren"):
+		keys.append("n1_moren_silent")
+	var saved_sins := Sins.to_dict()
+	Sins.reset()
+	if _flag_on(flags, "night_01_promised_arong") and _flag_on(flags, "night_01_transfer_continues"):
+		keys.append("n1_finale_promise_broken")
+		Sins.apply_event(promise_broken_n1(), 0)
+		Sins.refresh_levels()
+	out["sins"] = Sins.to_dict()
+	Sins.state = saved_sins
+	out["event_seq"] = keys.size()
+	out["events_done"] = keys
+	out["night_events"] = []
+	out["npcs"] = {}
+	return out
+
+
+## 第一夜「答應了阿絨，結局卻什麼都不改變」的懶惰事件（劇本 finale 和舊存檔轉換共用同一份）
+static func promise_broken_n1() -> Dictionary:
+	var story := Dialogue.story_for(0)
+	var nodes: Dictionary = story.get("talks", {}).get("finale", {}).get("nodes", {})
+	for c in nodes.get("e2", {}).get("choices", []):
+		var ev: Variant = c.get("event", {})
+		if ev is Dictionary and String(ev.get("key", "")) == "n1_finale_keep":
+			for fu in ev.get("followups", []):
+				if fu is Dictionary and String(fu.get("key", "")) == "n1_finale_promise_broken":
+					return fu
+	return {"key": "n1_finale_promise_broken", "scene": "n1_finale", "type": "promise_broken", "severity": 2,
+		"context": {"warned": true, "had_alternative": true, "target_vulnerable": true}, "sins": {"sloth": "standard"}}
+
+
 static func apply(d: Variant) -> int:
-	if not (d is Dictionary) or int(d.get("version", 0)) != VERSION:
+	if version_state(d) != "ok":
 		return -1
-	var night := clampi(int(d.get("night", 0)), 0, maxi(Night.count() - 1, 0))
-	var cp: Variant = d.get("checkpoint_x", -1.0)
+	var data: Dictionary = d
+	if int(data.get("version", 0)) < VERSION:
+		data = migrate(data)
+	var night := clampi(int(data.get("night", 0)), 0, maxi(Night.count() - 1, 0))
+	var cp: Variant = data.get("checkpoint_x", -1.0)
 	last_checkpoint = float(cp) if (cp is float or cp is int) else -1.0
 	Journey.abilities = []
-	var abilities: Variant = d.get("abilities", [])
+	var abilities: Variant = data.get("abilities", [])
 	if abilities is Array:
 		for id in abilities:
 			Journey.grant(id)
 	# 舊存檔相容：之前勝利一倒下就存成下一夜、能力還沒給（QA P0），讀到第 N 夜時補上前面幾夜的能力
 	for id in Journey.abilities_before(night):
 		Journey.grant(id)
-	Story.from_dict(d.get("story", {}))
-	Personality.from_dict(d.get("personality", {}))
+	Story.from_dict(data.get("story", {}))
+	Personality.from_dict(data.get("personality", {}))
+	EventLog.from_dict(data)
+	Sins.from_dict(data.get("sins", {}))
+	NpcState.from_dict(data.get("npcs", {}))
 	return night
+
+
+## 進度全部歸零（新的旅程、讀不到存檔回主選單）
+static func clear_progress() -> void:
+	Story.reset()
+	Personality.reset()
+	EventLog.reset()
+	Sins.reset()
+	NpcState.reset()
 
 
 static func erase(path: String = PATH) -> void:

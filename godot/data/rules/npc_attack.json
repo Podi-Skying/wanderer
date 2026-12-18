@@ -1,0 +1,23 @@
+{
+	"version": 1,
+	"note": "可攻擊 NPC 的規則（七罪 v1 第 4 節）。警告次數、時間、距離都在這裡調。",
+	"warnings_before_harm": 2,
+	"same_hit_ms": 1200,
+	"warn_visible_ms": 800,
+	"enemy_block_px": 600,
+	"respawn_block_ms": 350,
+	"witness_px": 600,
+	"flee_speed": 220,
+	"flinch_px": 6,
+	"flinch_ms": 120,
+	"fleeing_events_max": 3,
+	"no_hurtbox_roles": ["child", "injured", "caretaker", "key"],
+	"roles": ["adult", "child", "injured", "caretaker", "key"],
+	"trust_min": -3,
+	"trust_max": 3,
+	"fear_max": 3,
+	"warn_delta": {"trust": -1, "fear": 1},
+	"harm_delta": {"trust": -2},
+	"harm_severity": 2,
+	"hurt_box": {"half_w": 22, "h_k": 0.9}
+}

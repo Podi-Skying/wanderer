@@ -94,6 +94,12 @@ func _init() -> void:
 	_run("選單字型：選單、設定、確認框、製作名單用到的字都在字型裡", _test_menu_font)
 	_run("選單暫代底（QA3-07、QA3-08）：M3／M4 沒到時暫停各頁鋪不透明的暗夜景、確認框不透出後面的字", _test_menu_backing)
 	_run("選單合併前修正（美術總監 A–D）：暫代牌都不透明、分頁置中、確認框按鈕離框、高亮條不拉長", _test_menu_premerge)
+	_run("七罪 v1 事件記錄：同一個 key 只分派一次、沒有其他選項不加分、壞 key 不收（E1）", _test_event_log)
+	_run("七罪 v1 公式：第三夜切片表裡每個數字（11、9、18、20、18、24、18、23、5、12、14）、單夜上限 50（E4）", _test_sins_numbers)
+	_run("七罪 v1 等級與效果：安全點才換級、規則檔寫錯也有下限、平靜一夜、補救（E4、E5）", _test_sins_effects)
+	_run("七罪 v1 第一夜：12 個選項都有事件 key、各記一筆、答應阿絨又什麼都不改變補懶惰 14（E3）", _test_night1_events)
+	_run("存檔第 2 版：第 1 版讀得進來（繼續旅程還在、旗標人格不變、懶惰 14、事件 key 對得上、備份、再存是第 2 版）；較新的版本不讀不改（E2）", _test_save_v2_migration)
+	_run("七罪 v1 懲罰不卡關：三罪 3 級時七夜每個缺口跳得過、荊棘收回時走得過、空中速度和閃避不變（E5）", _test_sins_traversal)
 	print("")
 	print("通過 %d 項，失敗 %d 項" % [passes, failures])
 	quit(1 if failures > 0 else 0)
@@ -375,6 +381,9 @@ func _test_font_covers_text() -> void:
 	if not font is FontFile:
 		return
 	var text := FileAccess.get_file_as_string("res://data/nights.json") + FileAccess.get_file_as_string("res://data/story/night1.json")
+	for extra in ["res://data/story/night3.json", "res://data/rules/sins.json"]:
+		if FileAccess.file_exists(extra):
+			text += FileAccess.get_file_as_string(extra)
 	var missing := {}
 	for i in text.length():
 		var code := text.unicode_at(i)
@@ -3469,3 +3478,288 @@ func _test_menu_premerge() -> void:
 			total += float(pw)
 		check(absf(total - w) < 0.01, "寬 %.0f：各段加起來剛好" % w)
 	check(MenuArt.highlight_mid_pieces(168.0, src_mid).size() == 1, "其他畫面（中段比原圖窄）照舊一段")
+
+
+
+## ---------------- 七罪 v1（Sprint 4 程式部） ----------------
+
+func _set_sin(sk: String, v: int) -> void:
+	Sins.state[sk].value = v
+	Sins.refresh_levels()
+
+
+func _sin_ev(scene: String, severity: int, vulnerable: bool, weight: String, sk: String) -> Dictionary:
+	return {"key": "t_" + scene, "scene": scene, "severity": severity,
+		"context": {"warned": true, "had_alternative": true, "target_vulnerable": vulnerable}, "sins": {sk: weight}}
+
+
+func _test_event_log() -> void:
+	SaveGame.clear_progress()
+	var ev := {"key": "t_test_one", "scene": "t_s", "severity": 1, "context": {"warned": true, "had_alternative": true}, "sins": {"wrath": "standard"}}
+	var r := EventLog.dispatch(ev, {"tf": 1}, 2)
+	check(bool(r.recorded) and Story.has("ev_t_test_one"), "第一次記下、設旗標 ev_<key>")
+	var wrath := Sins.value("wrath")
+	check(wrath == 9, "一般 12 × 0.75 = 9（得到 %d）" % wrath)
+	var p := Personality.to_dict()
+	var r2 := EventLog.dispatch(ev, {"tf": 1}, 2)
+	check(not bool(r2.recorded), "同一個 key 第二次不記")
+	check(Sins.value("wrath") == wrath and Personality.to_dict() == p, "第二次罪和人格都沒動")
+	check(EventLog.night_events.size() == 1 and String(EventLog.night_events[0].id) == "e3_0001", "本夜事件一筆，id e3_0001")
+	check(int(EventLog.night_events[0].results.get("wrath", 0)) == 9, "結果記在 results")
+	EventLog.dispatch({"key": "t_test_noalt", "scene": "t_s2", "context": {"had_alternative": false, "warned": true}, "sins": {"pride": "heavy"}}, {}, 2)
+	check(Sins.value("pride") == 0, "沒有其他選項不加分")
+	check((EventLog.night_events[1].tags as Array).has("no_alternative"), "標 no_alternative")
+	check(not bool(EventLog.dispatch({"key": "Bad Key"}).recorded) and not bool(EventLog.dispatch({}).recorded), "壞 key、沒 key 不收")
+	# 存檔來回：讀檔不重播（罪的數值直接讀回來，不會再加一次）
+	var snap := SaveGame.snapshot(2)
+	SaveGame.clear_progress()
+	SaveGame.apply(snap)
+	check(EventLog.is_done("t_test_one") and Sins.value("wrath") == wrath, "讀檔後 key 還在、罪不重算")
+	check(not bool(EventLog.dispatch(ev, {"tf": 1}, 2).recorded) and Sins.value("wrath") == wrath, "讀檔後再走一次同一個選項不加分")
+	SaveGame.clear_progress()
+
+
+func _test_sins_numbers() -> void:
+	SaveGame.clear_progress()
+	# 第一夜違背對阿絨的承諾：懶惰 14
+	check(Sins.add("sloth", "standard", _sin_ev("n1_finale", 2, true, "standard", "sloth"), 0) == 14, "第一夜答應阿絨又什麼都不改變 = 14")
+	# 營地：再教訓葛三 11，之後打第三下同場景減半 9；老秤 20
+	check(Sins.add("wrath", "standard", _sin_ev("n3_camp_gesan", 1, true, "standard", "wrath"), 2) == 11, "再教訓他一頓 = 11")
+	check(Sins.add("wrath", "heavy", _sin_ev("n3_camp_gesan", 2, true, "heavy", "wrath"), 2) == 9, "打葛三第 3 下（同場景）= 9")
+	check(Sins.add("wrath", "heavy", _sin_ev("n3_camp_laocheng", 2, false, "heavy", "wrath"), 2) == 20, "打老秤第 3 下 = 20")
+	var strike := _sin_ev("n3_finale", 1, true, "standard", "wrath")
+	check(int(Sins.raw_gain("wrath", "standard", strike)) == 18, "結局再打一次 = 18（還沒算單夜上限）")
+	check(Sins.add("wrath", "standard", strike, 2) == 10, "單夜上限：11＋9＋20 之後只能再加 10")
+	check(Sins.value("wrath") == 50 and Sins.night_gain("wrath", 2) == 50, "憤怒一夜最多 +50")
+	check(Sins.add("pride", "heavy", _sin_ev("n3_ross_drain", 2, true, "heavy", "pride"), 2) == 18, "叫阿梭先爬進排水道 = 18")
+	check(Sins.add("pride", "standard", _sin_ev("n3_ross_drain", 1, true, "standard", "pride"), 2) == 5, "「是他自己要去的」同場景 = 5")
+	check(Sins.add("pride", "standard", _sin_ev("n3_desk", 1, false, "standard", "pride"), 2) == 12, "「他擋了我的路」= 12")
+	var saved := Sins.to_dict()
+	check(Sins.add("sloth", "heavy", _sin_ev("n3_ross_pouch", 2, true, "heavy", "sloth"), 2) == 24, "藥袋交給阿梭 = 24")
+	check(Sins.add("sloth", "standard", _sin_ev("n3_finale", 2, true, "standard", "sloth"), 2) == 23, "天快亮了先走吧 = 23")
+	check(Sins.value("sloth") == 61, "懶惰 14＋24＋23 = 61")
+	Sins.from_dict(saved)
+	check(Sins.add("sloth", "standard", _sin_ev("n3_ross_pouch", 2, true, "standard", "sloth"), 2) == 18, "藥袋帶過期限點 = 18")
+	# 同場景上限 30、事件上限 30
+	Sins.reset()
+	Sins.add("wrath", "heavy", _sin_ev("s_a", 3, true, "heavy", "wrath"), 1)
+	var first := Sins.value("wrath")
+	for i in 6:
+		Sins.add("wrath", "heavy", _sin_ev("s_a", 3, true, "heavy", "wrath"), 1)
+	check(Sins.value("wrath") <= 30 and first <= 30, "同一場景最多 +30（得到 %d）" % Sins.value("wrath"))
+	SaveGame.clear_progress()
+
+
+func _test_sins_effects() -> void:
+	SaveGame.clear_progress()
+	check(Sins.max_health() == 100 and is_equal_approx(Sins.ground_speed_mult(), 1.0) and is_equal_approx(Sins.starfire_cost(), 20.0), "0 級沒有效果")
+	Sins.state.pride.value = 80
+	check(Sins.max_health() == 100, "數值變了但還沒到安全點：效果不變")
+	var ch := Sins.refresh_levels()
+	check(ch.size() == 1 and int(ch[0].to) == 3 and Sins.max_health() == 60, "安全點換到 3 級：生命上限 60")
+	check(Sins.change_lines(ch[0]).size() == 2 and String(Sins.change_lines(ch[0])[1]).contains("60"), "升到 3 級有說書人的句子和規則說明")
+	_set_sin("pride", 55)
+	check(Sins.max_health() == 80, "2 級 80")
+	_set_sin("wrath", 60)
+	check(is_equal_approx(Sins.starfire_cost(), 25.0) and is_equal_approx(Sins.starfire_cooldown_mult(), 1.0), "憤怒 2 級：消耗 25、冷卻不變")
+	_set_sin("wrath", 90)
+	check(is_equal_approx(Sins.starfire_cost(), 33.0) and is_equal_approx(Sins.starfire_cooldown_mult(), 1.5), "憤怒 3 級：消耗 33、冷卻 ×1.5")
+	_set_sin("sloth", 50)
+	check(is_equal_approx(Sins.ground_speed_mult(), 0.85), "懶惰 2 級 ×0.85")
+	_set_sin("sloth", 100)
+	check(is_equal_approx(Sins.ground_speed_mult(), 0.75), "懶惰 3 級 ×0.75")
+	_set_sin("envy", 100)
+	check(Sins.level("envy") == 0, "嫉妒 v1 只記不罰")
+	# 規則檔寫錯也有下限
+	var saved_rules := Sins.rules.duplicate(true)
+	Sins.rules.effects.pride.max_health = [10, 10, 10, 10]
+	Sins.rules.effects.sloth.ground_speed_mult = [0.1, 0.1, 0.1, 0.1]
+	Sins.rules.effects.wrath.starfire_cost = [90, 90, 90, 90]
+	Sins.rules.floors.max_health = 10
+	check(Sins.max_health() == 60, "規則檔寫 max_health 10 時實際仍是 60")
+	check(is_equal_approx(Sins.ground_speed_mult(), 0.75), "地面倍率不低於 0.75")
+	check(is_equal_approx(Sins.starfire_cost(), 33.0), "星火消耗不高於 33")
+	check(Sins.ground_combined(0.55) >= 0.4 - 0.0001, "和流沙相乘不低於 0.4")
+	Sins.rules = saved_rules
+	# 補救、平靜的一夜
+	SaveGame.clear_progress()
+	_set_sin("sloth", 61)
+	Sins.apply_event({"key": "t_r", "remedy": {"sloth": 20}}, 2)
+	check(Sins.value("sloth") == 41, "補救 −20")
+	check(Sins.level("sloth") == 2, "補救後到安全點前等級不變")
+	Sins.refresh_levels()
+	check(Sins.level("sloth") == 1, "安全點後降到 1 級")
+	Sins.state.wrath.value = 30
+	Sins.add("pride", "heavy", _sin_ev("x", 2, true, "heavy", "pride"), 3)
+	var calm := Sins.end_night(3)
+	check(Sins.value("wrath") == 20 and Sins.value("sloth") == 31 and not calm.has("pride"), "平靜的一夜 −10；本夜有加分的不減")
+	check(Sins.night_gain("pride", 3) == 0, "換夜單夜累計歸零")
+	SaveGame.clear_progress()
+
+
+func _test_night1_events() -> void:
+	SaveGame.clear_progress()
+	var story := Dialogue.story_for(0)
+	var all_keys := []
+	var by_node := []
+	for tid in story.talks:
+		var nodes: Dictionary = story.talks[tid].nodes
+		for nid in nodes:
+			var cs: Array = nodes[nid].get("choices", [])
+			if not cs.is_empty():
+				by_node.append(cs)
+			for c in cs:
+				var ev: Variant = c.get("event", {})
+				check(ev is Dictionary and EventLog.valid_key(ev.get("key", "")), "%s/%s 的選項有事件 key" % [tid, nid])
+				if ev is Dictionary:
+					all_keys.append(String(ev.get("key", "")))
+	check(all_keys.size() == 12, "第一夜 12 個選項（得到 %d）" % all_keys.size())
+	var uniq := {}
+	for k in all_keys:
+		uniq[k] = true
+	check(uniq.size() == 12, "key 都不重複")
+	for cs in by_node:
+		for c in cs:
+			check(bool(Dialogue.dispatch_choice(c, cs).get("recorded", false)), "%s 記下一筆" % c.event.key)
+	check(EventLog.done_keys.size() == 12 and Sins.value("sloth") == 0, "沒答應阿絨時只有 12 筆、不加懶惰")
+	# 答應阿絨、結局什麼都不改變
+	SaveGame.clear_progress()
+	var arong := Dialogue.new("arong", story.talks.arong)
+	arong.start()
+	arong.advance()
+	arong.choose(2)
+	check(Story.has("night_01_promised_arong") and EventLog.is_done("n1_arong_promise"), "答應阿絨記下承諾")
+	var finale := Dialogue.new("finale", story.talks.finale)
+	finale.start()
+	while finale.choices().is_empty() and not finale.is_done():
+		finale.advance()
+	var keep := -1
+	for i in finale.choices().size():
+		if String(finale.choices()[i].event.key) == "n1_finale_keep":
+			keep = i
+	finale.choose(keep)
+	check(EventLog.is_done("n1_finale_promise_broken") and Sins.value("sloth") == 14, "違背承諾：懶惰 14（得到 %d）" % Sins.value("sloth"))
+	check((story.talks.moren.nodes.c2.choices[2].get("set", {}) as Dictionary).has("night_01_moren_silent"), "不說破補旗標 night_01_moren_silent")
+	SaveGame.clear_progress()
+
+
+func _test_save_v2_migration() -> void:
+	var path := "user://test_v1_save.json"
+	var bak := SaveGame.backup_path(path)
+	SaveGame.erase(path)
+	SaveGame.erase(bak)
+	var v1 := {"version": 1, "night": 1, "checkpoint_x": -1, "abilities": ["mistStep"],
+		"story": {"night_01_asked_badger": true, "night_01_promised_arong": true, "night_01_talked_moren": true,
+			"night_01_transfer_continues": true, "night_01_keeper_spared": true, "night_01_boss_down": true, "night_01_done": true},
+		"personality": {"scores": {"ei": 1.0, "sn": 2.0, "tf": -1.0, "jp": 1.0}, "current": "ESFJ", "pending": "", "pending_events": 0, "events": 4}}
+	var original := JSON.stringify(v1, "\t")
+	var f := FileAccess.open(path, FileAccess.WRITE)
+	f.store_string(original)
+	f.close()
+	var pk := SaveGame.peek(path)
+	check(String(pk.state) == "ok" and int(pk.night) == 1, "第 1 版存檔 peek 是 ok")
+	check(MenuFlow.title_options(String(pk.state)).has("continue"), "標題的「繼續旅程」還在")
+	SaveGame.clear_progress()
+	check(SaveGame.load_save(path) == 1, "讀回第二夜")
+	check(Story.to_dict() == v1.story, "旗標一個都沒變")
+	check(Personality.current == "ESFJ" and is_equal_approx(float(Personality.scores.sn), 2.0) and Personality.events == 4, "人格分數不變、不重算")
+	check(Sins.value("sloth") == 14 and Sins.level("sloth") == 0, "懶惰補 14（得到 %d）" % Sins.value("sloth"))
+	var want := ["n1_arong_promise", "n1_finale_keep", "n1_finale_promise_broken", "n1_moren_silent", "n1_village_ask"]
+	var got := EventLog.done_keys.duplicate()
+	got.sort()
+	check(got == want, "events_done 剛好是回放表對應的 key：%s" % [got])
+	check(FileAccess.get_file_as_string(path) == original, "讀檔不改原檔")
+	check(SaveGame.save(1, path), "再存")
+	var raw: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
+	check(raw is Dictionary and int(raw.version) == 2 and raw.has("sins") and raw.has("events_done"), "再存是第 2 版")
+	check(FileAccess.file_exists(bak) and FileAccess.get_file_as_string(bak) == original, "原檔備份成 .v1.bak.json")
+	SaveGame.save(1, path)
+	check(FileAccess.get_file_as_string(bak) == original, "備份不被覆蓋")
+	SaveGame.clear_progress()
+	check(SaveGame.load_save(path) == 1 and Sins.value("sloth") == 14 and EventLog.is_done("n1_finale_keep"), "第 2 版讀回來一樣")
+	# 讀檔後再走一次結局：不重複加分
+	var story := Dialogue.story_for(0)
+	for c in story.talks.finale.nodes.e2.choices:
+		if String(c.event.key) == "n1_finale_keep":
+			Dialogue.dispatch_choice(c, story.talks.finale.nodes.e2.choices)
+	check(Sins.value("sloth") == 14 and Personality.events == 4, "讀檔後再選一次不加懶惰、不加人格")
+	# 比現在新的版本：不讀、不改、不刪
+	var newer := JSON.stringify({"version": 99, "night": 3, "story": {}})
+	f = FileAccess.open(path, FileAccess.WRITE)
+	f.store_string(newer)
+	f.close()
+	check(String(SaveGame.peek(path).state) == "newer", "version 99 → newer")
+	check(not MenuFlow.title_options("newer").has("continue"), "較新的存檔不給繼續")
+	check(SaveGame.load_save(path) == -1 and FileAccess.get_file_as_string(path) == newer, "不讀、檔案沒被改")
+	check(MenuFlow.confirm_text("new_newer").body.contains("較新的版本"), "確認框說是較新的版本")
+	SaveGame.erase(path)
+	SaveGame.erase(bak)
+	SaveGame.clear_progress()
+
+
+## 一次起跳在空中能走多遠：單跳、紙鳶二段跳（在最高點再跳），霧行再加一次空中閃避
+func _air_reach(v_air: float, mist: bool, kite: bool) -> float:
+	var g := Tuning.GRAVITY
+	var j := -float(Tuning.ACTION.jump_velocity)
+	var t := 2.0 * j / g
+	if kite:
+		var dj := -float(Tuning.ACTION.double_jump_velocity)
+		var h := j * j / (2.0 * g) + dj * dj / (2.0 * g)
+		t = j / g + dj / g + sqrt(2.0 * h / g)
+	return v_air * t + (float(Tuning.FEEL.dash_distance_px) if mist else 0.0)
+
+
+func _test_sins_traversal() -> void:
+	SaveGame.clear_progress()
+	var air0 := Player.move_speed(false, 1.0, 1.0, false)
+	var ground0 := Player.move_speed(true, 1.0, 1.0, false)
+	var dash0 := Tuning.dash_speed()
+	for sk in ["pride", "wrath", "sloth"]:
+		_set_sin(sk, 100)
+	var air3 := Player.move_speed(false, 1.0, 1.0, false)
+	var ground3 := Player.move_speed(true, 1.0, 1.0, false)
+	near(air3, air0, "懶惰 3 級：空中水平速度不變")
+	near(ground3, ground0 * 0.75, "懶惰 3 級：地面 ×0.75")
+	near(Tuning.dash_speed(), dash0, "閃避速度不變")
+	near(Player.move_speed(true, 0.55, 1.0, false), 255.0 * 0.55 * 0.75, "淺流沙 × 懶惰")
+	check(Player.move_speed(true, 0.5, 1.0, false) >= 255.0 * 0.4 - 0.01, "地面組合倍率不低於 0.4")
+	near(Player.move_speed(false, 1.0, 1.25, false), 255.0 * 1.25, "瞬息本能在空中照舊")
+	for i in Night.count():
+		Night.load_night(i)
+		var n := i + 1
+		var abil := Journey.abilities_before(i)
+		var reach := _air_reach(air3, abil.has("mistStep"), abil.has("paperKite"))
+		var single := _air_reach(air3, false, false)
+		near(reach, _air_reach(air0, abil.has("mistStep"), abil.has("paperKite")), "第 %d 夜跳躍距離和沒有懶惰時一樣" % n)
+		var segs := Night.GROUND_SEGMENTS
+		for k in range(segs.size() - 1):
+			var a := float(segs[k].to)
+			var b := float(segs[k + 1].from)
+			var pooled := false
+			for pool in Night.POOLS:
+				if float(pool.from) <= a + 1.0 and float(pool.to) >= b - 1.0:
+					pooled = true
+			var hooked := false
+			for hook in Night.HOOKS:
+				if float(hook.x) > a and float(hook.x) < b:
+					hooked = true
+			var plats := []
+			for v in Night.VEILED_PLATFORMS:
+				if float(v.x) >= a and float(v.x) <= b:
+					plats.append(v)
+			if pooled or hooked:
+				continue
+			if plats.is_empty():
+				check(b - a < reach, "第 %d 夜缺口 %d→%d（%d）懲罰下跳得過（最遠 %.0f）" % [n, int(a), int(b), int(b - a), reach])
+			else:
+				var edge := a
+				for v in plats:
+					check(float(v.x) - edge < single, "第 %d 夜沙文平台間距 %.0f 跳得過" % [n, float(v.x) - edge])
+					edge = float(v.x) + float(v.width)
+				check(b - edge < single, "第 %d 夜最後一塊沙文平台到對岸跳得過" % n)
+		# 荊棘收回的 700 ms 內走過整個傷害範圍（寬＋20）
+		for row in Night.THORN_ROWS:
+			var span := float(row.width) + 20.0
+			check(span / ground3 < Night.THORN_CYCLE.in_ms / 1000.0, "第 %d 夜荊棘 %d 懲罰下收回時走得過（%.2f 秒）" % [n, int(row.x), span / ground3])
+	Night.load_night(0)
+	SaveGame.clear_progress()

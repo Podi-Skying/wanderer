@@ -65,16 +65,69 @@ func advance() -> void:
 	_enter(String(node().get("next", "")))
 
 
-## 選第 i 個（可選的）選項；回傳人格的變化
+## 選第 i 個（可選的）選項；回傳人格的變化。
+## 選項有 event（七罪 v1）時交給 EventLog 分派：同一個 key 第二次選（例如讀檔後再走一次）旗標照設，
+## 但人格、罪、NPC 都不再加。event.followups 是條件成立（requires 全部成立）才多記的事件。
 func choose(i: int) -> Dictionary:
 	var list := choices()
 	if i < 0 or i >= list.size():
 		return {}
 	var c: Dictionary = list[i]
 	_apply_set(c.get("set", {}))
-	var result := Personality.apply(c.get("personality", {}))
+	var result := {}
+	var ev: Variant = c.get("event", {})
+	if ev is Dictionary and ev.has("key"):
+		result = dispatch_choice(c, list).get("personality", {})
+	else:
+		result = Personality.apply(c.get("personality", {}))
+	last_choice = c
 	_enter(String(c.get("next", "")))
 	return result
+
+
+## 最後一次選的選項（main 用來看有沒有承諾、要不要交東西）
+var last_choice: Dictionary = {}
+
+
+## 選項的事件：補上 options（同一節點其他選項的 key）、known（requires 裡當時成立的旗標）再分派
+static func dispatch_choice(c: Dictionary, siblings: Array) -> Dictionary:
+	var ev: Dictionary = (c.event as Dictionary).duplicate(true)
+	var options := []
+	for other in siblings:
+		var oe: Variant = other.get("event", {})
+		if other != c and oe is Dictionary and oe.has("key"):
+			options.append(String(oe.key))
+	ev["options"] = options
+	var known := []
+	var req: Variant = c.get("requires", [])
+	if req is String:
+		req = [req]
+	if req is Array:
+		for f in req:
+			if Story.has(String(f)):
+				known.append(String(f))
+	ev["known"] = known
+	if not ev.has("type"):
+		ev["type"] = "dialogue_choice"
+	if c.has("remedy") and not ev.has("remedy"):
+		ev["remedy"] = c.remedy
+	var out := EventLog.dispatch(ev, c.get("personality", {}))
+	for fu in ev.get("followups", []):
+		if fu is Dictionary and requires_all(fu.get("requires", [])):
+			EventLog.dispatch(fu)
+	return out
+
+
+## requires 全部成立（followups 用；選項的 requires 是「任一」）
+static func requires_all(req: Variant) -> bool:
+	if req is String:
+		req = [req]
+	if not (req is Array):
+		return true
+	for f in req:
+		if not Story.has(String(f)):
+			return false
+	return true
 
 
 func _enter(next_id: String) -> void:

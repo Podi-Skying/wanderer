@@ -184,10 +184,7 @@ func physics_step(now: float, delta: float) -> void:
 		if now < hurt_until:
 			velocity.x = knock_vx(hurt_v0, now - hurt_at - delta_ms / 2.0)
 		elif now >= fling_until:
-			var speed: float = Tuning.ACTION.walk_speed * speed_mult * passive_speed
-			if combo.is_striking() and grounded:
-				speed *= 0.25
-			velocity.x = axis * speed
+			velocity.x = axis * move_speed(grounded, speed_mult, passive_speed, combo.is_striking())
 			if axis != 0.0 and not combo.is_striking():
 				facing = 1 if axis > 0.0 else -1
 		if Tuning.has_buffered_jump(jump_buffered_at, now) and jump_count == 0 \
@@ -210,6 +207,16 @@ func physics_step(now: float, delta: float) -> void:
 	move_and_slide()
 	global_position.x = clampf(global_position.x, 20.0, Night.WIDTH - 20.0)
 	_update_rig(now, dashing)
+
+
+## 水平移動速度。懶惰（七罪 v1）只乘在站在地面上的時候：空中左右、跳躍高度、二段跳、閃避、墨線、擊退都不變，
+## 所以每個缺口要跳的距離和沒有懶惰時一樣。地面上和流沙相乘後懶惰不會把它壓到 0.4 以下（Sins.ground_combined）
+static func move_speed(grounded: bool, terrain_mult: float, passive: float, striking: bool) -> float:
+	var mult := Sins.ground_combined(terrain_mult) if grounded else terrain_mult
+	var speed: float = Tuning.ACTION.walk_speed * mult * passive
+	if striking and grounded:
+		speed *= 0.25
+	return speed
 
 
 ## 打擊停頓期間由 main 呼叫，記住這段時間按下的鍵
@@ -357,7 +364,8 @@ func death_step(now: float, delta: float) -> void:
 func respawn(x: float, now: float) -> void:
 	global_position = Vector2(x, Night.GROUND_TOP - 2.0)
 	velocity = Vector2.ZERO
-	health = Tuning.ACTION.max_health
+	# 傲慢（七罪 v1）：重生只補到目前的生命上限
+	health = Sins.max_health()
 	energy = Tuning.ACTION.max_energy
 	dying = false
 	respawned_at = now
@@ -436,7 +444,8 @@ func _update_rig(now: float, dashing: bool) -> void:
 		rig.play("cast", now, -1.0, blend_out if blend_out > 0.0 else 160.0)
 	else:
 		rig.play("idle", now, -1.0, blend_out if blend_out > 0.0 else 160.0)
-	rig.update_pose(now)
+	# 懶惰：地面跑步動畫的播放速度乘同一個倍率，腳不會在地上滑
+	rig.update_pose(now, Sins.ground_speed_mult() if grounded and rig.clip == "run" else 1.0)
 	rig.set_flash(hurt_flash(now - hurt_at, hurt_flash_peak) * GameSettings.flash_k())
 	if respawn_guarded(now):
 		# 重生無敵：150–350 ms 淡入，成形之後主角不閃（光環由 main 畫）；燈 350 ms 起亮回來

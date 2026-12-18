@@ -172,6 +172,8 @@ func open_confirm(confirm_kind: String, on_ok: String) -> void:
 	var text := MenuFlow.confirm_text(confirm_kind, save_night, save_checkpoint)
 	if confirm_kind == "new" and save_state == "bad":
 		text = MenuFlow.confirm_text("new_bad")
+	elif confirm_kind == "new" and save_state == "newer":
+		text = MenuFlow.confirm_text("new_newer")
 	_push({"kind": "confirm", "text": text, "sel": 0, "on_ok": on_ok})
 
 

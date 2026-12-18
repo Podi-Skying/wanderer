@@ -97,6 +97,8 @@ static func confirm_text(kind: String, night: int = 0, checkpoint_x: float = -1.
 			return {"title": "開始新的旅程？", "body": "目前的旅程（%s・%s）會被覆蓋，無法復原。" % [def.ordinal, def.area], "ok": "開始新的旅程"}
 		"new_bad":
 			return {"title": "開始新的旅程？", "body": "讀不到上次的旅程。開始新的旅程會覆蓋它。", "ok": "開始新的旅程"}
+		"new_newer":
+			return {"title": "開始新的旅程？", "body": "這份存檔來自較新的版本。開始新的旅程會覆蓋它。", "ok": "開始新的旅程"}
 		"title":
 			var lamp := lamp_name(night, checkpoint_x)
 			var body := ""
@@ -144,8 +146,7 @@ static func reload_saved(path: String = SaveGame.PATH) -> int:
 	var night := SaveGame.load_save(path)
 	if night < 0:
 		Journey.start_at(0)
-		Story.reset()
-		Personality.reset()
+		SaveGame.clear_progress()
 		Night.load_night(0)
 		SaveGame.last_checkpoint = -1.0
 		return -1

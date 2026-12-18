@@ -28,6 +28,10 @@
        "personality": {
         "ei": 1,
         "sn": 1
+       },
+       "event": {
+        "key": "n1_village_ask",
+        "scene": "n1_village"
        }
       },
       {
@@ -39,6 +43,10 @@
        "personality": {
         "ei": -1,
         "sn": -1
+       },
+       "event": {
+        "key": "n1_village_notice",
+        "scene": "n1_village"
        }
       }
      ]
@@ -89,6 +97,11 @@
        "personality": {
         "tf": -1,
         "ei": 1
+       },
+       "event": {
+        "key": "n1_arong_comfort",
+        "scene": "n1_arong",
+        "target": "arong"
        }
       },
       {
@@ -100,6 +113,11 @@
        "personality": {
         "tf": 1,
         "sn": 1
+       },
+       "event": {
+        "key": "n1_arong_evidence",
+        "scene": "n1_arong",
+        "target": "arong"
        }
       },
       {
@@ -111,6 +129,12 @@
        "personality": {
         "jp": 1,
         "tf": -1
+       },
+       "event": {
+        "key": "n1_arong_promise",
+        "scene": "n1_arong",
+        "type": "promise",
+        "target": "arong"
        }
       }
      ]
@@ -182,6 +206,11 @@
        "personality": {
         "tf": 1,
         "sn": 1
+       },
+       "event": {
+        "key": "n1_moren_confront",
+        "scene": "n1_moren",
+        "target": "moren"
        }
       },
       {
@@ -193,14 +222,27 @@
        "personality": {
         "ei": 1,
         "tf": 1
+       },
+       "event": {
+        "key": "n1_moren_ask",
+        "scene": "n1_moren",
+        "target": "moren"
        }
       },
       {
        "text": "（不說破，先往前走）",
        "next": "c4",
+       "set": {
+        "night_01_moren_silent": true
+       },
        "personality": {
         "ei": -1,
         "jp": -1
+       },
+       "event": {
+        "key": "n1_moren_silent",
+        "scene": "n1_moren",
+        "target": "moren"
        }
       }
      ]
@@ -264,6 +306,10 @@
        "personality": {
         "tf": 1,
         "jp": 1
+       },
+       "event": {
+        "key": "n1_finale_stop",
+        "scene": "n1_finale"
        }
       },
       {
@@ -281,6 +327,10 @@
        "personality": {
         "ei": 1,
         "tf": -1
+       },
+       "event": {
+        "key": "n1_finale_reveal",
+        "scene": "n1_finale"
        }
       },
       {
@@ -294,6 +344,10 @@
        "personality": {
         "sn": -1,
         "jp": -1
+       },
+       "event": {
+        "key": "n1_finale_share",
+        "scene": "n1_finale"
        }
       },
       {
@@ -306,6 +360,37 @@
        "personality": {
         "ei": -1,
         "sn": 1
+       },
+       "event": {
+        "key": "n1_finale_keep",
+        "scene": "n1_finale",
+        "followups": [
+         {
+          "key": "n1_finale_promise_broken",
+          "scene": "n1_finale",
+          "type": "promise_broken",
+          "target": "arong",
+          "action": "break_promise",
+          "requires": [
+           "night_01_promised_arong"
+          ],
+          "severity": 2,
+          "context": {
+           "warned": true,
+           "had_alternative": true,
+           "target_vulnerable": true
+          },
+          "affected": [
+           "arong"
+          ],
+          "tags": [
+           "promise_broken"
+          ],
+          "sins": {
+           "sloth": "standard"
+          }
+         }
+        ]
        }
       }
      ]

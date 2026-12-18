@@ -143,6 +143,10 @@ var pc_closed_now := 0.0
 var pc_frame := 0
 ## 最近一次對話框開著的那一格（一般遊玩那次等對話關掉 90 格、HUD 回來後才叫出）
 var pc_dialogue_frame := -1000
+## 七罪 v1：點燈臺那一刻本夜憤怒已加了多少（之後沒再加才能在燈臺休息）、休息過／看過解除提示的燈臺
+var wrath_gain_at_lamp := 0
+var lamp_rested := {}
+var lamp_hints_shown := {}
 
 
 func _ready() -> void:
@@ -183,6 +187,9 @@ func _ready() -> void:
 				Night.load_night(saved)
 				resumed = true
 	story = Dialogue.story_for(Night.index)
+	# 每夜開始是安全點：罪的等級照數值套用（讀檔已經重算過）
+	Sins.refresh_levels()
+	wrath_gain_at_lamp = Sins.night_gain("wrath", Night.index)
 	_build_background()
 	level = NightLevel.new()
 	add_child(level)
@@ -213,6 +220,7 @@ func _ready() -> void:
 	var plan := BossOutro.resume_plan(Night.index) if resumed else {"outro": false}
 	if plan.outro:
 		player.position.x = float(plan.x)
+	player.health = Sins.max_health()
 	add_child(player)
 	# 光環後半圈在骨架後面（主角的第一個子節點），前半圈在骨架前面（最後一個）
 	ward_back_layer = FxArt.add_layer(player, _draw_ward_back, true)
@@ -436,6 +444,7 @@ func _physics_process(delta: float) -> void:
 	var delta_ms := delta * 1000.0
 	var frozen := hitstop.advance(delta_ms)
 	now = hitstop.clock_ms
+	EventLog.night_ms = now
 	# 對話框打開時 HUD 收起技能欄、提示、字幕（對話時本來就不能用技能）
 	hud.dialogue_open = dialogue_box.is_open()
 	hud.dialogue_top = dialogue_box.top
@@ -561,7 +570,7 @@ func _update_presentation() -> void:
 	hud.energy_ratio = player.energy / float(Tuning.ACTION.max_energy)
 	hud.skills = [
 		{"key": "X", "name": "爪擊", "icon": "claw", "cd": 0.0, "usable": true},
-		{"key": "C", "name": "星火", "icon": "star", "cd": (next_starfire_at - now) / Tuning.FEEL.starfire_cooldown_ms, "usable": player.energy >= Tuning.FEEL.starfire_cost},
+		{"key": "C", "name": "星火", "icon": "star", "cd": (next_starfire_at - now) / (Tuning.FEEL.starfire_cooldown_ms * Sins.starfire_cooldown_mult()), "usable": player.energy >= Sins.starfire_cost()},
 		{"key": "Shift", "name": "閃避", "icon": "dash", "cd": (player.dash_ready_at - now) / Tuning.FEEL.dash_cooldown_ms, "usable": true},
 		{"key": "V", "name": "舉燈", "icon": "lantern", "cd": 0.0, "usable": player.energy > 0.0},
 	]
@@ -625,6 +634,69 @@ func _on_dialogue_closed(id: String) -> void:
 	if id == "finale":
 		finale_done = true
 		_finish_night()
+		return
+	# 安全點（七罪 v1）：對話關閉時（不在頭目戰裡）才換罪的等級、套用效果
+	if not arena_locked:
+		_apply_sins_safe_point()
+
+
+## 安全點：照數值換等級、套用效果（上限變低就把生命壓到上限；變高不補血，到燈臺才補滿），顯示說書人的句子
+func _apply_sins_safe_point() -> void:
+	var changes := Sins.refresh_levels()
+	player.health = mini(player.health, Sins.max_health())
+	var lines := _sin_change_lines(changes)
+	if not lines.is_empty():
+		hud.say(lines, now)
+
+
+func _sin_change_lines(changes: Array) -> Array:
+	var out := []
+	for c in changes:
+		out += Sins.change_lines(c)
+	return out
+
+
+## 2 級起在燈臺按 E：燈座多一行解除的提示（每座燈臺一次）
+func _lamp_sin_hints(lamp_id: String) -> Array:
+	if lamp_hints_shown.has(lamp_id):
+		return []
+	var out := []
+	for sk in ["pride", "wrath", "sloth"]:
+		if Sins.level(sk) >= 2 and Sins.lamp_hint(sk) != "":
+			out.append(Sins.lamp_hint(sk))
+	if not out.is_empty():
+		lamp_hints_shown[lamp_id] = true
+	return out
+
+
+## 憤怒專用的燈臺休息：憤怒 ≥ 25、點燈後沒有再加憤怒、這座燈臺還沒休息過
+func _lamp_rest(lamp_id: String) -> Array:
+	var rest: Dictionary = Sins.rules.get("lamp_rest", {})
+	var sk := String(rest.get("sin", "wrath"))
+	if lamp_rested.has(lamp_id) or Sins.value(sk) < int(rest.get("min_value", 25)):
+		return []
+	if Sins.night_gain(sk, Night.index) != wrath_gain_at_lamp:
+		return []
+	lamp_rested[lamp_id] = true
+	var ev := {"key": "n%d_lamprest_%s" % [Night.index + 1, lamp_id.replace("-", "_")], "type": "lamp_rest",
+		"scene": "n%d_lamp" % (Night.index + 1), "target": lamp_id, "action": "rest", "remedy": {sk: -int(rest.get("amount", -10))}}
+	if not EventLog.dispatch(ev).get("recorded", false):
+		return []
+	var line := String(Sins.rules.get("lines", {}).get(sk, {}).get("lamp_rest", ""))
+	return [line] if line != "" else []
+
+
+## 每夜結算多的句子：哪一罪本夜加過分、有沒有補救
+func _sin_summary_lines() -> Array:
+	var out := []
+	var tpl: Dictionary = Sins.rules.get("summary", {})
+	var ord := String(Night.def.get("ordinal", ""))
+	for sk in ["pride", "wrath", "sloth"]:
+		if Sins.gained_on(sk, Night.index) and tpl.has(sk):
+			out.append(String(tpl[sk]).replace("{night}", ord).replace("{promised}", str(EventLog.count_tonight("promise"))).replace("{kept}", str(EventLog.count_tonight("promise_kept"))))
+	if EventLog.count_tonight("remedy") > 0 and tpl.has("remedy"):
+		out.append(String(tpl.remedy))
+	return out
 
 
 func _new_journey() -> void:
@@ -881,13 +953,21 @@ func _check_lamps(x: float, locked: bool = false) -> void:
 				checkpoint_x = stand.x
 				SaveGame.save(Night.index, SaveGame.PATH, checkpoint_x)
 				_passive_fired(passive.feed("lamp", now))
-				player.health = Tuning.ACTION.max_health
+				wrath_gain_at_lamp = Sins.night_gain("wrath", Night.index)
+				var changes := Sins.refresh_levels()
+				player.health = Sins.max_health()
 				player.energy = Tuning.ACTION.max_energy
 				hud.show_banner(stand.name, now)
-				hud.say(stand.lines, now)
+				hud.say(stand.lines + _sin_change_lines(changes) + _lamp_sin_hints(String(stand.id)), now)
 		elif Input.is_action_just_pressed("interact") and not locked:
-			player.health = Tuning.ACTION.max_health
-			hud.advance_dialogue(now)
+			var rest := _lamp_rest(String(stand.id))
+			var changes := Sins.refresh_levels()
+			player.health = Sins.max_health()
+			var extra := rest + _sin_change_lines(changes) + _lamp_sin_hints(String(stand.id))
+			if extra.is_empty():
+				hud.advance_dialogue(now)
+			else:
+				hud.say(extra, now)
 
 
 func _check_thorns(p: Vector2) -> void:
@@ -1021,10 +1101,12 @@ func _draw_sparks(layer: CanvasItem) -> void:
 
 
 func _try_starfire() -> void:
-	if now < next_starfire_at or player.energy < Tuning.FEEL.starfire_cost:
+	# 憤怒（七罪 v1）：星火消耗 20／25／33、3 級冷卻 ×1.5（和瞬息本能的 ×0.5 相乘）
+	var cost := Sins.starfire_cost()
+	if now < next_starfire_at or player.energy < cost:
 		return
-	player.energy -= Tuning.FEEL.starfire_cost
-	next_starfire_at = now + Tuning.FEEL.starfire_cooldown_ms * passive.cooldown_mult(now)
+	player.energy -= cost
+	next_starfire_at = now + Tuning.FEEL.starfire_cooldown_ms * Sins.starfire_cooldown_mult() * passive.cooldown_mult(now)
 	_passive_fired(passive.action("starfire", now))
 	starfires_fired += 1
 	var shot := Starfire.new()
@@ -1246,6 +1328,7 @@ func _finish_night() -> void:
 	var ending: Array = Night.BOSS_LINES.ending.duplicate()
 	if not story.is_empty():
 		ending = Dialogue.summary_lines(story) + ending
+	ending = _sin_summary_lines() + ending
 	# 能力在頭目倒下時已經給了（存勝利那一刻），這裡只顯示
 	var reward := BossOutro.reward_of(Night.index)
 	if reward != "":
@@ -1313,6 +1396,7 @@ func _respawn_now() -> void:
 		arena_locked = false
 		level.lock_arena(false)
 		boss_rebuild_at = PlayerDeath.boss_rebuild_at(now)
+	Sins.refresh_levels()
 	player.respawn(_safe_x(checkpoint_x), now)
 	respawned_at = now
 	# 保險：空中倒下等很久時也一樣，重生那一刻「燈火熄了……」一定已經收起來（QA3-11）
