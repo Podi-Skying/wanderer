@@ -8,7 +8,7 @@ extends CanvasLayer
 ## 台詞換行（#32）：自己以字為單位換行（wrap_text），不靠字型引擎的斷詞——網頁版的文字引擎不會在中文字之間斷行，
 ## 整句會衝出面板右邊。行首不放逗號句號、行尾不放開括號。行數多時面板長高（不分頁），最多 MAX_LINES 行。
 ## 美術圖（任務單 #18，交接單 sprint1-ui-art-to-eng.md）：assets/ui/panels/ 的對話框面板（五段式拉伸）、
-## 頭像框、選項高亮條。頭像圖放在 res://assets/portraits/<key>.png，畫在頭像框底下、圓形遮罩。
+## 頭像框、選項高亮條。頭像圖放在 res://assets/portraits/<key>.webp，畫在頭像框底下、圓形遮罩。
 ## 對話打開時 HUD 的技能欄、提示和字幕隱藏（Hud.dialogue_open），面板不會蓋到它們。
 ## 位置（Sprint 1 QA 複驗 P2：面板蓋住主角下半身）：依主角在畫面上的位置決定放上方或下方——
 ## 主角在畫面下半部（平常都是）時面板放上方（看得到的框離上緣 24 px，多的選項往下長），
@@ -16,6 +16,7 @@ extends CanvasLayer
 ## 選好的那一邊若還是會壓到主角、另一邊不會，就換到另一邊（resolve_top）。
 
 signal closed(talk_id: String)
+signal sound_requested(id: String)
 
 const PORTRAIT_DIR := "res://assets/portraits/"
 const PANEL_DIR := "res://assets/ui/panels/"
@@ -81,6 +82,8 @@ var dialogue: Dialogue
 var selected := 0
 ## 面板現在在上方嗎（_layout_now 依主角位置決定，HUD 讀它收起左上的生命和燈火）
 var top := false
+## 觸控模式：提示改成螢幕按鈕用語，選項不強調鍵盤數字
+var touch_prompt := false
 ## 打開時主角在畫面上的範圍（main.gd 傳進來；沒有就當成照舊放下方）
 var hero_rect := Rect2()
 var opened_at := 0.0
@@ -132,8 +135,8 @@ func _make_layer(painter: Callable) -> Control:
 func _load_art() -> void:
 	_meta = panel_meta()
 	for key in _meta:
-		if ResourceLoader.exists(PANEL_DIR + key + ".png"):
-			_art[key] = load(PANEL_DIR + key + ".png")
+		if ResourceLoader.exists(PANEL_DIR + key + ".webp"):
+			_art[key] = load(PANEL_DIR + key + ".webp")
 
 
 static func panel_meta() -> Dictionary:
@@ -223,19 +226,26 @@ func open(d: Dialogue, now: float, hero: Rect2 = Rect2()) -> void:
 
 ## 每格呼叫一次；回傳對話是否還開著
 func step(now: float) -> bool:
+	var forced := _forced_confirm
+	_forced_confirm = false
 	if not is_open():
 		return false
 	# 每格都讀一次按鍵（記下按住的狀態），之後的防連按才不會把「一直按著」當成新按下
 	var input := {
 		"up": _pressed(["ui_up"]) or _key(KEY_W),
 		"down": _pressed(["ui_down"]) or _key(KEY_S),
-		"confirm": _confirm_pressed(),
+		"confirm": _confirm_pressed() or forced,
 		"number": -1,
 	}
 	for i in 4:
 		if _key(KEY_1 + i) and input.number < 0:
 			input.number = i
 	return step_with(now, input)
+
+
+## 觸控確認鍵用：下一格當成按了一次確認（和 Sprint 4 的 press_confirm() 同名）
+func press_confirm() -> void:
+	_forced_confirm = true
 
 
 ## 一格的對話邏輯（按鍵已經讀好：up、down、confirm、number＝按了第幾個數字鍵，-1 沒按）。測試直接呼叫這個
@@ -297,6 +307,7 @@ func _confirm(now: float) -> void:
 	else:
 		dialogue.choose(clampi(selected, 0, dialogue.choices().size() - 1))
 		selected = 0
+	sound_requested.emit("menu")
 	node_at = now
 	# 下一個節點若有選項，從現在開始算防連按時間
 	_mark_choices(now)
@@ -342,6 +353,7 @@ func _pressed(actions: Array) -> bool:
 
 
 var _keys_down := {}
+var _forced_confirm := false
 
 
 ## 暫停關掉的那一刻（menus.md 2.5）：還按著的確認鍵、數字鍵、W／S 當成「早就按著」，放開再按才算，
@@ -366,9 +378,9 @@ func _key(code: int) -> bool:
 func _portrait(key: String) -> Texture2D:
 	if not _portraits.has(key):
 		# 表情版（cat_surprised）沒有圖就用同一個角色的平常頭像
-		var path := PORTRAIT_DIR + key + ".png"
+		var path := PORTRAIT_DIR + key + ".webp"
 		if not ResourceLoader.exists(path):
-			path = PORTRAIT_DIR + key.get_slice("_", 0) + ".png"
+			path = PORTRAIT_DIR + key.get_slice("_", 0) + ".webp"
 		_portraits[key] = load(path) if ResourceLoader.exists(path) else null
 	return _portraits[key]
 
@@ -471,14 +483,14 @@ func _draw_front() -> void:
 	for i in mini(wrapped.size(), MAX_LINES):
 		c.draw_string(font, lay.line + Vector2(0.0, i * line_h), wrapped[i], HORIZONTAL_ALIGNMENT_LEFT, -1, LINE_SIZE, Color(1, 0.96, 0.88))
 	if list.is_empty():
-		c.draw_string(font, lay.more, "E 繼續 ▶", HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color(0.85, 0.8, 0.7, 0.8))
+		c.draw_string(font, lay.more, "互動　繼續 ▶" if touch_prompt else "E 繼續 ▶", HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color(0.85, 0.8, 0.7, 0.8))
 		return
 	for i in list.size():
 		var on := i == selected
 		var center: float = lay.rows[i]
 		if on and _art.has("choice_highlight"):
 			_draw_choice_bar(c, choice_bar(center))
-		var line := choice_label(i, String(list[i].text))
+		var line := String(list[i].text) if touch_prompt else choice_label(i, String(list[i].text))
 		c.draw_string(font, Vector2(TEXT_X, center + 8.0), line, HORIZONTAL_ALIGNMENT_LEFT, -1, choice_font_size(font, line),
 			CHOICE_ON_COLOR if on else CHOICE_OFF_COLOR)
 

@@ -1,6 +1,6 @@
 class_name Npc
 extends Node2D
-## 村民和守夜人站在關卡裡的樣子。圖在 res://assets/npc/<key>.png（腳底在圖的底邊中央、面朝左）；
+## 村民和守夜人站在關卡裡的樣子。圖在 res://assets/npc/<key>.webp（腳底在圖的底邊中央、面朝左）；
 ## 還沒有圖時畫一個披斗篷的剪影，頭頂有小提示。
 
 const NPC_DIR := "res://assets/npc/"
@@ -16,7 +16,7 @@ func setup(npc_key: String, x: float, ground: float) -> void:
 	key = npc_key
 	position = Vector2(x, ground)
 	z_index = -2
-	var path := NPC_DIR + key + ".png"
+	var path := NPC_DIR + key + ".webp"
 	if ResourceLoader.exists(path):
 		var tex: Texture2D = load(path)
 		var s := Sprite2D.new()

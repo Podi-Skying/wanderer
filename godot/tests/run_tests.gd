@@ -86,6 +86,8 @@ func _init() -> void:
 	_run("白貓骨架：頭和兜帽畫在披肩前、頭不朝天、燈籠不倒立、站姿兩腳分開、後手臂垂下、靴底貼地、後側顏色（美術 sprint3-art-cat A1–A10）", _test_cat_rig_art)
 	_run("白貓提燈放大：燈高約頭高 0.7 倍、所有動作不蓋臉不拖地、光心在燈芯（美術 sprint3-art-lantern-menu 1.3、1.4）", _test_lantern_size)
 	_run("設定：存在 user://、讀回來一樣、壞檔和超出範圍用預設、震動閃爍字幕係數（menus.md 3）", _test_settings_store)
+	_run("音效：24 組即時合成、16 位元立體關閉、輸出非空且決定性一致，音訊匯流排可用", _test_sfx)
+	_run("觸控：按鍵都在畫面內、不蓋 HUD／對話面板、動作與字型齊全，音效分頁已開啟", _test_touch_controls)
 	_run("主選單：選項、預設選中、存檔摘要、確認框文字、游標與按住連續移動（menus.md 1）", _test_menu_flow)
 	_run("暫停：一般遊玩、對話中、頭目戰中、倒下中都能叫出；自動試玩、轉場、已暫停時不行（menus.md 2.1）", _test_pause_rules)
 	_run("回到主選單再繼續：沒存到的旗標不帶回去，從存檔的燈臺接著走；新的旅程清掉存檔（menus.md 2.4、1.4）", _test_menu_resume_point)
@@ -349,12 +351,12 @@ func _test_rig_solve() -> void:
 
 func _test_assets() -> void:
 	for path in [
-		"res://assets/characters/cat/cat-parts.png",
-		"res://assets/enemies/straw-doll-side.png",
-		"res://assets/enemies/stone-gate-front.png",
-		"res://assets/environment/far.png",
-		"res://assets/environment/mid.png",
-		"res://assets/environment/fg.png",
+		"res://assets/characters/cat/cat-parts.webp",
+		"res://assets/enemies/straw-doll-side.webp",
+		"res://assets/enemies/stone-gate-front.webp",
+		"res://assets/environment/far.webp",
+		"res://assets/environment/mid.webp",
+		"res://assets/environment/fg.webp",
 		"res://assets/fonts/ui-font.ttf",
 		"res://assets/environment/forest/forest.json",
 	]:
@@ -363,7 +365,7 @@ func _test_assets() -> void:
 	check(meta is Dictionary, "讀得到 forest.json")
 	if meta is Dictionary:
 		for key in ["plank_mid", "stone_left", "stone_mid", "stone_right", "lamp_lit", "lamp_unlit"]:
-			check(meta.has(key) and ResourceLoader.exists("res://assets/environment/forest/%s.png" % key), "霧林素材缺 %s" % key)
+			check(meta.has(key) and ResourceLoader.exists("res://assets/environment/forest/%s.webp" % key), "霧林素材缺 %s" % key)
 	check(ResourceLoader.exists("res://main.tscn"), "主場景")
 	_test_font_covers_text()
 
@@ -520,31 +522,31 @@ func _test_prop_scatter() -> void:
 	check(ok, "都在範圍內、間距夠、不連著重複")
 	check(PropScatter.place([], 3000.0, 7, 200.0, 400.0, 1.0, 1.0).is_empty(), "沒零件就不排")
 	check(StrawDoll.texture_for("") == StrawDoll.TEXTURE_PATH, "沒名字的敵人用草偶圖")
-	check(StrawDoll.texture_for("bell-thief") == "res://assets/enemies/bell-thief-side.png", "駝鈴盜用自己的圖")
+	check(StrawDoll.texture_for("bell-thief") == "res://assets/enemies/bell-thief-side.webp", "駝鈴盜用自己的圖")
 	check(StoneGate.own_art_path(0) == "", "第一夜頭目還是石門守像")
-	check(StoneGate.own_art_path(1) == "res://assets/bosses/night2-boss.png", "第二夜頭目用鈴駝之主")
+	check(StoneGate.own_art_path(1) == "res://assets/bosses/night2-boss.webp", "第二夜頭目用鈴駝之主")
 	for i in [2, 3, 4, 5, 6]:
-		check(StoneGate.own_art_path(i) == "res://assets/bosses/night%d-boss.png" % (i + 1), "第%d夜頭目用自己的圖" % (i + 1))
+		check(StoneGate.own_art_path(i) == "res://assets/bosses/night%d-boss.webp" % (i + 1), "第%d夜頭目用自己的圖" % (i + 1))
 	for id in ["shadow-puppet", "mask-seller", "well-hound", "ink-scribe", "sleepless-guard"]:
-		check(StrawDoll.texture_for(id) == "res://assets/enemies/%s-side.png" % id, id + " 用自己的圖")
+		check(StrawDoll.texture_for(id) == "res://assets/enemies/%s-side.webp" % id, id + " 用自己的圖")
 	check(NightLevel.ground_set_dir(0) == "" and NightLevel.ground_set_dir(1) != "", "第二夜換沙路平台，第一夜照舊")
 	var desert = JSON.parse_string(FileAccess.get_file_as_string(NightLevel.ground_set_dir(1) + "desert.json"))
 	for key in ["stone_left", "stone_mid", "stone_right", "plank_mid"]:
-		check(desert is Dictionary and desert.has(key) and ResourceLoader.exists(NightLevel.ground_set_dir(1) + key + ".png"), "沙路素材有 %s" % key)
+		check(desert is Dictionary and desert.has(key) and ResourceLoader.exists(NightLevel.ground_set_dir(1) + key + ".webp"), "沙路素材有 %s" % key)
 	for i in range(1, 7):
 		var dir := NightLevel.ground_set_dir(i)
 		var set_name: String = NightLevel.GROUND_SETS[i]
 		var meta = JSON.parse_string(FileAccess.get_file_as_string(dir + set_name + ".json")) if dir != "" else null
 		var set_ok := meta is Dictionary
 		for key in ["stone_left", "stone_mid", "stone_right", "plank_mid", "lamp_unlit", "lamp_lit"]:
-			set_ok = set_ok and meta.has(key) and ResourceLoader.exists(dir + key + ".png")
+			set_ok = set_ok and meta.has(key) and ResourceLoader.exists(dir + key + ".webp")
 		check(set_ok and meta.lamp_lit.has("glow") and meta.lamp_lit.has("base_x"), "第%d夜有自己的平台和燈柱：%s" % [i + 1, set_name])
-		check(ResourceLoader.exists("res://assets/environment/far/night%d.jpg" % (i + 1)), "第%d夜有自己的遠景" % (i + 1))
+		check(ResourceLoader.exists("res://assets/environment/far/night%d.webp" % (i + 1)), "第%d夜有自己的遠景" % (i + 1))
 	for set_name in ["caravan", "sandgate", "market", "well", "library", "palace"]:
 		check(PropScatter.read_set("res://assets/environment/props/" + set_name, "prop").size() >= 4, "中景零件組 %s" % set_name)
 	var mech_meta := NightLevel.read_mech_meta()
 	for key in NightLevel.MECH_KEYS:
-		check(mech_meta.has(key) and ResourceLoader.exists(NightLevel.MECH_DIR + key + ".png"), "機關圖 %s" % key)
+		check(mech_meta.has(key) and ResourceLoader.exists(NightLevel.MECH_DIR + key + ".webp"), "機關圖 %s" % key)
 	check(StoneGate.cast_frame("idle", "", 9999.0, "") == "pose_1", "石門守像平常待機")
 	check(StoneGate.cast_frame("idle", "slam", 9999.0, "") == "pose_2", "砸地蓄力舉拳")
 	check(StoneGate.cast_frame("idle", "rockfall", 9999.0, "") == "pose_4", "落石蓄力石頭浮起")
@@ -553,7 +555,7 @@ func _test_prop_scatter() -> void:
 	var cast_meta = JSON.parse_string(FileAccess.get_file_as_string(StoneGate.CAST_DIR + "poses.json"))
 	var cast_ok := cast_meta is Dictionary
 	for k in range(1, 6):
-		cast_ok = cast_ok and cast_meta.has("pose_%d" % k) and ResourceLoader.exists(StoneGate.CAST_DIR + "pose_%d.png" % k)
+		cast_ok = cast_ok and cast_meta.has("pose_%d" % k) and ResourceLoader.exists(StoneGate.CAST_DIR + "pose_%d.webp" % k)
 	check(cast_ok, "石門守像五個施法姿勢都有圖")
 	var walk: Texture2D = load(StrawDoll.WALK_PATH)
 	check(walk != null and walk.get_width() % StrawDoll.WALK_FRAMES == 0, "草偶走路八格等寬")
@@ -562,14 +564,14 @@ func _test_prop_scatter() -> void:
 	var frames = JSON.parse_string(FileAccess.get_file_as_string(Hud.UI_DIR + "frames.json"))
 	var frames_ok := frames is Dictionary
 	for key in ["medallion", "bar_long", "bar_short", "boss_frame", "slot"]:
-		frames_ok = frames_ok and frames.has(key) and ResourceLoader.exists(Hud.UI_DIR + key + ".png")
+		frames_ok = frames_ok and frames.has(key) and ResourceLoader.exists(Hud.UI_DIR + key + ".webp")
 	for key in ["bar_long", "bar_short", "boss_frame"]:
 		frames_ok = frames_ok and frames[key].gap is Array and frames[key].inner is Array
 	check(frames_ok, "介面框五件，長條框有上下空隙和左右邊界")
 	for icon in Hud.SKILL_ICONS:
-		check(ResourceLoader.exists(Hud.UI_DIR + "skill_%d.png" % Hud.SKILL_ICONS[icon]), "技能圖示 %s" % icon)
+		check(ResourceLoader.exists(Hud.UI_DIR + "skill_%d.webp" % Hud.SKILL_ICONS[icon]), "技能圖示 %s" % icon)
 	for id in Hud.ABILITY_ICONS:
-		check(Journey.ABILITIES.has(id) and ResourceLoader.exists(Hud.UI_DIR + "ability_%d.png" % Hud.ABILITY_ICONS[id]), "能力圖示 %s" % id)
+		check(Journey.ABILITIES.has(id) and ResourceLoader.exists(Hud.UI_DIR + "ability_%d.webp" % Hud.ABILITY_ICONS[id]), "能力圖示 %s" % id)
 	var trunks := PropScatter.read_set("res://assets/environment/forest/props", "trunk")
 	check(trunks.size() == 7, "樹幹組 7 根：%d" % trunks.size())
 	check(StrawDoll.texture_for("no-such-enemy") == StrawDoll.TEXTURE_PATH, "還沒有圖的敵人借草偶圖")
@@ -741,17 +743,17 @@ func _test_star_passive() -> void:
 
 func _test_night1_art() -> void:
 	for key in ["cat", "cat_surprised", "moren", "moren_pained", "rabbit", "rabbit_happy", "badger", "owl", "fox"]:
-		check(ResourceLoader.exists("res://assets/portraits/%s.png" % key), "頭像 %s" % key)
+		check(ResourceLoader.exists("res://assets/portraits/%s.webp" % key), "頭像 %s" % key)
 	for key in ["badger", "rabbit", "moren", "owl", "fox"]:
-		check(ResourceLoader.exists("res://assets/npc/%s.png" % key), "村民圖 %s" % key)
+		check(ResourceLoader.exists("res://assets/npc/%s.webp" % key), "村民圖 %s" % key)
 	check(PropScatter.read_set("res://assets/environment/props/village", "prop").size() == 9, "村莊零件 9 個")
-	check(ResourceLoader.exists("res://assets/environment/far/night1-village.jpg"), "村莊遠景")
+	check(ResourceLoader.exists("res://assets/environment/far/night1-village.webp"), "村莊遠景")
 	var story := Dialogue.story_for(0)
 	for talk in story.talks.values():
 		for node in talk.nodes.values():
 			var key := String(node.get("portrait", "cat"))
 			var base := key.get_slice("_", 0)
-			check(ResourceLoader.exists("res://assets/portraits/%s.png" % key) or ResourceLoader.exists("res://assets/portraits/%s.png" % base), "對話用到的頭像都有圖：%s" % key)
+			check(ResourceLoader.exists("res://assets/portraits/%s.webp" % key) or ResourceLoader.exists("res://assets/portraits/%s.webp" % base), "對話用到的頭像都有圖：%s" % key)
 
 
 func _test_enemy_fx() -> void:
@@ -875,7 +877,7 @@ func _test_seven_nights_layout() -> void:
 				continue
 			check(Traversal.segment_at(float(talk.x), Night.GROUND_SEGMENTS) >= 0, "第 %d 夜對話點 %s 在地面上" % [n, id])
 			var key := String(talk.get("portrait", ""))
-			var tex: Texture2D = load("res://assets/npc/%s.png" % key)
+			var tex: Texture2D = load("res://assets/npc/%s.webp" % key)
 			var h := float(Npc.HEIGHTS.get(key, 120.0))
 			var w := float(tex.get_width()) * h / float(tex.get_height())
 			var cx := float(talk.x) + Village.NPC_OFFSET
@@ -1303,7 +1305,7 @@ func _test_boss_clear_of_gate() -> void:
 func _test_dialogue_layout() -> void:
 	var meta := DialogueBox.panel_meta()
 	for key in ["dialogue_panel", "portrait_ring", "star_charm", "choice_highlight"]:
-		var path := "res://assets/ui/panels/%s.png" % key
+		var path := "res://assets/ui/panels/%s.webp" % key
 		check(ResourceLoader.exists(path) and meta.has(key), "對話框素材 %s" % key)
 		if not ResourceLoader.exists(path):
 			continue
@@ -1629,7 +1631,7 @@ func _test_flash_and_subtitle_backing() -> void:
 	var light := 0.8
 	check(lerpf(light, HitFlash.FLASH_COLOR.b, HitFlash.PEAK) < 0.82 and lerpf(0.4, 1.0, HitFlash.PEAK) > 0.55, "淺色不洗白、深色還看得出閃")
 	check(Hud.SUBTITLE_BACKING_NIGHTS.has(7), "第七夜字幕有底")
-	check(ResourceLoader.exists("res://assets/ui/panels/dialogue_panel.png"), "底用對話框面板圖")
+	check(ResourceLoader.exists("res://assets/ui/panels/dialogue_panel.webp"), "底用對話框面板圖")
 	# 石板約 0.245 亮、透明度 0.87；疊在第七夜淺色欄杆（約 0.67）上要明顯壓暗（第一版只有 0.6 透明度、不壓暗，截圖看不出來）
 	var a := Hud.BACKING_ALPHA * 0.87
 	var over_light := lerpf(0.67, 0.245 * Hud.BACKING_TINT.get_luminance(), a)
@@ -1934,8 +1936,8 @@ func _test_hud_round2(frames: Dictionary, extents: Dictionary) -> void:
 				break
 		check(d.position.y >= extents.vitals.end.y + 2.0 or d.end.x <= extents.vitals.position.x, "能力圓章 %s 在框下面" % badge.id)
 	# 4. 技能欄外框：等比例縮小、不放大；用圖的透明度逐列量，相鄰兩格的外框不重疊
-	var slot_img := Image.load_from_file(ProjectSettings.globalize_path(Hud.UI_DIR + "slot.png"))
-	check(slot_img != null and not slot_img.is_empty(), "讀得到 slot.png 的圖素")
+	var slot_img := Image.load_from_file(ProjectSettings.globalize_path(Hud.UI_DIR + "slot.webp"))
+	check(slot_img != null and not slot_img.is_empty(), "讀得到 slot.webp 的圖素")
 	var slot_size := Vector2(float(frames.slot.w), float(frames.slot.h))
 	var src := Hud.skill_frame_src(slot_size)
 	var rows: Array = []
@@ -2198,7 +2200,7 @@ func _test_death_art_hooks() -> void:
 	check(PlayerDeath.rig_alpha(400.0, true) == 0.0 and PlayerDeath.rig_alpha(400.0, false) == 1.0, "有分格圖時骨架藏起來")
 	check(PlayerDeath.dissolve_from(true) > PlayerDeath.dissolve_from(false), "分格圖的星砂晚一點冒")
 	if not PlayerDeath.has_sheet():
-		check(not ResourceLoader.exists(PlayerDeath.SHEET_PNG) or not PlayerDeath.valid_sheet_meta(PlayerDeath.sheet_meta()), "B7 還沒到：走骨架")
+		check(not ResourceLoader.exists(PlayerDeath.SHEET_PATH) or not PlayerDeath.valid_sheet_meta(PlayerDeath.sheet_meta()), "B7 還沒到：走骨架")
 	if not FxArt.has(PlayerDeath.MOTES_KEY):
 		check(PlayerDeath.mote_piece("mote_big") == Rect2(), "B8 星砂圖還沒到：用 star_spark")
 	check(FxArt.has("star_spark"), "星砂暫代用的 star_spark 在")
@@ -2389,7 +2391,7 @@ func _check_layer(layers: Array, name: String, lo: float, hi: float, message: St
 ## 框圖不透明的部分（透明度 > Hud.FRAME_ALPHA_MIN）在畫面上每一欄的上下範圍：{欄 x: Vector2(上, 下)}
 func _frame_alpha_columns(key: String, meta: Dictionary, inner: Rect2) -> Dictionary:
 	var out := {}
-	var img := Image.load_from_file(ProjectSettings.globalize_path(Hud.UI_DIR + key + ".png"))
+	var img := Image.load_from_file(ProjectSettings.globalize_path(Hud.UI_DIR + key + ".webp"))
 	check(img != null and not img.is_empty(), "讀得到 %s 的圖素" % key)
 	if img == null or img.is_empty():
 		return out
@@ -2459,12 +2461,12 @@ func _test_hud_abilities_each_night() -> void:
 				check(not badges[i - 1].dest.intersects(badge.dest), "%s：圓章不互疊" % label)
 	check(Journey.abilities_before(6).size() == 6, "第七夜開始時有六個能力")
 	# 每一個能力都有圖：專用圖示，或暫代圓章（外環圖、圓心美術都在，不放大）
-	var ring_path := Hud.UI_DIR + "ability_%d.png" % Hud.ABILITY_RING_BASE
+	var ring_path := Hud.UI_DIR + "ability_%d.webp" % Hud.ABILITY_RING_BASE
 	check(ResourceLoader.exists(ring_path), "暫代圓章的外環圖在")
 	for id in all_ids:
 		check(Hud.ABILITY_ICONS.has(id) or Hud.ABILITY_STAND_INS.has(id), "%s 有圖示或暫代圓章" % id)
 		if Hud.ABILITY_ICONS.has(id):
-			check(ResourceLoader.exists(Hud.UI_DIR + "ability_%d.png" % Hud.ABILITY_ICONS[id]), "%s 的圖示在" % id)
+			check(ResourceLoader.exists(Hud.UI_DIR + "ability_%d.webp" % Hud.ABILITY_ICONS[id]), "%s 的圖示在" % id)
 		if Hud.ABILITY_STAND_INS.has(id):
 			var def: Dictionary = Hud.ABILITY_STAND_INS[id]
 			check(not Hud.ABILITY_ICONS.has(id), "%s 有正式圖示就不用暫代" % id)
@@ -2572,6 +2574,15 @@ func _test_dialogue_choice_input() -> void:
 	box.step_with(1300.0, ok)
 	check(box.dialogue.node_id == "c", "按確認才選定、往下走")
 	box.free()
+	# 觸控確認鍵：press_confirm() 只讓下一格算一次確認，之後放開不會連跳
+	var tbox := DialogueBox.new()
+	tbox.open(Dialogue.new("test", talk), 0.0)
+	tbox.press_confirm()
+	tbox.step(300.0)
+	check(tbox.dialogue.node_id == "b", "press_confirm() 推進對話（觸控確認鍵）")
+	tbox.step(500.0)
+	check(tbox.dialogue.node_id == "b", "press_confirm() 只生效一次")
+	tbox.free()
 
 
 ## #32：台詞以字為單位換行，不超出對話框；掃 data/story/*.json 每一句
@@ -2888,7 +2899,7 @@ func _test_doll_death_pieces() -> void:
 				own += 1
 				check(not StrawDoll.sheds_straw(path), "%s 有自己的圖：不噴稻草面具" % arch.get("id", ""))
 	check(own > 0 and straw > 0, "七夜裡兩種都有（自己圖 %d、草偶圖 %d）" % [own, straw])
-	check(not StrawDoll.sheds_straw("res://assets/enemies/bell-thief-side.png"), "駝鈴盜不噴稻草")
+	check(not StrawDoll.sheds_straw("res://assets/enemies/bell-thief-side.webp"), "駝鈴盜不噴稻草")
 	var doll_src := FileAccess.get_file_as_string("res://scripts/enemies/straw_doll.gd")
 	check(not doll_src.contains("draw_at(self, \"straw_scraps\""), "不再整張 straw_scraps 貼在身上")
 	check(doll_src.contains("if straw():") and doll_src.contains("not straw()"), "死亡碎片照種類分")
@@ -2997,7 +3008,7 @@ func _test_new_art_hooks() -> void:
 	check(not StoneGate.has_fall_frames(good), "少一格就照舊用 pose_5")
 	var gate_src := FileAccess.get_file_as_string("res://scripts/boss/stone_gate.gd")
 	check(gate_src.contains("res://assets/bosses/night1-fall/") and gate_src.contains("fall_mode = EnemyFx.FALL_ART"), "守像會找 night1-fall/fall.json")
-	check(not ResourceLoader.exists("res://assets/bosses/night1-fall/fall_1.png") or FileAccess.file_exists("res://assets/bosses/night1-fall/fall.json"), "倒下四格有圖就有 json")
+	check(not ResourceLoader.exists("res://assets/bosses/night1-fall/fall_1.webp") or FileAccess.file_exists("res://assets/bosses/night1-fall/fall.json"), "倒下四格有圖就有 json")
 	# 草偶死亡三格（B3）：90 death_1 → 230 death_2 → 430 death_3 → 880–1180 淡出
 	check(String(EnemyFx.doll_death(100.0, true).sheet) == "death" and int(EnemyFx.doll_death(100.0, true).frame) == 0, "B 圖：death_1")
 	check(int(EnemyFx.doll_death(300.0, true).frame) == 1 and int(EnemyFx.doll_death(500.0, true).frame) == 2, "B 圖：death_2、death_3")
@@ -3024,10 +3035,10 @@ func _test_new_art_hooks() -> void:
 		sf.append(EnemyRhythm.slash_frame(EnemyRhythm.phase("recover", 99999.0, total, t)))
 	check(sf == [0, 1, 2, -1], "刀光三格時間（%s）" % [sf])
 	var doll_src := FileAccess.get_file_as_string("res://scripts/enemies/straw_doll.gd")
-	check(doll_src.contains("straw-doll-attack.png") and doll_src.contains("straw-doll-death.png") and doll_src.contains("sickle_slash"), "草偶會找攻擊、死亡分格圖和刀光")
+	check(doll_src.contains("straw-doll-attack.webp") and doll_src.contains("straw-doll-death.webp") and doll_src.contains("sickle_slash"), "草偶會找攻擊、死亡分格圖和刀光")
 	# 現在還沒有 B 類圖：程式照 A 類跑（有了也不會壞）
 	print("    （B 類圖：倒下四格 %s、草偶攻擊 %s、草偶死亡 %s、面具碎片 %s、刀光 %s）" % [
-		ResourceLoader.exists("res://assets/bosses/night1-fall/fall_1.png"), ResourceLoader.exists(StrawDoll.ATTACK_PATH),
+		ResourceLoader.exists("res://assets/bosses/night1-fall/fall_1.webp"), ResourceLoader.exists(StrawDoll.ATTACK_PATH),
 		ResourceLoader.exists(StrawDoll.DEATH_PATH), FxArt.has("doll_pieces"), FxArt.has("sickle_slash")])
 
 
@@ -3060,7 +3071,7 @@ func _test_cat_rig_art() -> void:
 				var sep := absf(float(w.bootF.x) - float(w.bootB.x)) * scale
 				check(sep >= 6.0, "idle %.2f 兩靴錯開 %.1f px（≥ 6）" % [t01, sep])
 	# 問題 10、10b：該踩在地上的靴底貼地（用部件圖的不透明像素量，±8 原圖像素 ≈ ±1.2 px）
-	var image := (load("res://assets/characters/cat/cat-parts.png") as Texture2D).get_image()
+	var image := (load("res://assets/characters/cat/cat-parts.webp") as Texture2D).get_image()
 	var frames: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://assets/characters/cat/cat-parts.json")).frames
 	var by_name := {}
 	for b in rig.bones:
@@ -3081,7 +3092,7 @@ func _test_cat_rig_art() -> void:
 ## 每個動作每 1/30 秒取樣：燈籠不透明像素不碰頭（臉）、燈底離地（跪地 ≥ 0，其他 ≥ 70 原圖像素 ≈ 10 遊戲 px）
 func _test_lantern_size() -> void:
 	var rig := CatRig.load_rig()
-	var image := (load("res://assets/characters/cat/cat-parts.png") as Texture2D).get_image()
+	var image := (load("res://assets/characters/cat/cat-parts.webp") as Texture2D).get_image()
 	var frames: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://assets/characters/cat/cat-parts.json")).frames
 	var lantern_frame: Dictionary = frames.lantern.frame
 	var head_frame: Dictionary = frames.head.frame
@@ -3330,7 +3341,7 @@ func _test_gear_layout() -> void:
 			if (rects[key] as Rect2).position.y < MenuFlow.GEAR_RECT.end.y and (rects[key] as Rect2).end.y > MenuFlow.GEAR_RECT.position.y:
 				check(MenuFlow.GEAR_RECT.position.x - gap >= 40.0 or (rects[key] as Rect2).position.x > MenuFlow.GEAR_RECT.end.x, "第 %d 夜 %s 和齒輪同一列時至少隔 40 px" % [n + 1, key])
 	# 暫代齒輪：外環圖不放大（原圖至少 48 px）
-	var ring: Texture2D = load(Hud.UI_DIR + "ability_%d.png" % Hud.ABILITY_RING_BASE)
+	var ring: Texture2D = load(Hud.UI_DIR + "ability_%d.webp" % Hud.ABILITY_RING_BASE)
 	check(ring != null and ring.get_width() >= int(r.size.x) and ring.get_height() >= int(r.size.y), "齒輪外環原圖不小於 48 px")
 
 
@@ -3402,7 +3413,7 @@ func _test_menu_backing() -> void:
 	check(tint.get_luminance() < MenuArt.STAND_IN_BG_TINT.get_luminance(), "比標題畫面暗")
 	check(absf(tint.r - tint.b) <= 0.06 and absf(tint.g - tint.b) <= 0.06, "顏色低飽和（%s）" % tint)
 	# 不透明：暫代底是整張不透明的 jpg；確認框的石板疊三次
-	check(ResourceLoader.exists(MenuArt.STAND_IN_BG) and MenuArt.STAND_IN_BG.ends_with(".jpg"), "暫代底用不透明的 jpg 夜景")
+	check(ResourceLoader.exists(MenuArt.STAND_IN_BG) and MenuArt.STAND_IN_BG.ends_with(".webp"), "暫代底用不透明的 webp 夜景")
 	var slate := float(DialogueBox.panel_meta().dialogue_panel.get("slate_alpha", 0.87))
 	check(MenuArt.stacked_alpha(slate, 1) < 0.9, "原本的石板只有 %.2f 不透明（會透字）" % slate)
 	check(MenuArt.stacked_alpha(slate, MenuArt.OPAQUE_PASSES) >= 0.995, "疊 %d 次後 ≥ 0.995" % MenuArt.OPAQUE_PASSES)
@@ -3469,3 +3480,95 @@ func _test_menu_premerge() -> void:
 			total += float(pw)
 		check(absf(total - w) < 0.01, "寬 %.0f：各段加起來剛好" % w)
 	check(MenuArt.highlight_mid_pieces(168.0, src_mid).size() == 1, "其他畫面（中段比原圖窄）照舊一段")
+
+
+func _test_sfx() -> void:
+	var ids := Sfx.ids()
+	check(ids.size() == 24, "應有 24 組音效，得到 %d" % ids.size())
+	for needed in ["jump", "swing", "hit", "lamp", "telegraph", "slam", "bossDown", "menu"]:
+		check(ids.has(needed), "缺少音效 %s" % needed)
+	for id in ids:
+		var stream := Sfx.synthesize(String(id))
+		check(stream != null, "%s 應合成成功" % id)
+		if stream != null:
+			check(stream.mix_rate == Sfx.SAMPLE_RATE and stream.format == AudioStreamWAV.FORMAT_16_BITS and not stream.stereo,
+				"%s 格式應為 44.1 kHz／16 位元／單聲道" % id)
+			check(stream.data.size() > 512, "%s 音訊不可為空" % id)
+			var non_zero := false
+			for i in range(0, stream.data.size(), 64):
+				if stream.data[i] != 0 or stream.data[i + 1] != 0:
+					non_zero = true
+					break
+			check(non_zero, "%s 不可只有靜音" % id)
+	check(Sfx.synthesize("missing") == null, "未知音效應回傳 null")
+	var a := Sfx.synthesize("finisher")
+	var b := Sfx.synthesize("finisher")
+	check(a != null and b != null and a.data == b.data, "同一組參數每次合成結果應一致")
+	GameSettings.apply_audio()
+	for bus in GameSettings.BUSES:
+		check(AudioServer.get_bus_index(bus) >= 0, "應有 %s 音訊匯流排" % bus)
+
+
+func _test_touch_controls() -> void:
+	check(ResourceLoader.exists(TouchControls.SLOT_PATH), "觸控鍵背景圖存在")
+	for k in TouchControls.SKILL_ICONS:
+		check(ResourceLoader.exists(String(TouchControls.SKILL_ICONS[k])), "觸控技能圖 %s 存在" % k)
+	for group in ["game", "dialogue", "ending"]:
+		var rects := TouchControls.rects_for(group)
+		var visuals := TouchControls.visual_rects_for(group)
+		check(not rects.is_empty(), "%s 觸控群不可為空" % group)
+		for i in rects.size():
+			var r: Rect2 = rects[i]
+			check(r.size.x >= 76.0 and r.size.y >= 76.0, "%s 第 %d 鍵命中區至少 76 px" % [group, i])
+			check(Rect2(Vector2.ZERO, Vector2(1280, 720)).encloses(r), "%s 第 %d 鍵在畫面內" % [group, i])
+			check(r.encloses(visuals[i]), "%s 第 %d 鍵命中區包住圖案" % [group, i])
+			check(r.position.x <= visuals[i].position.x and r.end.x >= visuals[i].end.x, "%s 第 %d 鍵左右置中" % [group, i])
+			for j in range(i + 1, rects.size()):
+				check(not r.intersects(rects[j]), "%s 第 %d、%d 鍵重疊" % [group, i, j])
+		for def in TouchControls.buttons_for(group):
+			check(InputMap.has_action(String(def.action)), "%s 的動作 %s 存在" % [group, def.action])
+	var blocked := {
+		"vitals": Rect2(0, 0, 490, 128),
+		"gear": MenuFlow.GEAR_HIT,
+		"skills": Hud.skill_bar_rect(),
+		"boss": Rect2(Hud.boss_bar_rect().position.x - 10.0, 630.0, Hud.boss_bar_rect().size.x + 20.0, 70.0),
+	}
+	for r in TouchControls.rects_for("game"):
+		for key in blocked:
+			check(not (r as Rect2).intersects(blocked[key]), "遊玩觸控鍵 %s 和 HUD %s 重疊" % [r, key])
+	var lay_dialogue: Dictionary = DialogueBox.layout(4, 4, 30.0, false)
+	var panel_end: float = (lay_dialogue.frame as Rect2).end.x
+	for r in TouchControls.rects_for("dialogue"):
+		check((r as Rect2).position.x > panel_end + 24.0, "對話觸控鍵應在面板右側，留 24 px 以上")
+	var move_rect: Rect2 = TouchControls.rects_for("game")[0]
+	check(move_rect.end.y + 40.0 <= Hud.skill_bar_rect().position.y, "移動鍵和技能欄至少留 40 px")
+	var font := DialogueBox.ui_font()
+	check(font != null, "有字型")
+	if font != null:
+		for text in TouchControls.LABELS + ["互動　繼續 ▶"]:
+			for ch in text:
+				check(font.has_char(ch.unicode_at(0)), "觸控字型缺少「%s」" % ch)
+		for text in TouchControls.LABELS:
+			var size := TouchControls.label_font_size(text)
+			var width := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
+			check(width <= TouchControls.LABEL_FIT_WIDTH, "觸控標籤「%s」不可超出石板內框" % text)
+	for hint_def in Night.TUTORIAL_HINTS:
+		if hint_def.has("text"):
+			var touch_text := TouchControls.touch_hint_text(String(hint_def.text))
+			for key_word in ["Space", "Shift", "按住 V", "按 E", "按 A"]:
+				check(not touch_text.contains(key_word), "觸控提示不應留下鍵盤字「%s」：%s" % [key_word, touch_text])
+			if font != null:
+				for ch in touch_text:
+					if not font.has_char(ch.unicode_at(0)):
+						check(false, "觸控提示字型缺少「%s」：%s" % [ch, touch_text])
+	check(TouchControls.touch_hint_text("Space 跳躍　・　按久一點跳得更高").begins_with("跳躍"), "Space 提示改成觸控用語")
+	var src := FileAccess.get_file_as_string("res://scripts/ui/touch_controls.gd")
+	for fn in ["draw_rect(", "draw_circle(", "draw_polygon(", "draw_line("]:
+		check(not src.contains(fn), "觸控介面不畫程式幾何 %s" % fn)
+	check(MenuScreen.AUDIO_TAB_SHOWN and MenuScreen.visible_tabs().size() == 4, "音效分頁已開放，共四個分頁")
+	var audio_tab: Dictionary = MenuScreen.TABS[0]
+	check(audio_tab.id == "audio" and "master" in audio_tab.rows and "sfx" in audio_tab.rows, "聲音分頁有主音量與音效滑桿")
+	check(MenuScreen.preview_sound_for("sfx") == "lamp", "改音效滑桿時試聽燈臺音")
+	check(MenuScreen.preview_sound_for("master") == "", "主音量滑桿不另外播音效")
+	var confirm_def: Dictionary = TouchControls.DIALOGUE_BUTTONS[2]
+	check(String(confirm_def.action) == "ui_accept" and InputMap.has_action("ui_accept"), "對話確認鍵用 ui_accept")

@@ -59,17 +59,17 @@ static func ground_set_dir(night_index: int) -> String:
 func _ready() -> void:
 	art_meta = JSON.parse_string(FileAccess.get_file_as_string(FOREST_DIR + "forest.json"))
 	for key in art_meta:
-		art[key] = load(FOREST_DIR + key + ".png")
+		art[key] = load(FOREST_DIR + key + ".webp")
 	var set_dir := ground_set_dir(Night.index)
 	if set_dir != "":
 		var extra = JSON.parse_string(FileAccess.get_file_as_string(set_dir + GROUND_SETS[Night.index] + ".json"))
 		for key in extra:
 			art_meta[key] = extra[key]
-			art[key] = load(set_dir + key + ".png")
+			art[key] = load(set_dir + key + ".webp")
 	mech_meta = read_mech_meta()
 	for key in MECH_KEYS:
-		if mech_meta.has(key) and ResourceLoader.exists(MECH_DIR + key + ".png"):
-			mech[key] = load(MECH_DIR + key + ".png")
+		if mech_meta.has(key) and ResourceLoader.exists(MECH_DIR + key + ".webp"):
+			mech[key] = load(MECH_DIR + key + ".webp")
 	for seg in Night.GROUND_SEGMENTS:
 		_add_body(Rect2(seg.from, G, seg.to - seg.from, 160.0), 1, false)
 	for ledge in Night.LEDGES:
@@ -410,7 +410,7 @@ func _draw_pool_art(from_x: float, to_x: float) -> void:
 
 
 ## 墨鉤：上面的環（ring_center）對齊鉤點；環下面接 0 到幾節鏈（hook_chain 一節一節接），最後是鉤。
-## 鏈子＋鉤往下畫的長度不超過地面上方 HOOK_GROUND_GAP（之前是 hook.png 只有一個環、沒有鏈）
+## 鏈子＋鉤往下畫的長度不超過地面上方 HOOK_GROUND_GAP（之前是 hook.webp 只有一個環、沒有鏈）
 const HOOK_SCALE := 0.34
 const HOOK_GROUND_GAP := 16.0
 

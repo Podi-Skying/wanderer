@@ -7,7 +7,7 @@ extends RefCounted
 ##   收招 = settle（垂頭喘一下，enemy_settle_ms）＋ return（剩下到 recover_ms 結束，慢慢回待機）
 ## 預備總長 = EnemyBrain.telegraph_ms()（資料的 windup_ms，下限 350），這裡只分段，不改長度；判定照舊在 strike 事件那一刻。
 ## Sprint 3 第二輪（美術總監 A6）：借走路格——預備第 3 格（雙腳併攏）、出手和垂頭第 4 格（大跨步）、回待機第 0 格；
-## 壓扁拉長都在 ±6% 以內。有 B 類攻擊圖（straw-doll-attack.png 三格）時換成攻擊圖，見 frame_for()。
+## 壓扁拉長都在 ±6% 以內。有 B 類攻擊圖（straw-doll-attack.webp 三格）時換成攻擊圖，見 frame_for()。
 
 
 ## 後仰那段多長：預備總長扣掉想停住的時間，夾在 min–max 之間（停住的時間 = 總長 − 後仰）

@@ -5,12 +5,6 @@ import type { AdventureProfile, AdventureRun } from './adventure';
  * 倒下時這些星沙留在倒下的地方，走回去碰到就拿回來；
  * 拿回來之前又倒下，上一堆就散掉了。點燈或打倒頭目就收好。
  */
-export interface LostSand {
-  nightIndex: number;
-  x: number;
-  amount: number;
-}
-
 export const LOST_SAND_PICKUP_PX = 46;
 
 export function carriedSandOf(run: AdventureRun) {

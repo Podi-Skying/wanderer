@@ -11,7 +11,6 @@ extends RefCounted
 
 const DEATH_MS := 1500.0
 ## 骨架 down 動作（cat-rig.json，700 ms）：295 ms 後仰停一拍、545 ms 跪地觸地、700 ms 垂頭定住
-const DOWN_MS := 700.0
 const DOWN_HOLD_AT := 295.0
 const KNEEL_AT := 545.0
 ## 空中被打死：停在後仰那一格往下掉，落地才接跪倒；600 ms 內沒落地就直接接下去
@@ -129,7 +128,7 @@ const WARD_ART_SCALE := 0.256
 const WARD_AURA_ALPHA := 0.25
 
 ## B7：白貓死亡分格圖（4 格橫排＋json：frames、w、h、base_y、foot_x；可選 stand_h＝第 1 格站姿身高）
-const SHEET_PNG := "res://assets/characters/cat/cat-death.png"
+const SHEET_PATH := "res://assets/characters/cat/cat-death.webp"
 const SHEET_JSON := "res://assets/characters/cat/cat-death.json"
 const SHEET_FROM := 295.0
 const SHEET_BACK_PX := 8.0
@@ -488,7 +487,7 @@ static func sheet_meta() -> Dictionary:
 	if _sheet_checked:
 		return _sheet_meta
 	_sheet_checked = true
-	if not ResourceLoader.exists(SHEET_PNG) or not FileAccess.file_exists(SHEET_JSON):
+	if not ResourceLoader.exists(SHEET_PATH) or not FileAccess.file_exists(SHEET_JSON):
 		return _sheet_meta
 	var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(SHEET_JSON))
 	if valid_sheet_meta(parsed):

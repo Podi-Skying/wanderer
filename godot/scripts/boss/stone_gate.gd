@@ -12,8 +12,10 @@ signal phase_changed(phase: int)
 signal defeated
 ## 倒下落地那一下（#33 A1）：main 照這個頓幀、震鏡頭
 signal fall_impact(hitstop_ms: float, shake_px: float, shake_ms: float)
+## 音效提示：telegraph、slam、rock、mist、charge、volley、shellBreak
+signal cue(id: String)
 
-const TEXTURE_PATH := "res://assets/enemies/stone-gate-front.png"
+const TEXTURE_PATH := "res://assets/enemies/stone-gate-front.webp"
 const LOOK_HEIGHT := 400.0
 ## 第一夜石門守像的五個施法姿勢（ChatGPT 畫）：待機、舉拳、砸地、浮石、跪地
 const CAST_DIR := "res://assets/bosses/night1-cast/"
@@ -87,7 +89,7 @@ func _ready() -> void:
 	if Night.index > 0 and look.has("tint") and not has_own:
 		base_tint = Color.hex((int(look.tint) << 8) | 0xff)
 	sprite = Sprite2D.new()
-	# 有 ChatGPT 畫的這一夜頭目（assets/bosses/night<N>-boss.png，面朝左）就用，不然借石門守像
+	# 有 ChatGPT 畫的這一夜頭目（assets/bosses/night<N>-boss.webp，面朝左）就用，不然借石門守像
 	if has_own:
 		look_height = float(look.get("height", LOOK_HEIGHT))
 	var texture: Texture2D = load(own_art if has_own else TEXTURE_PATH)
@@ -100,7 +102,7 @@ func _ready() -> void:
 	if Night.index == 0 and FileAccess.file_exists(CAST_DIR + "poses.json"):
 		pose_meta = JSON.parse_string(FileAccess.get_file_as_string(CAST_DIR + "poses.json"))
 		for key in pose_meta:
-			poses[key] = load(CAST_DIR + key + ".png")
+			poses[key] = load(CAST_DIR + key + ".webp")
 		# 待機姿勢的高度對齊原本的 400，其他姿勢照同一個比例（舉手的會比較高）
 		base_scale = look_height / float(pose_meta.pose_1.base_y)
 		_set_pose("pose_1")
@@ -110,9 +112,9 @@ func _ready() -> void:
 			var fall_meta: Variant = JSON.parse_string(FileAccess.get_file_as_string(FALL_DIR + "fall.json"))
 			if fall_meta is Dictionary and has_fall_frames(fall_meta):
 				for key in fall_meta:
-					if ResourceLoader.exists(FALL_DIR + key + ".png"):
+					if ResourceLoader.exists(FALL_DIR + key + ".webp"):
 						pose_meta[key] = fall_meta[key]
-						poses[key] = load(FALL_DIR + key + ".png")
+						poses[key] = load(FALL_DIR + key + ".webp")
 				fall_mode = EnemyFx.FALL_ART
 	add_child(sprite)
 	sprite.material = HitFlash.material()
@@ -177,7 +179,7 @@ static func idle_hurt_span(night_index: int, boss_x: float) -> Vector2:
 
 
 static func own_art_path(night_index: int) -> String:
-	var path := "res://assets/bosses/night%d-boss.png" % (night_index + 1)
+	var path := "res://assets/bosses/night%d-boss.webp" % (night_index + 1)
 	return path if night_index > 0 and ResourceLoader.exists(path) else ""
 
 
@@ -334,6 +336,7 @@ func expose(lit: bool, delta_ms: float, now: float) -> bool:
 	shell_progress = result.progress
 	if result.broke:
 		announce.emit("夜殼碎了　・　趁現在攻擊")
+		cue.emit("shellBreak")
 	return result.broke
 
 
@@ -345,6 +348,7 @@ func _handle(event: Dictionary, now: float, player) -> void:
 			telegraph_attack = event.attack
 			telegraph_start = now
 			telegraph_until = now + float(event.duration_ms)
+			cue.emit("telegraph")
 			if event.attack == "rockfall" and player != null:
 				_spawn_rocks(int(event.count), player.global_position.x)
 			elif event.attack == "charge" and player != null:
@@ -356,6 +360,10 @@ func _handle(event: Dictionary, now: float, player) -> void:
 			telegraph_attack = ""
 			strike_at = now
 			strike_attack = String(event.attack)
+			var strike_cue: String = {"slam": "slam", "rockfall": "rock", "mist_wave": "mist",
+				"charge": "charge", "volley": "volley"}.get(strike_attack, "")
+			if strike_cue != "":
+				cue.emit(strike_cue)
 			match event.attack:
 				"slam":
 					if player != null and BossBrain.ground_slam_hits(position.x, player.global_position.x, player.is_on_floor(), float(event.reach)):
