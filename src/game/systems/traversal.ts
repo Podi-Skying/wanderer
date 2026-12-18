@@ -112,7 +112,3 @@ export interface WaterPool {
   depth: number;
 }
 
-/** 星潛：有能力時水池有底可以游；沒有就跟掉坑一樣 */
-export function waterPassable(hasStarDive: boolean) {
-  return hasStarDive;
-}

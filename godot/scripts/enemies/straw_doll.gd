@@ -7,17 +7,17 @@ extends Node2D
 ## 改成後仰定格＋身體淡出，稻草和面具碎片（straw_scraps 切出的單塊）各自飛出去落地；
 ## 有自己側面圖的敵人（駝鈴盜、井影獵犬…）死亡不噴稻草，只閃一下 hit_spark 和腳邊灰塵。
 
-const TEXTURE_PATH := "res://assets/enemies/straw-doll-side.png"
+const TEXTURE_PATH := "res://assets/enemies/straw-doll-side.webp"
 ## 腳底中心在圖寬的 43%（鐮刀往右伸出去）
 const PIVOT_X := 0.43
 ## ChatGPT 畫的八格走路（朝右），霧林草偶這一家用它；腳底中心在每格寬的 39%（每格留夠寬，鐮刀不會被切掉）
-const WALK_PATH := "res://assets/enemies/straw-doll-walk.png"
+const WALK_PATH := "res://assets/enemies/straw-doll-walk.webp"
 const WALK_FRAMES := 8
 const WALK_FOOT_X := 0.392
 ## B 類新圖（還沒到）：攻擊三格、死亡三格，橫排分格圖＋同名 json（frames、w、h、base_y、foot_x，和走路圖同格式）。
 ## 有圖就自動換格，沒有就借走路格（EnemyRhythm.frame_for、EnemyFx.doll_death）
-const ATTACK_PATH := "res://assets/enemies/straw-doll-attack.png"
-const DEATH_PATH := "res://assets/enemies/straw-doll-death.png"
+const ATTACK_PATH := "res://assets/enemies/straw-doll-attack.webp"
+const DEATH_PATH := "res://assets/enemies/straw-doll-death.webp"
 const LOOK_HEIGHT := 150.0
 const NIGHT_SHELL_RADIUS := 182.0
 const DUST_TINT := Color(0.78, 0.78, 0.74)
@@ -85,9 +85,9 @@ func _frame_width() -> float:
 	return float(sprite.texture.get_width()) / float(sprite.hframes)
 
 
-## 敵人有 ChatGPT 畫的側面圖（assets/enemies/<id>-side.png）就用，沒有就用草偶
+## 敵人有 ChatGPT 畫的側面圖（assets/enemies/<id>-side.webp）就用，沒有就用草偶
 static func texture_for(id: String) -> String:
-	var path := "res://assets/enemies/%s-side.png" % id
+	var path := "res://assets/enemies/%s-side.webp" % id
 	return path if id != "" and ResourceLoader.exists(path) else TEXTURE_PATH
 
 
@@ -379,8 +379,8 @@ func _draw_glow(layer: CanvasItem) -> void:
 	FxArt.draw_region(layer, "sickle_slash", src, Vector2(face * 40.0 * size_scale, -h * 0.45), SLASH_SCALE * size_scale, Color.WHITE, face < 0.0)
 
 
-## 血條的圖：assets/ui/bar_short.png（395×36，兩條橫桿中間的空隙 y 12–25，左右收尾到 x 30／365，見 frames.json）
-const BAR_ART := "res://assets/ui/bar_short.png"
+## 血條的圖：assets/ui/bar_short.webp（395×36，兩條橫桿中間的空隙 y 12–25，左右收尾到 x 30／365，見 frames.json）
+const BAR_ART := "res://assets/ui/bar_short.webp"
 const BAR_W := 60.0
 const BAR_H := 5.0
 const BAR_GAP := Vector2(12, 25)

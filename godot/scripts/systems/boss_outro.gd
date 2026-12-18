@@ -73,14 +73,25 @@ static func save_finished(night_index: int, night_count: int, path: String = Sav
 	var reward := reward_of(night_index)
 	if reward != "":
 		Journey.grant(reward)
+	end_night(night_index)
 	return SaveGame.save(victory_night(night_index, night_count), path)
 
 
-## 全部清空、從第一夜重新開始：能力、故事旗標、人格分數歸零，刪掉存檔（按 Space／Backspace 重來、第七夜通關都走這裡）
+## 換夜（七罪 v1）：本夜沒有加分的罪 −10（平靜的一夜）、NPC 被打次數歸零、清空本夜事件。只做一次（旗標記著）
+static func end_night(night_index: int) -> void:
+	var flag := "night_%02d_sins_settled" % (night_index + 1)
+	if Story.has(flag):
+		return
+	Story.set_flag(flag)
+	Sins.end_night(night_index)
+	NpcState.end_night()
+	EventLog.end_night()
+
+
+## 全部清空、從第一夜重新開始：能力、故事旗標、人格分數、事件、七罪、NPC 狀態歸零，刪掉存檔（按 Space／Backspace 重來、第七夜通關都走這裡）
 static func new_journey(path: String = SaveGame.PATH) -> void:
 	Journey.start_at(0)
-	Story.reset()
-	Personality.reset()
+	SaveGame.clear_progress()
 	SaveGame.erase(path)
 
 

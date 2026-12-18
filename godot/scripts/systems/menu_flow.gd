@@ -8,7 +8,8 @@ static var resume_requested := false
 ## 從標題畫面進來的（main.gd 不再自己讀存檔）
 static var from_title := false
 
-const TITLE_LABELS := {"continue": "繼續旅程", "new": "新的旅程", "settings": "設定", "credits": "製作名單"}
+## 製作名單已拿掉（Kai 12/18）：標題只剩繼續旅程／新的旅程／設定
+const TITLE_LABELS := {"continue": "繼續旅程", "new": "新的旅程", "settings": "設定"}
 const PAUSE_ITEMS := ["resume", "settings", "controls", "title"]
 const PAUSE_LABELS := {"resume": "繼續旅程", "settings": "設定", "controls": "操作說明", "title": "回到主選單"}
 
@@ -37,8 +38,8 @@ const CORNER_TOP_RECT := Rect2(876, 20, 300, 24)
 ## 標題畫面的選項（由上到下）。save_state："none" 沒存檔、"bad" 有檔讀不出來、"ok"
 static func title_options(save_state: String) -> Array:
 	if save_state == "ok":
-		return ["continue", "new", "settings", "credits"]
-	return ["new", "settings", "credits"]
+		return ["continue", "new", "settings"]
+	return ["new", "settings"]
 
 
 ## 預設選中：有「繼續旅程」就是它，不然第一個
@@ -97,6 +98,8 @@ static func confirm_text(kind: String, night: int = 0, checkpoint_x: float = -1.
 			return {"title": "開始新的旅程？", "body": "目前的旅程（%s・%s）會被覆蓋，無法復原。" % [def.ordinal, def.area], "ok": "開始新的旅程"}
 		"new_bad":
 			return {"title": "開始新的旅程？", "body": "讀不到上次的旅程。開始新的旅程會覆蓋它。", "ok": "開始新的旅程"}
+		"new_newer":
+			return {"title": "開始新的旅程？", "body": "這份存檔來自較新的版本。開始新的旅程會覆蓋它。", "ok": "開始新的旅程"}
 		"title":
 			var lamp := lamp_name(night, checkpoint_x)
 			var body := ""
@@ -144,8 +147,7 @@ static func reload_saved(path: String = SaveGame.PATH) -> int:
 	var night := SaveGame.load_save(path)
 	if night < 0:
 		Journey.start_at(0)
-		Story.reset()
-		Personality.reset()
+		SaveGame.clear_progress()
 		Night.load_night(0)
 		SaveGame.last_checkpoint = -1.0
 		return -1
@@ -188,17 +190,26 @@ const CONTROLS := [
 	["星火", "C、K", "Y", "starfire"],
 	["閃避", "Shift", "LB", "dash"],
 	["舉燈", "按住 V、L", "按住 RT", "raise_lantern"],
-	["點亮燈臺、互動、墨線", "E", "B", "interact"],
-	["對話下一句", "E、Space、Enter、X", "A、B、X", ""],
-	["對話選項", "W／S、↑／↓、1–4", "十字鍵上下", ""],
+	["開始對話、點亮燈臺、墨線", "E", "B", "interact"],
+	["對話下一句", "Enter、點一下對話框", "A", ""],
+	["對話選項", "↑／↓ 選，Enter 確定", "十字鍵、A", ""],
 	["暫停", "Esc、P", "Start", "pause"],
+	["看下方、往下穿過平台", "按住 S、↓（再按跳躍）", "十字鍵下（再按 A）", "look_down"],
+	["地圖", "Tab、M", "Back", "map"],
 ]
 ## 按鍵表裡寫的鍵盤鍵，對到 input_map 的實體鍵碼（測試：表格寫的鍵都真的綁在那個動作上）
 const CONTROL_KEYS := {
 	"move_left": [KEY_A, KEY_LEFT], "jump": [KEY_SPACE, KEY_W, KEY_UP], "attack": [KEY_X, KEY_J],
 	"starfire": [KEY_C, KEY_K], "dash": [KEY_SHIFT], "raise_lantern": [KEY_V, KEY_L], "interact": [KEY_E],
-	"pause": [KEY_ESCAPE, KEY_P],
+	"pause": [KEY_ESCAPE, KEY_P], "look_down": [KEY_S, KEY_DOWN], "map": [KEY_TAB, KEY_M],
 }
+## 按鍵表最後一列不低於這裡（下面是返回鈕 616）；列多時列距縮小，最多 36
+const CONTROL_TABLE_BOTTOM := 576.0
+
+
+## 按鍵表的列距（列多了就縮，最後一列不壓到返回鈕）
+static func control_row_step(y0: float) -> float:
+	return minf(36.0, (CONTROL_TABLE_BOTTOM - y0) / maxf(1.0, CONTROLS.size() - 1.0))
 
 
 ## 每個矩形和齒輪點擊區都不相交（測試用）：回傳相交的名字

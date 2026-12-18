@@ -1,6 +1,6 @@
 class_name Starfire
 extends Node2D
-## 星火：從燈籠射出的一小團光。圖是美術部的星芒（assets/fx/star_spark.png，尾巴在左、朝右飛），
+## 星火：從燈籠射出的一小團光。圖是美術部的星芒（assets/fx/star_spark.webp，尾巴在左、朝右飛），
 ## 相加混色；燈光偏琥珀，亮度由 Lighting.starfire_energy 依附近的燈臺和提燈減光（任務 #9）。
 
 const SPARK_SCALE := 0.18

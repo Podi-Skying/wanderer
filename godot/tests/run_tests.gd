@@ -86,14 +86,34 @@ func _init() -> void:
 	_run("白貓骨架：頭和兜帽畫在披肩前、頭不朝天、燈籠不倒立、站姿兩腳分開、後手臂垂下、靴底貼地、後側顏色（美術 sprint3-art-cat A1–A10）", _test_cat_rig_art)
 	_run("白貓提燈放大：燈高約頭高 0.7 倍、所有動作不蓋臉不拖地、光心在燈芯（美術 sprint3-art-lantern-menu 1.3、1.4）", _test_lantern_size)
 	_run("設定：存在 user://、讀回來一樣、壞檔和超出範圍用預設、震動閃爍字幕係數（menus.md 3）", _test_settings_store)
+	_run("音效：24 組即時合成、16 位元立體關閉、輸出非空且決定性一致，音訊匯流排可用", _test_sfx)
+	_run("觸控：按鍵都在畫面內、不蓋 HUD／對話面板、動作與字型齊全，音效分頁已開啟", _test_touch_controls)
 	_run("主選單：選項、預設選中、存檔摘要、確認框文字、游標與按住連續移動（menus.md 1）", _test_menu_flow)
 	_run("暫停：一般遊玩、對話中、頭目戰中、倒下中都能叫出；自動試玩、轉場、已暫停時不行（menus.md 2.1）", _test_pause_rules)
+	_run("選單滑鼠／觸控：滑過亮起、點了執行、和鍵盤一樣（Kai 12/18）", _test_menu_mouse)
+	_run("對話站位：七夜每段有人的對話都有站位，不壓到 NPC 和道具，「…」不碰物件（Kai 12/18）", _test_talk_spots)
+	_run("地面岩體鋪到畫面底、坑邊參差（Kai 12/18）", _test_ground_fill)
+	_run("自動試玩：爬不可破的石台、倒下後再送一次（第六夜三罪沒走完，Kai 12/18）", _test_smoke_climb)
 	_run("回到主選單再繼續：沒存到的旗標不帶回去，從存檔的燈臺接著走；新的旅程清掉存檔（menus.md 2.4、1.4）", _test_menu_resume_point)
 	_run("HUD 設定按鈕：七夜、六個能力都拿到時不和生命燈火框、星護符、能力徽章、技能欄、頭目條、角落小字、對話框重疊（menus.md 4）", _test_gear_layout)
 	_run("選單入口與按鍵：主場景是標題、pause 動作、操作說明表寫的鍵都真的綁上（menus.md 2.1、3.4）", _test_menu_entry_keys)
 	_run("選單字型：選單、設定、確認框、製作名單用到的字都在字型裡", _test_menu_font)
 	_run("選單暫代底（QA3-07、QA3-08）：M3／M4 沒到時暫停各頁鋪不透明的暗夜景、確認框不透出後面的字", _test_menu_backing)
 	_run("選單合併前修正（美術總監 A–D）：暫代牌都不透明、分頁置中、確認框按鈕離框、高亮條不拉長", _test_menu_premerge)
+	_run("七罪 v1 事件記錄：同一個 key 只分派一次、沒有其他選項不加分、壞 key 不收（E1）", _test_event_log)
+	_run("七罪 v1 公式：第三夜切片表裡每個數字（11、9、18、20、18、24、18、23、5、12、14）、單夜上限 50（E4）", _test_sins_numbers)
+	_run("七罪 v1 等級與效果：安全點才換級、規則檔寫錯也有下限、平靜一夜、補救（E4、E5）", _test_sins_effects)
+	_run("七罪 v1 第一夜：12 個選項都有事件 key、各記一筆、答應阿絨又什麼都不改變補懶惰 14（E3）", _test_night1_events)
+	_run("存檔第 2 版：第 1 版讀得進來（繼續旅程還在、旗標人格不變、懶惰 14、事件 key 對得上、備份、再存是第 2 版）；較新的版本不讀不改（E2）", _test_save_v2_migration)
+	_run("七罪 v1 NPC：第三夜 npcs 表檢查、孩子和關鍵角色寫 attackable 會被擋、對話選項不能對不可攻擊的人寫 attack（E6）", _test_npc_cast)
+	_run("七罪 v1 打 NPC：連按＝1 下、三下受傷離開、憤怒加分、附近有敵人時打不到、孩子和關鍵角色沒有受擊判定（E7）", _test_npc_hits)
+	_run("七罪 v1 第三夜劇本：照最壞的玩家走一遍，罪的數字和規格 6.3 一樣（憤怒 50、傲慢 35、懶惰 51）；藥袋、期限點、遲來兌現、補救（E10）", _test_night3_story)
+	_run("七罪 v1 懲罰不卡關：三罪 3 級時七夜每個缺口跳得過、荊棘收回時走得過、空中速度和閃避不變（E5）", _test_sins_traversal)
+	_run("房間資料：灰盒 5 間（豎井、往下的路）資料檢查全過、從入口走得到每一間也走得回來、自動路線每一跳跳得上去", _test_rooms_graybox)
+	_run("房間相容層：七夜包成一列房間，接得剛好、每間不比畫面窄、鏡頭範圍和以前一樣（0..寬 × 0..720）", _test_rooms_compat)
+	_run("房間鏡頭：夾在房間裡、垂直跟隨、看上看下、滑動換房、淡出淡入只變暗、房間暗度不比七夜亮", _test_room_camera)
+	_run("探索記錄、存檔第 3 版：進房記一次、存讀一樣；第 2 版、第 1 版舊檔轉得過來、繼續旅程還在、備份", _test_explore_save_v3)
+	_run("往下穿平台、貼牆判定、地圖畫面排版（不重疊、在框裡）、新檔不用程式畫的幾何圖形、操作說明放得下、字型不缺字", _test_rooms_ui)
 	print("")
 	print("通過 %d 項，失敗 %d 項" % [passes, failures])
 	quit(1 if failures > 0 else 0)
@@ -349,12 +369,12 @@ func _test_rig_solve() -> void:
 
 func _test_assets() -> void:
 	for path in [
-		"res://assets/characters/cat/cat-parts.png",
-		"res://assets/enemies/straw-doll-side.png",
-		"res://assets/enemies/stone-gate-front.png",
-		"res://assets/environment/far.png",
-		"res://assets/environment/mid.png",
-		"res://assets/environment/fg.png",
+		"res://assets/characters/cat/cat-parts.webp",
+		"res://assets/enemies/straw-doll-side.webp",
+		"res://assets/enemies/stone-gate-front.webp",
+		"res://assets/environment/far.webp",
+		"res://assets/environment/mid.webp",
+		"res://assets/environment/fg.webp",
 		"res://assets/fonts/ui-font.ttf",
 		"res://assets/environment/forest/forest.json",
 	]:
@@ -363,7 +383,7 @@ func _test_assets() -> void:
 	check(meta is Dictionary, "讀得到 forest.json")
 	if meta is Dictionary:
 		for key in ["plank_mid", "stone_left", "stone_mid", "stone_right", "lamp_lit", "lamp_unlit"]:
-			check(meta.has(key) and ResourceLoader.exists("res://assets/environment/forest/%s.png" % key), "霧林素材缺 %s" % key)
+			check(meta.has(key) and ResourceLoader.exists("res://assets/environment/forest/%s.webp" % key), "霧林素材缺 %s" % key)
 	check(ResourceLoader.exists("res://main.tscn"), "主場景")
 	_test_font_covers_text()
 
@@ -375,6 +395,9 @@ func _test_font_covers_text() -> void:
 	if not font is FontFile:
 		return
 	var text := FileAccess.get_file_as_string("res://data/nights.json") + FileAccess.get_file_as_string("res://data/story/night1.json")
+	for extra in ["res://data/story/night3.json", "res://data/rules/sins.json"]:
+		if FileAccess.file_exists(extra):
+			text += FileAccess.get_file_as_string(extra)
 	var missing := {}
 	for i in text.length():
 		var code := text.unicode_at(i)
@@ -459,7 +482,7 @@ func _test_nights_data() -> void:
 	check(Night.ENEMY_SPAWNS[0].archetype.max_health is int, "整數欄位轉回 int")
 	check(Night.STONE_GATE_BOSS.id == "stone-gate-sentinel" and Night.STONE_GATE_BOSS.attacks.has("mist_wave"), "第一夜頭目是石門守像")
 	check(Night.BOSS_LINES.has("phase_two") and Night.BOSS_LINES.ending.size() == 3, "頭目台詞")
-	check(Night.MOTH_SPAWNS[0] == Vector2(3520, 380), "提燈蛾位置")
+	check(Night.MOTH_SPAWNS[0] == Vector2(3610, 380), "提燈蛾位置（12/18 隨莫倫的燈臺右移）")
 	for i in Night.count():
 		Night.load_night(i)
 		check(Night.GROUND_SEGMENTS.size() > 0 and Night.ARENA_LEFT < Night.BOSS_X and Night.BOSS_X < Night.ARENA_RIGHT, "第 %d 夜場地" % (i + 1))
@@ -520,31 +543,31 @@ func _test_prop_scatter() -> void:
 	check(ok, "都在範圍內、間距夠、不連著重複")
 	check(PropScatter.place([], 3000.0, 7, 200.0, 400.0, 1.0, 1.0).is_empty(), "沒零件就不排")
 	check(StrawDoll.texture_for("") == StrawDoll.TEXTURE_PATH, "沒名字的敵人用草偶圖")
-	check(StrawDoll.texture_for("bell-thief") == "res://assets/enemies/bell-thief-side.png", "駝鈴盜用自己的圖")
+	check(StrawDoll.texture_for("bell-thief") == "res://assets/enemies/bell-thief-side.webp", "駝鈴盜用自己的圖")
 	check(StoneGate.own_art_path(0) == "", "第一夜頭目還是石門守像")
-	check(StoneGate.own_art_path(1) == "res://assets/bosses/night2-boss.png", "第二夜頭目用鈴駝之主")
+	check(StoneGate.own_art_path(1) == "res://assets/bosses/night2-boss.webp", "第二夜頭目用鈴駝之主")
 	for i in [2, 3, 4, 5, 6]:
-		check(StoneGate.own_art_path(i) == "res://assets/bosses/night%d-boss.png" % (i + 1), "第%d夜頭目用自己的圖" % (i + 1))
+		check(StoneGate.own_art_path(i) == "res://assets/bosses/night%d-boss.webp" % (i + 1), "第%d夜頭目用自己的圖" % (i + 1))
 	for id in ["shadow-puppet", "mask-seller", "well-hound", "ink-scribe", "sleepless-guard"]:
-		check(StrawDoll.texture_for(id) == "res://assets/enemies/%s-side.png" % id, id + " 用自己的圖")
+		check(StrawDoll.texture_for(id) == "res://assets/enemies/%s-side.webp" % id, id + " 用自己的圖")
 	check(NightLevel.ground_set_dir(0) == "" and NightLevel.ground_set_dir(1) != "", "第二夜換沙路平台，第一夜照舊")
 	var desert = JSON.parse_string(FileAccess.get_file_as_string(NightLevel.ground_set_dir(1) + "desert.json"))
 	for key in ["stone_left", "stone_mid", "stone_right", "plank_mid"]:
-		check(desert is Dictionary and desert.has(key) and ResourceLoader.exists(NightLevel.ground_set_dir(1) + key + ".png"), "沙路素材有 %s" % key)
+		check(desert is Dictionary and desert.has(key) and ResourceLoader.exists(NightLevel.ground_set_dir(1) + key + ".webp"), "沙路素材有 %s" % key)
 	for i in range(1, 7):
 		var dir := NightLevel.ground_set_dir(i)
 		var set_name: String = NightLevel.GROUND_SETS[i]
 		var meta = JSON.parse_string(FileAccess.get_file_as_string(dir + set_name + ".json")) if dir != "" else null
 		var set_ok := meta is Dictionary
 		for key in ["stone_left", "stone_mid", "stone_right", "plank_mid", "lamp_unlit", "lamp_lit"]:
-			set_ok = set_ok and meta.has(key) and ResourceLoader.exists(dir + key + ".png")
+			set_ok = set_ok and meta.has(key) and ResourceLoader.exists(dir + key + ".webp")
 		check(set_ok and meta.lamp_lit.has("glow") and meta.lamp_lit.has("base_x"), "第%d夜有自己的平台和燈柱：%s" % [i + 1, set_name])
-		check(ResourceLoader.exists("res://assets/environment/far/night%d.jpg" % (i + 1)), "第%d夜有自己的遠景" % (i + 1))
+		check(ResourceLoader.exists("res://assets/environment/far/night%d.webp" % (i + 1)), "第%d夜有自己的遠景" % (i + 1))
 	for set_name in ["caravan", "sandgate", "market", "well", "library", "palace"]:
 		check(PropScatter.read_set("res://assets/environment/props/" + set_name, "prop").size() >= 4, "中景零件組 %s" % set_name)
 	var mech_meta := NightLevel.read_mech_meta()
 	for key in NightLevel.MECH_KEYS:
-		check(mech_meta.has(key) and ResourceLoader.exists(NightLevel.MECH_DIR + key + ".png"), "機關圖 %s" % key)
+		check(mech_meta.has(key) and ResourceLoader.exists(NightLevel.MECH_DIR + key + ".webp"), "機關圖 %s" % key)
 	check(StoneGate.cast_frame("idle", "", 9999.0, "") == "pose_1", "石門守像平常待機")
 	check(StoneGate.cast_frame("idle", "slam", 9999.0, "") == "pose_2", "砸地蓄力舉拳")
 	check(StoneGate.cast_frame("idle", "rockfall", 9999.0, "") == "pose_4", "落石蓄力石頭浮起")
@@ -553,7 +576,7 @@ func _test_prop_scatter() -> void:
 	var cast_meta = JSON.parse_string(FileAccess.get_file_as_string(StoneGate.CAST_DIR + "poses.json"))
 	var cast_ok := cast_meta is Dictionary
 	for k in range(1, 6):
-		cast_ok = cast_ok and cast_meta.has("pose_%d" % k) and ResourceLoader.exists(StoneGate.CAST_DIR + "pose_%d.png" % k)
+		cast_ok = cast_ok and cast_meta.has("pose_%d" % k) and ResourceLoader.exists(StoneGate.CAST_DIR + "pose_%d.webp" % k)
 	check(cast_ok, "石門守像五個施法姿勢都有圖")
 	var walk: Texture2D = load(StrawDoll.WALK_PATH)
 	check(walk != null and walk.get_width() % StrawDoll.WALK_FRAMES == 0, "草偶走路八格等寬")
@@ -562,14 +585,14 @@ func _test_prop_scatter() -> void:
 	var frames = JSON.parse_string(FileAccess.get_file_as_string(Hud.UI_DIR + "frames.json"))
 	var frames_ok := frames is Dictionary
 	for key in ["medallion", "bar_long", "bar_short", "boss_frame", "slot"]:
-		frames_ok = frames_ok and frames.has(key) and ResourceLoader.exists(Hud.UI_DIR + key + ".png")
+		frames_ok = frames_ok and frames.has(key) and ResourceLoader.exists(Hud.UI_DIR + key + ".webp")
 	for key in ["bar_long", "bar_short", "boss_frame"]:
 		frames_ok = frames_ok and frames[key].gap is Array and frames[key].inner is Array
 	check(frames_ok, "介面框五件，長條框有上下空隙和左右邊界")
 	for icon in Hud.SKILL_ICONS:
-		check(ResourceLoader.exists(Hud.UI_DIR + "skill_%d.png" % Hud.SKILL_ICONS[icon]), "技能圖示 %s" % icon)
+		check(ResourceLoader.exists(Hud.UI_DIR + "skill_%d.webp" % Hud.SKILL_ICONS[icon]), "技能圖示 %s" % icon)
 	for id in Hud.ABILITY_ICONS:
-		check(Journey.ABILITIES.has(id) and ResourceLoader.exists(Hud.UI_DIR + "ability_%d.png" % Hud.ABILITY_ICONS[id]), "能力圖示 %s" % id)
+		check(Journey.ABILITIES.has(id) and ResourceLoader.exists(Hud.UI_DIR + "ability_%d.webp" % Hud.ABILITY_ICONS[id]), "能力圖示 %s" % id)
 	var trunks := PropScatter.read_set("res://assets/environment/forest/props", "trunk")
 	check(trunks.size() == 7, "樹幹組 7 根：%d" % trunks.size())
 	check(StrawDoll.texture_for("no-such-enemy") == StrawDoll.TEXTURE_PATH, "還沒有圖的敵人借草偶圖")
@@ -741,17 +764,17 @@ func _test_star_passive() -> void:
 
 func _test_night1_art() -> void:
 	for key in ["cat", "cat_surprised", "moren", "moren_pained", "rabbit", "rabbit_happy", "badger", "owl", "fox"]:
-		check(ResourceLoader.exists("res://assets/portraits/%s.png" % key), "頭像 %s" % key)
+		check(ResourceLoader.exists("res://assets/portraits/%s.webp" % key), "頭像 %s" % key)
 	for key in ["badger", "rabbit", "moren", "owl", "fox"]:
-		check(ResourceLoader.exists("res://assets/npc/%s.png" % key), "村民圖 %s" % key)
+		check(ResourceLoader.exists("res://assets/npc/%s.webp" % key), "村民圖 %s" % key)
 	check(PropScatter.read_set("res://assets/environment/props/village", "prop").size() == 9, "村莊零件 9 個")
-	check(ResourceLoader.exists("res://assets/environment/far/night1-village.jpg"), "村莊遠景")
+	check(ResourceLoader.exists("res://assets/environment/far/night1-village.webp"), "村莊遠景")
 	var story := Dialogue.story_for(0)
 	for talk in story.talks.values():
 		for node in talk.nodes.values():
 			var key := String(node.get("portrait", "cat"))
 			var base := key.get_slice("_", 0)
-			check(ResourceLoader.exists("res://assets/portraits/%s.png" % key) or ResourceLoader.exists("res://assets/portraits/%s.png" % base), "對話用到的頭像都有圖：%s" % key)
+			check(ResourceLoader.exists("res://assets/portraits/%s.webp" % key) or ResourceLoader.exists("res://assets/portraits/%s.webp" % base), "對話用到的頭像都有圖：%s" % key)
 
 
 func _test_enemy_fx() -> void:
@@ -871,15 +894,28 @@ func _test_seven_nights_layout() -> void:
 		var talks: Dictionary = story.get("talks", {})
 		for id in talks:
 			var talk: Dictionary = talks[id]
-			if not talk.has("x"):
+			if talk.has("x"):
+				check(Traversal.segment_at(float(talk.x), Night.GROUND_SEGMENTS) >= 0, "第 %d 夜對話點 %s 在地面上" % [n, id])
+		# 劇本裡站在關卡上的人（第一夜：每段對話一位；第三夜起：npcs 表）。還沒有自己的圖時量暫代的那張
+		var cast_spans: Array = []
+		for spot in Dialogue.cast_spots(story):
+			var own := "res://assets/npc/%s.webp" % String(spot.id)
+			var path := own if ResourceLoader.exists(own) else "res://assets/npc/%s.webp" % String(spot.art)
+			check(ResourceLoader.exists(path), "第 %d 夜 %s 有站姿圖（或暫代）" % [n, spot.id])
+			if not ResourceLoader.exists(path):
 				continue
-			check(Traversal.segment_at(float(talk.x), Night.GROUND_SEGMENTS) >= 0, "第 %d 夜對話點 %s 在地面上" % [n, id])
-			var key := String(talk.get("portrait", ""))
-			var tex: Texture2D = load("res://assets/npc/%s.png" % key)
-			var h := float(Npc.HEIGHTS.get(key, 120.0))
+			var tex: Texture2D = load(path)
+			var h := float(spot.h)
 			var w := float(tex.get_width()) * h / float(tex.get_height())
-			var cx := float(talk.x) + Village.NPC_OFFSET
-			props.append(["村民 " + key, Vector2(cx - w / 2.0, cx + w / 2.0), Night.GROUND_TOP - h])
+			var cx := float(spot.x)
+			props.append(["村民 " + String(spot.id), Vector2(cx - w / 2.0, cx + w / 2.0), Night.GROUND_TOP - h])
+			cast_spans.append(["村民 " + String(spot.id), cx])
+		# 七罪 v1 6.2：npcs 表的人（站位）離敵人巡邏範圍（home_left–home_right）至少 150（打 NPC 的防誤打要分得開）
+		if story.get("npcs", {}) is Dictionary and not story.get("npcs", {}).is_empty():
+			for e in Night.ENEMY_SPAWNS:
+				for cs in cast_spans:
+					var hd := _dist(float(cs[1]), Vector2(float(e.home_left), float(e.home_right)))
+					check(hd >= 150.0, "第 %d 夜 %s 離敵人 %d 的巡邏至少 150（%.1f）" % [n, cs[0], int(e.x), hd])
 		var lamps: Array = []
 		for stand in Night.LAMP_STANDS:
 			var x := float(stand.x)
@@ -1303,7 +1339,7 @@ func _test_boss_clear_of_gate() -> void:
 func _test_dialogue_layout() -> void:
 	var meta := DialogueBox.panel_meta()
 	for key in ["dialogue_panel", "portrait_ring", "star_charm", "choice_highlight"]:
-		var path := "res://assets/ui/panels/%s.png" % key
+		var path := "res://assets/ui/panels/%s.webp" % key
 		check(ResourceLoader.exists(path) and meta.has(key), "對話框素材 %s" % key)
 		if not ResourceLoader.exists(path):
 			continue
@@ -1629,7 +1665,7 @@ func _test_flash_and_subtitle_backing() -> void:
 	var light := 0.8
 	check(lerpf(light, HitFlash.FLASH_COLOR.b, HitFlash.PEAK) < 0.82 and lerpf(0.4, 1.0, HitFlash.PEAK) > 0.55, "淺色不洗白、深色還看得出閃")
 	check(Hud.SUBTITLE_BACKING_NIGHTS.has(7), "第七夜字幕有底")
-	check(ResourceLoader.exists("res://assets/ui/panels/dialogue_panel.png"), "底用對話框面板圖")
+	check(ResourceLoader.exists("res://assets/ui/panels/dialogue_panel.webp"), "底用對話框面板圖")
 	# 石板約 0.245 亮、透明度 0.87；疊在第七夜淺色欄杆（約 0.67）上要明顯壓暗（第一版只有 0.6 透明度、不壓暗，截圖看不出來）
 	var a := Hud.BACKING_ALPHA * 0.87
 	var over_light := lerpf(0.67, 0.245 * Hud.BACKING_TINT.get_luminance(), a)
@@ -1934,8 +1970,8 @@ func _test_hud_round2(frames: Dictionary, extents: Dictionary) -> void:
 				break
 		check(d.position.y >= extents.vitals.end.y + 2.0 or d.end.x <= extents.vitals.position.x, "能力圓章 %s 在框下面" % badge.id)
 	# 4. 技能欄外框：等比例縮小、不放大；用圖的透明度逐列量，相鄰兩格的外框不重疊
-	var slot_img := Image.load_from_file(ProjectSettings.globalize_path(Hud.UI_DIR + "slot.png"))
-	check(slot_img != null and not slot_img.is_empty(), "讀得到 slot.png 的圖素")
+	var slot_img := Image.load_from_file(ProjectSettings.globalize_path(Hud.UI_DIR + "slot.webp"))
+	check(slot_img != null and not slot_img.is_empty(), "讀得到 slot.webp 的圖素")
 	var slot_size := Vector2(float(frames.slot.w), float(frames.slot.h))
 	var src := Hud.skill_frame_src(slot_size)
 	var rows: Array = []
@@ -2095,7 +2131,7 @@ func _test_respawn_guard() -> void:
 	check(PlayerDeath.actions_locked(true, false, 5000.0) and PlayerDeath.actions_locked(false, true, 5000.0), "倒下中、主角被鎖住時也不能用")
 	var main_src := FileAccess.get_file_as_string("res://scripts/main.gd")
 	check(main_src.contains("Input.is_action_just_pressed(\"starfire\") and not locked"), "星火的按鍵判斷有接重生鎖")
-	check(main_src.count("Input.is_action_just_pressed(\"interact\") and not locked") == 2, "燈臺的兩個 E 判斷都有接重生鎖")
+	check(main_src.count("Input.is_action_just_pressed(\"interact\") and not locked") == 1, "燈臺的 E 判斷（點亮、休息共用一個）有接重生鎖")
 	check(main_src.contains("Input.is_action_just_pressed(\"interact\") and not _actions_locked()"), "墨線的 E 有接重生鎖")
 	check(main_src.contains("if not locked:\n\t\t_check_talks("), "鎖住時不開村民對話")
 	# QA3-11：「燈火熄了……」在重生（DEATH_MS）前淡完
@@ -2198,7 +2234,7 @@ func _test_death_art_hooks() -> void:
 	check(PlayerDeath.rig_alpha(400.0, true) == 0.0 and PlayerDeath.rig_alpha(400.0, false) == 1.0, "有分格圖時骨架藏起來")
 	check(PlayerDeath.dissolve_from(true) > PlayerDeath.dissolve_from(false), "分格圖的星砂晚一點冒")
 	if not PlayerDeath.has_sheet():
-		check(not ResourceLoader.exists(PlayerDeath.SHEET_PNG) or not PlayerDeath.valid_sheet_meta(PlayerDeath.sheet_meta()), "B7 還沒到：走骨架")
+		check(not ResourceLoader.exists(PlayerDeath.SHEET_PATH) or not PlayerDeath.valid_sheet_meta(PlayerDeath.sheet_meta()), "B7 還沒到：走骨架")
 	if not FxArt.has(PlayerDeath.MOTES_KEY):
 		check(PlayerDeath.mote_piece("mote_big") == Rect2(), "B8 星砂圖還沒到：用 star_spark")
 	check(FxArt.has("star_spark"), "星砂暫代用的 star_spark 在")
@@ -2389,7 +2425,7 @@ func _check_layer(layers: Array, name: String, lo: float, hi: float, message: St
 ## 框圖不透明的部分（透明度 > Hud.FRAME_ALPHA_MIN）在畫面上每一欄的上下範圍：{欄 x: Vector2(上, 下)}
 func _frame_alpha_columns(key: String, meta: Dictionary, inner: Rect2) -> Dictionary:
 	var out := {}
-	var img := Image.load_from_file(ProjectSettings.globalize_path(Hud.UI_DIR + key + ".png"))
+	var img := Image.load_from_file(ProjectSettings.globalize_path(Hud.UI_DIR + key + ".webp"))
 	check(img != null and not img.is_empty(), "讀得到 %s 的圖素" % key)
 	if img == null or img.is_empty():
 		return out
@@ -2459,12 +2495,12 @@ func _test_hud_abilities_each_night() -> void:
 				check(not badges[i - 1].dest.intersects(badge.dest), "%s：圓章不互疊" % label)
 	check(Journey.abilities_before(6).size() == 6, "第七夜開始時有六個能力")
 	# 每一個能力都有圖：專用圖示，或暫代圓章（外環圖、圓心美術都在，不放大）
-	var ring_path := Hud.UI_DIR + "ability_%d.png" % Hud.ABILITY_RING_BASE
+	var ring_path := Hud.UI_DIR + "ability_%d.webp" % Hud.ABILITY_RING_BASE
 	check(ResourceLoader.exists(ring_path), "暫代圓章的外環圖在")
 	for id in all_ids:
 		check(Hud.ABILITY_ICONS.has(id) or Hud.ABILITY_STAND_INS.has(id), "%s 有圖示或暫代圓章" % id)
 		if Hud.ABILITY_ICONS.has(id):
-			check(ResourceLoader.exists(Hud.UI_DIR + "ability_%d.png" % Hud.ABILITY_ICONS[id]), "%s 的圖示在" % id)
+			check(ResourceLoader.exists(Hud.UI_DIR + "ability_%d.webp" % Hud.ABILITY_ICONS[id]), "%s 的圖示在" % id)
 		if Hud.ABILITY_STAND_INS.has(id):
 			var def: Dictionary = Hud.ABILITY_STAND_INS[id]
 			check(not Hud.ABILITY_ICONS.has(id), "%s 有正式圖示就不用暫代" % id)
@@ -2529,20 +2565,27 @@ func _test_dialogue_choice_input() -> void:
 	r = DialogueBox.choice_input(0, 3, false, false, false, 2, 100.0)
 	check(int(r.choose) == -1, "選項剛出現按數字鍵：不選")
 	r = DialogueBox.choice_input(0, 3, false, false, false, 2, 300.0)
-	check(int(r.choose) == 2 and int(r.selected) == 2, "之後按 3：選第三個")
+	check(int(r.choose) == -1 and int(r.selected) == 2, "按 3：游標移到第三個，但不選定（只有 Enter 或點擊才選，Kai 12/18）")
+	# 滑鼠點選項：和 Enter 一樣受 0.25 秒防連按保護
+	r = DialogueBox.choice_input(0, 3, false, false, false, -1, 100.0, 1)
+	check(int(r.choose) == -1 and int(r.selected) == 1, "選項剛出現就點：只移過去、不選")
+	r = DialogueBox.choice_input(0, 3, false, false, false, -1, 300.0, 1)
+	check(int(r.choose) == 1, "0.25 秒後點第二個：選第二個")
+	r = DialogueBox.choice_input(0, 3, false, false, false, -1, 300.0, 5)
+	check(int(r.choose) == -1, "點到不存在的選項：不選")
+	var lay := DialogueBox.layout(3)
+	for i in 3:
+		var at := Vector2(DialogueBox.TEXT_X + 40.0, float(lay.rows[i]))
+		check(DialogueBox.choice_at(lay, at) == i, "點第 %d 個選項的字：對到第 %d 個" % [i + 1, i + 1])
+	check(DialogueBox.choice_at(lay, Vector2(DialogueBox.TEXT_X + 40.0, float(lay.rows[0]) - 40.0)) == -1, "點選項上面的台詞：不算選項")
 	near(DialogueBox.CHOICE_GUARD_MS, 250.0, "防連按 0.25 秒")
-	# 抓原本的 bug：確認鍵不能和選項上下移動是同一顆鍵（之前跳躍＝W、↑ 也算確認，按 ↑ 就直接選了）
-	check(not DialogueBox.CONFIRM_ACTIONS.has("jump"), "跳躍不當確認鍵")
-	var move_keys := [KEY_UP, KEY_DOWN, KEY_W, KEY_S]
-	for action in DialogueBox.CONFIRM_ACTIONS:
-		if not InputMap.has_action(action):
-			continue
-		for ev in InputMap.action_get_events(action):
-			if ev is InputEventKey:
-				var code: int = ev.physical_keycode if ev.physical_keycode != 0 else ev.keycode
-				check(not move_keys.has(code), "確認鍵 %s 不含上下移動的鍵（%s）" % [action, OS.get_keycode_string(code)])
-	for code in DialogueBox.CONFIRM_KEYS:
-		check(not move_keys.has(code), "確認實體鍵不含上下移動的鍵")
+	# 確認鍵只有 Enter（和手把 A）：E 是開始對話、Space 是跳躍、X/J 是攻擊，都不推進台詞（Kai 12/18）
+	check(DialogueBox.CONFIRM_KEYS == [KEY_ENTER, KEY_KP_ENTER] and DialogueBox.CONFIRM_PAD_BUTTON == JOY_BUTTON_A, "對話確認：Enter、數字鍵盤 Enter、手把 A")
+	for code in [KEY_E, KEY_SPACE, KEY_X, KEY_J, KEY_UP, KEY_DOWN, KEY_W, KEY_S]:
+		check(not DialogueBox.CONFIRM_KEYS.has(code), "%s 不推進對話" % OS.get_keycode_string(code))
+	check(DialogueBox.CONTINUE_HINT.begins_with("Enter 繼續"), "提示寫「Enter 繼續」")
+	var src := FileAccess.get_file_as_string("res://scripts/ui/dialogue_box.gd")
+	check(not src.contains("\"E 繼續") and not src.contains("is_action_just_pressed(\"interact"), "對話框不再用 E 推進")
 	# 整段走一次（不放進場景，只走邏輯）：第一句 → 三個選項 → 結尾
 	var talk := {"start": "a", "nodes": {
 		"a": {"speaker": "白貓", "text": "第一句", "next": "b"},
@@ -2572,6 +2615,15 @@ func _test_dialogue_choice_input() -> void:
 	box.step_with(1300.0, ok)
 	check(box.dialogue.node_id == "c", "按確認才選定、往下走")
 	box.free()
+	# 觸控確認鍵：press_confirm() 只讓下一格算一次確認，之後放開不會連跳
+	var tbox := DialogueBox.new()
+	tbox.open(Dialogue.new("test", talk), 0.0)
+	tbox.press_confirm()
+	tbox.step(300.0)
+	check(tbox.dialogue.node_id == "b", "press_confirm() 推進對話（觸控確認鍵）")
+	tbox.step(500.0)
+	check(tbox.dialogue.node_id == "b", "press_confirm() 只生效一次")
+	tbox.free()
 
 
 ## #32：台詞以字為單位換行，不超出對話框；掃 data/story/*.json 每一句
@@ -2888,7 +2940,7 @@ func _test_doll_death_pieces() -> void:
 				own += 1
 				check(not StrawDoll.sheds_straw(path), "%s 有自己的圖：不噴稻草面具" % arch.get("id", ""))
 	check(own > 0 and straw > 0, "七夜裡兩種都有（自己圖 %d、草偶圖 %d）" % [own, straw])
-	check(not StrawDoll.sheds_straw("res://assets/enemies/bell-thief-side.png"), "駝鈴盜不噴稻草")
+	check(not StrawDoll.sheds_straw("res://assets/enemies/bell-thief-side.webp"), "駝鈴盜不噴稻草")
 	var doll_src := FileAccess.get_file_as_string("res://scripts/enemies/straw_doll.gd")
 	check(not doll_src.contains("draw_at(self, \"straw_scraps\""), "不再整張 straw_scraps 貼在身上")
 	check(doll_src.contains("if straw():") and doll_src.contains("not straw()"), "死亡碎片照種類分")
@@ -2997,7 +3049,7 @@ func _test_new_art_hooks() -> void:
 	check(not StoneGate.has_fall_frames(good), "少一格就照舊用 pose_5")
 	var gate_src := FileAccess.get_file_as_string("res://scripts/boss/stone_gate.gd")
 	check(gate_src.contains("res://assets/bosses/night1-fall/") and gate_src.contains("fall_mode = EnemyFx.FALL_ART"), "守像會找 night1-fall/fall.json")
-	check(not ResourceLoader.exists("res://assets/bosses/night1-fall/fall_1.png") or FileAccess.file_exists("res://assets/bosses/night1-fall/fall.json"), "倒下四格有圖就有 json")
+	check(not ResourceLoader.exists("res://assets/bosses/night1-fall/fall_1.webp") or FileAccess.file_exists("res://assets/bosses/night1-fall/fall.json"), "倒下四格有圖就有 json")
 	# 草偶死亡三格（B3）：90 death_1 → 230 death_2 → 430 death_3 → 880–1180 淡出
 	check(String(EnemyFx.doll_death(100.0, true).sheet) == "death" and int(EnemyFx.doll_death(100.0, true).frame) == 0, "B 圖：death_1")
 	check(int(EnemyFx.doll_death(300.0, true).frame) == 1 and int(EnemyFx.doll_death(500.0, true).frame) == 2, "B 圖：death_2、death_3")
@@ -3024,10 +3076,10 @@ func _test_new_art_hooks() -> void:
 		sf.append(EnemyRhythm.slash_frame(EnemyRhythm.phase("recover", 99999.0, total, t)))
 	check(sf == [0, 1, 2, -1], "刀光三格時間（%s）" % [sf])
 	var doll_src := FileAccess.get_file_as_string("res://scripts/enemies/straw_doll.gd")
-	check(doll_src.contains("straw-doll-attack.png") and doll_src.contains("straw-doll-death.png") and doll_src.contains("sickle_slash"), "草偶會找攻擊、死亡分格圖和刀光")
+	check(doll_src.contains("straw-doll-attack.webp") and doll_src.contains("straw-doll-death.webp") and doll_src.contains("sickle_slash"), "草偶會找攻擊、死亡分格圖和刀光")
 	# 現在還沒有 B 類圖：程式照 A 類跑（有了也不會壞）
 	print("    （B 類圖：倒下四格 %s、草偶攻擊 %s、草偶死亡 %s、面具碎片 %s、刀光 %s）" % [
-		ResourceLoader.exists("res://assets/bosses/night1-fall/fall_1.png"), ResourceLoader.exists(StrawDoll.ATTACK_PATH),
+		ResourceLoader.exists("res://assets/bosses/night1-fall/fall_1.webp"), ResourceLoader.exists(StrawDoll.ATTACK_PATH),
 		ResourceLoader.exists(StrawDoll.DEATH_PATH), FxArt.has("doll_pieces"), FxArt.has("sickle_slash")])
 
 
@@ -3060,7 +3112,7 @@ func _test_cat_rig_art() -> void:
 				var sep := absf(float(w.bootF.x) - float(w.bootB.x)) * scale
 				check(sep >= 6.0, "idle %.2f 兩靴錯開 %.1f px（≥ 6）" % [t01, sep])
 	# 問題 10、10b：該踩在地上的靴底貼地（用部件圖的不透明像素量，±8 原圖像素 ≈ ±1.2 px）
-	var image := (load("res://assets/characters/cat/cat-parts.png") as Texture2D).get_image()
+	var image := (load("res://assets/characters/cat/cat-parts.webp") as Texture2D).get_image()
 	var frames: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://assets/characters/cat/cat-parts.json")).frames
 	var by_name := {}
 	for b in rig.bones:
@@ -3081,7 +3133,7 @@ func _test_cat_rig_art() -> void:
 ## 每個動作每 1/30 秒取樣：燈籠不透明像素不碰頭（臉）、燈底離地（跪地 ≥ 0，其他 ≥ 70 原圖像素 ≈ 10 遊戲 px）
 func _test_lantern_size() -> void:
 	var rig := CatRig.load_rig()
-	var image := (load("res://assets/characters/cat/cat-parts.png") as Texture2D).get_image()
+	var image := (load("res://assets/characters/cat/cat-parts.webp") as Texture2D).get_image()
 	var frames: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://assets/characters/cat/cat-parts.json")).frames
 	var lantern_frame: Dictionary = frames.lantern.frame
 	var head_frame: Dictionary = frames.head.frame
@@ -3186,9 +3238,12 @@ func _test_settings_store() -> void:
 
 
 func _test_menu_flow() -> void:
-	check(MenuFlow.title_options("none") == ["new", "settings", "credits"], "沒存檔：新的旅程／設定／製作名單")
-	check(MenuFlow.title_options("bad") == ["new", "settings", "credits"], "存檔讀不出來：不顯示繼續")
-	check(MenuFlow.title_options("ok") == ["continue", "new", "settings", "credits"], "有存檔：繼續旅程在最上面")
+	check(MenuFlow.title_options("none") == ["new", "settings"], "沒存檔：新的旅程／設定（製作名單已拿掉）")
+	check(MenuFlow.title_options("bad") == ["new", "settings"], "存檔讀不出來：不顯示繼續")
+	check(MenuFlow.title_options("ok") == ["continue", "new", "settings"], "有存檔：繼續旅程在最上面")
+	var bare := MenuScreen.new()
+	check(not MenuFlow.TITLE_LABELS.has("credits") and not bare.has_method("open_credits"), "遊戲裡沒有製作名單的入口")
+	bare.free()
 	check(MenuFlow.title_default(MenuFlow.title_options("ok")) == 0, "有存檔預設選繼續旅程")
 	check(MenuFlow.title_default(MenuFlow.title_options("none")) == 0, "沒存檔預設選新的旅程")
 	check(not MenuFlow.new_needs_confirm("none") and MenuFlow.new_needs_confirm("ok") and MenuFlow.new_needs_confirm("bad"), "有存檔（或壞檔）時新的旅程要先確認")
@@ -3237,6 +3292,80 @@ func _test_menu_flow() -> void:
 	m.handle("accept")
 	check(picked[0] == "title", "選「回到主選單」才回去")
 	m.free()
+
+
+func _mouse_move(m: MenuScreen, at: Vector2) -> void:
+	var ev := InputEventMouseMotion.new()
+	ev.position = at
+	m._gui_input(ev)
+
+
+func _mouse_click(m: MenuScreen, at: Vector2) -> void:
+	for pressed in [true, false]:
+		var ev := InputEventMouseButton.new()
+		ev.button_index = MOUSE_BUTTON_LEFT
+		ev.pressed = pressed
+		ev.position = at
+		m._gui_input(ev)
+
+
+func _hit_center(m: MenuScreen, id: String) -> Vector2:
+	for hit in m.hit_areas():
+		if String(hit.id) == id:
+			return (hit.rect as Rect2).get_center()
+	return Vector2(-1000, -1000)
+
+
+func _test_menu_mouse() -> void:
+	GameSettings.reset()
+	var m := MenuScreen.new()
+	m.instant = true
+	m.setup_pause("第一夜・霧林", 0, -1.0)
+	var settings_i := MenuFlow.PAUSE_ITEMS.find("settings")
+	_mouse_move(m, MenuScreen.root_row_center("pause", settings_i))
+	check(m.sel == settings_i, "滑過暫停選單的「設定」：和按↓一樣選中")
+	_mouse_click(m, MenuScreen.root_row_center("pause", settings_i))
+	check(m.kind() == "settings", "點「設定」進設定頁（和 Enter 一樣）")
+	m.select_tab("video")
+	var tab0 := int(m.page().tab)
+	var other := "tab:%d" % (tab0 + 1)
+	_mouse_move(m, _hit_center(m, other))
+	check(int(m.page().tab) == tab0 and m.is_hovered(other), "滑過別的分頁只亮起、不切換")
+	# 點畫面列（不是箭頭）：和選中後按 Enter 一樣往下一個值
+	# 沒有全螢幕的環境（headless、部分網頁）全螢幕那一列不顯示，畫面震動的列號要現算
+	var shake_row: int = m._rows_of(MenuScreen.visible_tabs()[int(m.page().tab)]).find("shake")
+	var shake_before := int(GameSettings.value("shake"))
+	_mouse_click(m, Vector2(300, MenuScreen.setting_row_y(shake_row)))
+	var shake_after := int(GameSettings.value("shake"))
+	check(int(m.page().row) == shake_row and shake_after != shake_before, "點「畫面震動」那一列：選中並換下一個值（%d → %d）" % [shake_before, shake_after])
+	_mouse_click(m, _hit_center(m, "arrow:shake:-1"))
+	check(int(GameSettings.value("shake")) == maxi(shake_after - 1, 0), "點左箭頭：往前一個值")
+	_mouse_move(m, _hit_center(m, "arrow:shake:1"))
+	check(m.is_hovered("arrow:shake:1"), "箭頭滑過會亮")
+	_mouse_click(m, _hit_center(m, other))
+	check(int(m.page().tab) == tab0 + 1, "點分頁就切過去")
+	_mouse_move(m, _hit_center(m, "btn:0"))
+	check(int(m.page().row) == m._rows_of(MenuScreen.visible_tabs()[int(m.page().tab)]).size() and int(m.page().btn) == 0, "滑過「返回」：焦點移到返回")
+	_mouse_click(m, _hit_center(m, "btn:0"))
+	check(m.kind() == "root", "點「返回」回暫停選單")
+	m.sel = MenuFlow.PAUSE_ITEMS.find("title")
+	m.handle("accept")
+	_mouse_move(m, _hit_center(m, "ok"))
+	check(int(m.page().sel) == 1, "確認框：滑過確定就選中確定")
+	var picked := [""]
+	m.chosen.connect(func(id): picked[0] = id)
+	_mouse_move(m, _hit_center(m, "cancel"))
+	_mouse_click(m, _hit_center(m, "cancel"))
+	check(m.kind() == "root" and picked[0] == "", "點取消：關掉確認框")
+	m.handle("accept")
+	_mouse_click(m, _hit_center(m, "ok"))
+	check(picked[0] == "title", "點確定：和選確定按 Enter 一樣")
+	# 選中和沒選中的字外框一致（選中有亮條，所以不加外框）；設定列、操作表共用左邊界
+	check(MenuScreen.TABLE_COLS[0] == MenuScreen.LEFT_X, "操作表第一欄和設定列名同一條左邊界")
+	var src := FileAccess.get_file_as_string("res://scripts/ui/menu_screen.gd")
+	check(not src.contains("0 if on else 5") and not src.contains("credits"), "選單字外框用常數、沒有製作名單")
+	m.free()
+	GameSettings.reset()
 
 
 func _test_pause_rules() -> void:
@@ -3330,7 +3459,7 @@ func _test_gear_layout() -> void:
 			if (rects[key] as Rect2).position.y < MenuFlow.GEAR_RECT.end.y and (rects[key] as Rect2).end.y > MenuFlow.GEAR_RECT.position.y:
 				check(MenuFlow.GEAR_RECT.position.x - gap >= 40.0 or (rects[key] as Rect2).position.x > MenuFlow.GEAR_RECT.end.x, "第 %d 夜 %s 和齒輪同一列時至少隔 40 px" % [n + 1, key])
 	# 暫代齒輪：外環圖不放大（原圖至少 48 px）
-	var ring: Texture2D = load(Hud.UI_DIR + "ability_%d.png" % Hud.ABILITY_RING_BASE)
+	var ring: Texture2D = load(Hud.UI_DIR + "ability_%d.webp" % Hud.ABILITY_RING_BASE)
 	check(ring != null and ring.get_width() >= int(r.size.x) and ring.get_height() >= int(r.size.y), "齒輪外環原圖不小於 48 px")
 
 
@@ -3378,8 +3507,6 @@ func _test_menu_font() -> void:
 		strings.append(MenuFlow.save_summary({"state": "ok", "night": n, "checkpoint_x": -1.0, "flags": {}}))
 		for lamp in Night.all[n].get("lamps", []):
 			strings.append(MenuFlow.confirm_text("title", n, float(lamp.x)).body)
-	for line in MenuScreen.credits_lines():
-		strings.append(String(line[1]))
 	strings += MenuScreen.UI_STRINGS
 	var missing := {}
 	for text in strings:
@@ -3395,14 +3522,13 @@ func _test_menu_backing() -> void:
 	var no_m4 := not MenuArt.has("settings_panel")
 	check(MenuScreen.needs_pause_backdrop("root") == no_m3 and MenuScreen.needs_pause_backdrop("confirm") == no_m3, "暫停根頁、確認框：M3 沒到才鋪暫代底")
 	check(MenuScreen.needs_pause_backdrop("settings") == no_m4 and MenuScreen.needs_pause_backdrop("controls") == no_m4, "設定、操作說明：M4 沒到才鋪暫代底")
-	check(not MenuScreen.needs_pause_backdrop("credits"), "製作名單（只在標題）不鋪")
 	# 暗：暫代底的亮度倍率比標題畫面暗，也不超過 0.4（低飽和的夜景再壓暗）
 	var tint := MenuArt.pause_backdrop_tint()
 	check(maxf(tint.r, maxf(tint.g, tint.b)) <= 0.4, "暫停暫代底夠暗（%s）" % tint)
 	check(tint.get_luminance() < MenuArt.STAND_IN_BG_TINT.get_luminance(), "比標題畫面暗")
 	check(absf(tint.r - tint.b) <= 0.06 and absf(tint.g - tint.b) <= 0.06, "顏色低飽和（%s）" % tint)
 	# 不透明：暫代底是整張不透明的 jpg；確認框的石板疊三次
-	check(ResourceLoader.exists(MenuArt.STAND_IN_BG) and MenuArt.STAND_IN_BG.ends_with(".jpg"), "暫代底用不透明的 jpg 夜景")
+	check(ResourceLoader.exists(MenuArt.STAND_IN_BG) and MenuArt.STAND_IN_BG.ends_with(".webp"), "暫代底用不透明的 webp 夜景")
 	var slate := float(DialogueBox.panel_meta().dialogue_panel.get("slate_alpha", 0.87))
 	check(MenuArt.stacked_alpha(slate, 1) < 0.9, "原本的石板只有 %.2f 不透明（會透字）" % slate)
 	check(MenuArt.stacked_alpha(slate, MenuArt.OPAQUE_PASSES) >= 0.995, "疊 %d 次後 ≥ 0.995" % MenuArt.OPAQUE_PASSES)
@@ -3469,3 +3595,944 @@ func _test_menu_premerge() -> void:
 			total += float(pw)
 		check(absf(total - w) < 0.01, "寬 %.0f：各段加起來剛好" % w)
 	check(MenuArt.highlight_mid_pieces(168.0, src_mid).size() == 1, "其他畫面（中段比原圖窄）照舊一段")
+
+
+
+## ---------------- 七罪 v1（Sprint 4 程式部） ----------------
+
+func _set_sin(sk: String, v: int) -> void:
+	Sins.state[sk].value = v
+	Sins.refresh_levels()
+
+
+func _sin_ev(scene: String, severity: int, vulnerable: bool, weight: String, sk: String) -> Dictionary:
+	return {"key": "t_" + scene, "scene": scene, "severity": severity,
+		"context": {"warned": true, "had_alternative": true, "target_vulnerable": vulnerable}, "sins": {sk: weight}}
+
+
+func _test_event_log() -> void:
+	SaveGame.clear_progress()
+	var ev := {"key": "t_test_one", "scene": "t_s", "severity": 1, "context": {"warned": true, "had_alternative": true}, "sins": {"wrath": "standard"}}
+	var r := EventLog.dispatch(ev, {"tf": 1}, 2)
+	check(bool(r.recorded) and Story.has("ev_t_test_one"), "第一次記下、設旗標 ev_<key>")
+	var wrath := Sins.value("wrath")
+	check(wrath == 9, "一般 12 × 0.75 = 9（得到 %d）" % wrath)
+	var p := Personality.to_dict()
+	var r2 := EventLog.dispatch(ev, {"tf": 1}, 2)
+	check(not bool(r2.recorded), "同一個 key 第二次不記")
+	check(Sins.value("wrath") == wrath and Personality.to_dict() == p, "第二次罪和人格都沒動")
+	check(EventLog.night_events.size() == 1 and String(EventLog.night_events[0].id) == "e3_0001", "本夜事件一筆，id e3_0001")
+	check(int(EventLog.night_events[0].results.get("wrath", 0)) == 9, "結果記在 results")
+	EventLog.dispatch({"key": "t_test_noalt", "scene": "t_s2", "context": {"had_alternative": false, "warned": true}, "sins": {"pride": "heavy"}}, {}, 2)
+	check(Sins.value("pride") == 0, "沒有其他選項不加分")
+	check((EventLog.night_events[1].tags as Array).has("no_alternative"), "標 no_alternative")
+	check(not bool(EventLog.dispatch({"key": "Bad Key"}).recorded) and not bool(EventLog.dispatch({}).recorded), "壞 key、沒 key 不收")
+	# 存檔來回：讀檔不重播（罪的數值直接讀回來，不會再加一次）
+	var snap := SaveGame.snapshot(2)
+	SaveGame.clear_progress()
+	SaveGame.apply(snap)
+	check(EventLog.is_done("t_test_one") and Sins.value("wrath") == wrath, "讀檔後 key 還在、罪不重算")
+	check(not bool(EventLog.dispatch(ev, {"tf": 1}, 2).recorded) and Sins.value("wrath") == wrath, "讀檔後再走一次同一個選項不加分")
+	SaveGame.clear_progress()
+
+
+func _test_sins_numbers() -> void:
+	SaveGame.clear_progress()
+	# 第一夜違背對阿絨的承諾：懶惰 14
+	check(Sins.add("sloth", "standard", _sin_ev("n1_finale", 2, true, "standard", "sloth"), 0) == 14, "第一夜答應阿絨又什麼都不改變 = 14")
+	# 營地：再教訓葛三 11，之後打第三下同場景減半 9；老秤 20
+	check(Sins.add("wrath", "standard", _sin_ev("n3_camp_gesan", 1, true, "standard", "wrath"), 2) == 11, "再教訓他一頓 = 11")
+	check(Sins.add("wrath", "heavy", _sin_ev("n3_camp_gesan", 2, true, "heavy", "wrath"), 2) == 9, "打葛三第 3 下（同場景）= 9")
+	check(Sins.add("wrath", "heavy", _sin_ev("n3_camp_laocheng", 2, false, "heavy", "wrath"), 2) == 20, "打老秤第 3 下 = 20")
+	var strike := _sin_ev("n3_finale", 1, true, "standard", "wrath")
+	check(int(Sins.raw_gain("wrath", "standard", strike)) == 18, "結局再打一次 = 18（還沒算單夜上限）")
+	check(Sins.add("wrath", "standard", strike, 2) == 10, "單夜上限：11＋9＋20 之後只能再加 10")
+	check(Sins.value("wrath") == 50 and Sins.night_gain("wrath", 2) == 50, "憤怒一夜最多 +50")
+	check(Sins.add("pride", "heavy", _sin_ev("n3_ross_drain", 2, true, "heavy", "pride"), 2) == 18, "叫阿梭先爬進排水道 = 18")
+	check(Sins.add("pride", "standard", _sin_ev("n3_ross_drain", 1, true, "standard", "pride"), 2) == 5, "「是他自己要去的」同場景 = 5")
+	check(Sins.add("pride", "standard", _sin_ev("n3_desk", 1, false, "standard", "pride"), 2) == 12, "「他擋了我的路」= 12")
+	var saved := Sins.to_dict()
+	check(Sins.add("sloth", "heavy", _sin_ev("n3_ross_pouch", 2, true, "heavy", "sloth"), 2) == 24, "藥袋交給阿梭 = 24")
+	check(Sins.add("sloth", "standard", _sin_ev("n3_finale", 2, true, "standard", "sloth"), 2) == 23, "天快亮了先走吧 = 23")
+	check(Sins.value("sloth") == 61, "懶惰 14＋24＋23 = 61")
+	Sins.from_dict(saved)
+	check(Sins.add("sloth", "standard", _sin_ev("n3_ross_pouch", 2, true, "standard", "sloth"), 2) == 18, "藥袋帶過期限點 = 18")
+	# 同場景上限 30、事件上限 30
+	Sins.reset()
+	Sins.add("wrath", "heavy", _sin_ev("s_a", 3, true, "heavy", "wrath"), 1)
+	var first := Sins.value("wrath")
+	for i in 6:
+		Sins.add("wrath", "heavy", _sin_ev("s_a", 3, true, "heavy", "wrath"), 1)
+	check(Sins.value("wrath") <= 30 and first <= 30, "同一場景最多 +30（得到 %d）" % Sins.value("wrath"))
+	SaveGame.clear_progress()
+
+
+func _test_sins_effects() -> void:
+	SaveGame.clear_progress()
+	check(Sins.max_health() == 100 and is_equal_approx(Sins.ground_speed_mult(), 1.0) and is_equal_approx(Sins.starfire_cost(), 20.0), "0 級沒有效果")
+	Sins.state.pride.value = 80
+	check(Sins.max_health() == 100, "數值變了但還沒到安全點：效果不變")
+	var ch := Sins.refresh_levels()
+	check(ch.size() == 1 and int(ch[0].to) == 3 and Sins.max_health() == 60, "安全點換到 3 級：生命上限 60")
+	check(Sins.change_lines(ch[0]).size() == 2 and String(Sins.change_lines(ch[0])[1]).contains("60"), "升到 3 級有說書人的句子和規則說明")
+	_set_sin("pride", 55)
+	check(Sins.max_health() == 80, "2 級 80")
+	_set_sin("wrath", 60)
+	check(is_equal_approx(Sins.starfire_cost(), 25.0) and is_equal_approx(Sins.starfire_cooldown_mult(), 1.0), "憤怒 2 級：消耗 25、冷卻不變")
+	_set_sin("wrath", 90)
+	check(is_equal_approx(Sins.starfire_cost(), 33.0) and is_equal_approx(Sins.starfire_cooldown_mult(), 1.5), "憤怒 3 級：消耗 33、冷卻 ×1.5")
+	_set_sin("sloth", 50)
+	check(is_equal_approx(Sins.ground_speed_mult(), 0.85), "懶惰 2 級 ×0.85")
+	_set_sin("sloth", 100)
+	check(is_equal_approx(Sins.ground_speed_mult(), 0.75), "懶惰 3 級 ×0.75")
+	_set_sin("envy", 100)
+	check(Sins.level("envy") == 0, "嫉妒 v1 只記不罰")
+	# 規則檔寫錯也有下限
+	var saved_rules := Sins.rules.duplicate(true)
+	Sins.rules.effects.pride.max_health = [10, 10, 10, 10]
+	Sins.rules.effects.sloth.ground_speed_mult = [0.1, 0.1, 0.1, 0.1]
+	Sins.rules.effects.wrath.starfire_cost = [90, 90, 90, 90]
+	Sins.rules.floors.max_health = 10
+	check(Sins.max_health() == 60, "規則檔寫 max_health 10 時實際仍是 60")
+	check(is_equal_approx(Sins.ground_speed_mult(), 0.75), "地面倍率不低於 0.75")
+	check(is_equal_approx(Sins.starfire_cost(), 33.0), "星火消耗不高於 33")
+	check(Sins.ground_combined(0.55) >= 0.4 - 0.0001, "和流沙相乘不低於 0.4")
+	Sins.rules = saved_rules
+	# 補救、平靜的一夜
+	SaveGame.clear_progress()
+	_set_sin("sloth", 61)
+	Sins.apply_event({"key": "t_r", "remedy": {"sloth": 20}}, 2)
+	check(Sins.value("sloth") == 41, "補救 −20")
+	check(Sins.level("sloth") == 2, "補救後到安全點前等級不變")
+	Sins.refresh_levels()
+	check(Sins.level("sloth") == 1, "安全點後降到 1 級")
+	Sins.state.wrath.value = 30
+	Sins.add("pride", "heavy", _sin_ev("x", 2, true, "heavy", "pride"), 3)
+	var calm := Sins.end_night(3)
+	check(Sins.value("wrath") == 20 and Sins.value("sloth") == 31 and not calm.has("pride"), "平靜的一夜 −10；本夜有加分的不減")
+	check(Sins.night_gain("pride", 3) == 0, "換夜單夜累計歸零")
+	SaveGame.clear_progress()
+
+
+func _test_night1_events() -> void:
+	SaveGame.clear_progress()
+	var story := Dialogue.story_for(0)
+	var all_keys := []
+	var by_node := []
+	for tid in story.talks:
+		var nodes: Dictionary = story.talks[tid].nodes
+		for nid in nodes:
+			var cs: Array = nodes[nid].get("choices", [])
+			if not cs.is_empty():
+				by_node.append(cs)
+			for c in cs:
+				var ev: Variant = c.get("event", {})
+				check(ev is Dictionary and EventLog.valid_key(ev.get("key", "")), "%s/%s 的選項有事件 key" % [tid, nid])
+				if ev is Dictionary:
+					all_keys.append(String(ev.get("key", "")))
+	check(all_keys.size() == 12, "第一夜 12 個選項（得到 %d）" % all_keys.size())
+	var uniq := {}
+	for k in all_keys:
+		uniq[k] = true
+	check(uniq.size() == 12, "key 都不重複")
+	for cs in by_node:
+		for c in cs:
+			check(bool(Dialogue.dispatch_choice(c, cs).get("recorded", false)), "%s 記下一筆" % c.event.key)
+	check(EventLog.done_keys.size() == 12 and Sins.value("sloth") == 0, "沒答應阿絨時只有 12 筆、不加懶惰")
+	# 答應阿絨、結局什麼都不改變
+	SaveGame.clear_progress()
+	var arong := Dialogue.new("arong", story.talks.arong)
+	arong.start()
+	arong.advance()
+	arong.choose(2)
+	check(Story.has("night_01_promised_arong") and EventLog.is_done("n1_arong_promise"), "答應阿絨記下承諾")
+	var finale := Dialogue.new("finale", story.talks.finale)
+	finale.start()
+	while finale.choices().is_empty() and not finale.is_done():
+		finale.advance()
+	var keep := -1
+	for i in finale.choices().size():
+		if String(finale.choices()[i].event.key) == "n1_finale_keep":
+			keep = i
+	finale.choose(keep)
+	check(EventLog.is_done("n1_finale_promise_broken") and Sins.value("sloth") == 14, "違背承諾：懶惰 14（得到 %d）" % Sins.value("sloth"))
+	check((story.talks.moren.nodes.c2.choices[2].get("set", {}) as Dictionary).has("night_01_moren_silent"), "不說破補旗標 night_01_moren_silent")
+	SaveGame.clear_progress()
+
+
+func _test_save_v2_migration() -> void:
+	var path := "user://test_v1_save.json"
+	var bak := SaveGame.backup_path(path)
+	SaveGame.erase(path)
+	SaveGame.erase(bak)
+	var v1 := {"version": 1, "night": 1, "checkpoint_x": -1, "abilities": ["mistStep"],
+		"story": {"night_01_asked_badger": true, "night_01_promised_arong": true, "night_01_talked_moren": true,
+			"night_01_transfer_continues": true, "night_01_keeper_spared": true, "night_01_boss_down": true, "night_01_done": true},
+		"personality": {"scores": {"ei": 1.0, "sn": 2.0, "tf": -1.0, "jp": 1.0}, "current": "ESFJ", "pending": "", "pending_events": 0, "events": 4}}
+	var original := JSON.stringify(v1, "\t")
+	var f := FileAccess.open(path, FileAccess.WRITE)
+	f.store_string(original)
+	f.close()
+	var pk := SaveGame.peek(path)
+	check(String(pk.state) == "ok" and int(pk.night) == 1, "第 1 版存檔 peek 是 ok")
+	check(MenuFlow.title_options(String(pk.state)).has("continue"), "標題的「繼續旅程」還在")
+	SaveGame.clear_progress()
+	check(SaveGame.load_save(path) == 1, "讀回第二夜")
+	check(Story.to_dict() == v1.story, "旗標一個都沒變")
+	check(Personality.current == "ESFJ" and is_equal_approx(float(Personality.scores.sn), 2.0) and Personality.events == 4, "人格分數不變、不重算")
+	check(Sins.value("sloth") == 14 and Sins.level("sloth") == 0, "懶惰補 14（得到 %d）" % Sins.value("sloth"))
+	var want := ["n1_arong_promise", "n1_finale_keep", "n1_finale_promise_broken", "n1_moren_silent", "n1_village_ask"]
+	var got := EventLog.done_keys.duplicate()
+	got.sort()
+	check(got == want, "events_done 剛好是回放表對應的 key：%s" % [got])
+	check(FileAccess.get_file_as_string(path) == original, "讀檔不改原檔")
+	check(SaveGame.save(1, path), "再存")
+	var raw: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
+	check(raw is Dictionary and int(raw.version) == SaveGame.VERSION and raw.has("sins") and raw.has("events_done") and raw.has("explore"), "再存是現在的版本（第 3 版）")
+	check(FileAccess.file_exists(bak) and FileAccess.get_file_as_string(bak) == original, "原檔備份成 .v1.bak.json")
+	SaveGame.save(1, path)
+	check(FileAccess.get_file_as_string(bak) == original, "備份不被覆蓋")
+	SaveGame.clear_progress()
+	check(SaveGame.load_save(path) == 1 and Sins.value("sloth") == 14 and EventLog.is_done("n1_finale_keep"), "新版讀回來一樣")
+	# 讀檔後再走一次結局：不重複加分
+	var story := Dialogue.story_for(0)
+	for c in story.talks.finale.nodes.e2.choices:
+		if String(c.event.key) == "n1_finale_keep":
+			Dialogue.dispatch_choice(c, story.talks.finale.nodes.e2.choices)
+	check(Sins.value("sloth") == 14 and Personality.events == 4, "讀檔後再選一次不加懶惰、不加人格")
+	# 比現在新的版本：不讀、不改、不刪
+	var newer := JSON.stringify({"version": 99, "night": 3, "story": {}})
+	f = FileAccess.open(path, FileAccess.WRITE)
+	f.store_string(newer)
+	f.close()
+	check(String(SaveGame.peek(path).state) == "newer", "version 99 → newer")
+	check(not MenuFlow.title_options("newer").has("continue"), "較新的存檔不給繼續")
+	check(SaveGame.load_save(path) == -1 and FileAccess.get_file_as_string(path) == newer, "不讀、檔案沒被改")
+	check(MenuFlow.confirm_text("new_newer").body.contains("較新的版本"), "確認框說是較新的版本")
+	SaveGame.erase(path)
+	SaveGame.erase(bak)
+	SaveGame.clear_progress()
+
+
+## 一次起跳在空中能走多遠：單跳、紙鳶二段跳（在最高點再跳），霧行再加一次空中閃避
+func _air_reach(v_air: float, mist: bool, kite: bool) -> float:
+	var g := Tuning.GRAVITY
+	var j := -float(Tuning.ACTION.jump_velocity)
+	var t := 2.0 * j / g
+	if kite:
+		var dj := -float(Tuning.ACTION.double_jump_velocity)
+		var h := j * j / (2.0 * g) + dj * dj / (2.0 * g)
+		t = j / g + dj / g + sqrt(2.0 * h / g)
+	return v_air * t + (float(Tuning.FEEL.dash_distance_px) if mist else 0.0)
+
+
+func _test_sins_traversal() -> void:
+	SaveGame.clear_progress()
+	var air0 := Player.move_speed(false, 1.0, 1.0, false)
+	var ground0 := Player.move_speed(true, 1.0, 1.0, false)
+	var dash0 := Tuning.dash_speed()
+	for sk in ["pride", "wrath", "sloth"]:
+		_set_sin(sk, 100)
+	var air3 := Player.move_speed(false, 1.0, 1.0, false)
+	var ground3 := Player.move_speed(true, 1.0, 1.0, false)
+	near(air3, air0, "懶惰 3 級：空中水平速度不變")
+	near(ground3, ground0 * 0.75, "懶惰 3 級：地面 ×0.75")
+	near(Tuning.dash_speed(), dash0, "閃避速度不變")
+	near(Player.move_speed(true, 0.55, 1.0, false), 255.0 * 0.55 * 0.75, "淺流沙 × 懶惰")
+	check(Player.move_speed(true, 0.5, 1.0, false) >= 255.0 * 0.4 - 0.01, "地面組合倍率不低於 0.4")
+	near(Player.move_speed(false, 1.0, 1.25, false), 255.0 * 1.25, "瞬息本能在空中照舊")
+	for i in Night.count():
+		Night.load_night(i)
+		var n := i + 1
+		var abil := Journey.abilities_before(i)
+		var reach := _air_reach(air3, abil.has("mistStep"), abil.has("paperKite"))
+		var single := _air_reach(air3, false, false)
+		near(reach, _air_reach(air0, abil.has("mistStep"), abil.has("paperKite")), "第 %d 夜跳躍距離和沒有懶惰時一樣" % n)
+		var segs := Night.GROUND_SEGMENTS
+		for k in range(segs.size() - 1):
+			var a := float(segs[k].to)
+			var b := float(segs[k + 1].from)
+			var pooled := false
+			for pool in Night.POOLS:
+				if float(pool.from) <= a + 1.0 and float(pool.to) >= b - 1.0:
+					pooled = true
+			var hooked := false
+			for hook in Night.HOOKS:
+				if float(hook.x) > a and float(hook.x) < b:
+					hooked = true
+			var plats := []
+			for v in Night.VEILED_PLATFORMS:
+				if float(v.x) >= a and float(v.x) <= b:
+					plats.append(v)
+			if pooled or hooked:
+				continue
+			if plats.is_empty():
+				check(b - a < reach, "第 %d 夜缺口 %d→%d（%d）懲罰下跳得過（最遠 %.0f）" % [n, int(a), int(b), int(b - a), reach])
+			else:
+				var edge := a
+				for v in plats:
+					check(float(v.x) - edge < single, "第 %d 夜沙文平台間距 %.0f 跳得過" % [n, float(v.x) - edge])
+					edge = float(v.x) + float(v.width)
+				check(b - edge < single, "第 %d 夜最後一塊沙文平台到對岸跳得過" % n)
+		# 不可破的石台（第五到七夜的蓮花石台 220–230 高）：三罪最重時也跳得上去（Kai 12/18：第六夜沒走完是自動試玩的走法，不是懲罰）
+		var g := Tuning.GRAVITY
+		var rise := pow(Tuning.ACTION.jump_velocity, 2) / (2.0 * g)
+		if abil.has("paperKite"):
+			rise += pow(Tuning.ACTION.double_jump_velocity, 2) / (2.0 * g)
+		for b in Night.BLOCKS:
+			if not bool(b.get("breakable", false)):
+				check(rise > float(b.height) + 10.0, "第 %d 夜石台 %d（%d 高）懲罰下跳得上去（最高 %.0f）" % [n, int(b.x), int(b.height), rise])
+		# 荊棘收回的 700 ms 內走過整個傷害範圍（寬＋20）
+		for row in Night.THORN_ROWS:
+			var span := float(row.width) + 20.0
+			check(span / ground3 < Night.THORN_CYCLE.in_ms / 1000.0, "第 %d 夜荊棘 %d 懲罰下收回時走得過（%.2f 秒）" % [n, int(row.x), span / ground3])
+	Night.load_night(0)
+	SaveGame.clear_progress()
+
+
+func _test_npc_cast() -> void:
+	var story := Dialogue.story_for(2)
+	var cast: Dictionary = story.get("npcs", {})
+	check(cast.size() == 7, "第三夜七位 NPC（%d）" % cast.size())
+	check(NpcState.validate_cast(cast).is_empty(), "第三夜 npcs 表沒有錯（%s）" % [NpcState.validate_cast(cast)])
+	check(NpcState.attack_choice_errors(story).is_empty(), "第三夜對話沒有對不可攻擊的人寫 attack")
+	for bad_role in ["child", "injured", "caretaker", "key"]:
+		var errs := NpcState.validate_cast({"x": {"role": bad_role, "attackable": true}})
+		check(errs.size() == 1, "%s 寫 attackable 要被擋下" % bad_role)
+	check(NpcState.validate_cast({"x": {"role": "monk"}}).size() == 1, "不認得的 role 要被擋下")
+	var bad_story := {"npcs": {"xiaohe": {"role": "child"}}, "talks": {"t": {"nodes": {"a": {"choices": [{"event": {"key": "k", "action": "attack", "target": "xiaohe"}}]}}}}}
+	check(NpcState.attack_choice_errors(bad_story).size() == 1, "對孩子寫 attack 的選項要被擋下")
+	# 頭像 key 不能有底線（找不到圖時會退回底線前的字）
+	for id in cast:
+		check(not String(id).contains("_"), "NPC id %s 沒有底線" % id)
+	# 每段有 x 的對話都有人站著；可攻擊的人都有三句警告
+	var spots := Dialogue.cast_spots(story)
+	for tid in story.talks:
+		if story.talks[tid].has("x"):
+			check(spots.any(func(sp): return String(sp.talk) == tid), "對話 %s 有人站著" % tid)
+	for id in cast:
+		if bool(cast[id].get("attackable", false)):
+			check((cast[id].get("warn_lines", []) as Array).size() == NpcState.harm_stage(), "%s 有 %d 句警告" % [id, NpcState.harm_stage()])
+
+
+## 照 main 的做法打一下：算不算新的一下 → 事件 → 分派
+func _npc_hit_at(id: String, at: float, cast: Dictionary) -> Dictionary:
+	var hit := NpcState.register_hit(id, at)
+	if not bool(hit.get("counted", false)):
+		return {}
+	var entry: Dictionary = cast.get(id, {})
+	var ev := NpcState.hit_event(id, hit, 2, "n3_%s_%s" % [String(entry.get("scene", "field")), id], entry)
+	return EventLog.dispatch(ev, {}, 2)
+
+
+func _test_npc_hits() -> void:
+	SaveGame.clear_progress()
+	var story := Dialogue.story_for(2)
+	var cast: Dictionary = story.npcs
+	NpcState.define_cast(cast)
+	for id in ["hesao", "xiaohe", "asuo", "ross", "aedren"]:
+		check(not NpcState.can_take_hit(id) and not NpcState.has_hurtbox(id), "%s 沒有受擊判定" % id)
+	check(NpcState.can_take_hit("gesan") and NpcState.can_take_hit("laocheng"), "葛三、老秤可以被打")
+	# 防誤打
+	check(NpcState.hits_blocked(599.0, false, false, 5000.0), "600 px 內有敵人：打不到")
+	check(not NpcState.hits_blocked(601.0, false, false, 5000.0), "敵人在 600 px 外：打得到")
+	check(NpcState.hits_blocked(INF, true, false, 5000.0), "競技場鎖住：打不到")
+	check(NpcState.hits_blocked(INF, false, true, 5000.0), "對話中：打不到")
+	check(NpcState.hits_blocked(INF, false, false, 200.0), "重生後 350 ms 內：打不到")
+	# 三段連擊（0、250、500 ms）只算 1 下
+	Story.set_flag("night_03_gesan_returned_water")
+	var first := _npc_hit_at("gesan", 10000.0, cast)
+	check(bool(first.get("recorded", false)), "第 1 下記一筆")
+	check(_npc_hit_at("gesan", 10250.0, cast).is_empty() and _npc_hit_at("gesan", 10500.0, cast).is_empty(), "連按三段攻擊＝1 下")
+	check(String(NpcState.get_npc("gesan").state) == "wary" and int(NpcState.get_npc("gesan").warn_stage) == 1, "第 1 下：警戒")
+	check(Sins.value("wrath") == 0, "警告的兩下不加罪")
+	_npc_hit_at("gesan", 11300.0, cast)
+	check(int(NpcState.get_npc("gesan").warn_stage) == 2 and String(NpcState.get_npc("gesan").state) == "afraid", "第 2 下：害怕")
+	var third := _npc_hit_at("gesan", 12600.0, cast)
+	var g := NpcState.get_npc("gesan")
+	check(String(g.state) == "fled" and String(g.condition) == "hurt" and int(g.left_night) == 2, "第 3 下：受傷、這一夜離開（不會死）")
+	check(bool(g.alive), "v1 沒有 NPC 死亡")
+	check(int(third.get("sins", {}).get("wrath", 0)) == 18, "打葛三第 3 下（他已經投降）憤怒 18（得到 %s）" % [third.get("sins", {})])
+	check(not NpcState.present("gesan", 2) and NpcState.present("gesan", 3), "被打跑的人這一夜不出現，下一夜照劇本出現")
+	# 逃走中又被打：憤怒（輕），最多 3 次
+	var flee_gain := 0
+	for i in 5:
+		var r := _npc_hit_at("gesan", 14000.0 + 1500.0 * i, cast)
+		flee_gain += int(r.get("sins", {}).get("wrath", 0)) if not r.is_empty() else 0
+	check(EventLog.count_tonight("npc_attack_fleeing") == 3, "攻擊逃走中的人最多記 3 次（%d）" % EventLog.count_tonight("npc_attack_fleeing"))
+	check(flee_gain > 0, "攻擊逃走中的人加憤怒（%d）" % flee_gain)
+	# 老秤第 3 下：旗標 night_03_camp_water_spilled
+	for i in 3:
+		_npc_hit_at("laocheng", 30000.0 + 1500.0 * i, cast)
+	check(Story.has("night_03_camp_water_spilled"), "打老秤第 3 下：水倒了")
+	check(EventLog.count_tonight("npc_harm") == 2 and EventLog.count_tonight("npc_attack") == 4, "兩位各 2 次警告、1 次受傷")
+	# 讀檔後同一下不再加分
+	var before := Sins.value("wrath")
+	var again := NpcState.hit_event("laocheng", {"stage": 3}, 2, "n3_camp_laocheng", cast.laocheng)
+	check(not bool(EventLog.dispatch(again, {}, 2).get("recorded", true)) and Sins.value("wrath") == before, "同一個打人事件不加兩次")
+	# 換夜：害怕減一、逃走的人回到警戒
+	NpcState.end_night()
+	check(String(NpcState.get_npc("gesan").state) == "wary" and int(NpcState.get_npc("gesan").warn_stage) == 0, "換夜：葛三回到警戒")
+	SaveGame.clear_progress()
+
+
+## 第三夜劇本裡找 event key 的選項，照 Dialogue.choose 的做法選它（設旗標、分派事件）。回傳罪的變化
+func _n3_choose(story: Dictionary, key: String) -> Dictionary:
+	for tid in story.talks:
+		var nodes: Dictionary = story.talks[tid].get("nodes", {})
+		for nid in nodes:
+			var list: Array = nodes[nid].get("choices", [])
+			for c in list:
+				if String(c.get("event", {}).get("key", "")) == key:
+					check(Dialogue.available(c), "選項 %s 選得到" % key)
+					Dialogue._apply_set(nodes[nid].get("set", {}))
+					Dialogue._apply_set(c.get("set", {}))
+					return Dialogue.dispatch_choice(c, list).get("sins", {})
+	check(false, "第三夜劇本有選項 %s" % key)
+	return {}
+
+
+func _test_night3_story() -> void:
+	SaveGame.clear_progress()
+	Night.load_night(2)
+	var story := Dialogue.story_for(2)
+	NpcState.define_cast(story.npcs)
+	# 第一夜違背對阿絨的承諾（懶惰 14），第二夜平靜（−10）：進第三夜時 4
+	EventLog.dispatch(SaveGame.promise_broken_n1(), {}, 0)
+	Sins.end_night(0)
+	Sins.end_night(1)
+	check(Sins.value("sloth") == 4, "進第三夜時懶惰 4（%d）" % Sins.value("sloth"))
+	# 營地
+	check(_n3_choose(story, "n3_camp_find_doctor").is_empty(), "我去找醫生：不加罪")
+	_n3_choose(story, "n3_camp_promise_med")
+	check(Story.has("night_03_promised_med"), "答應帶藥回來")
+	check(int(_n3_choose(story, "n3_camp_punish_gesan").get("wrath", 0)) == 11, "再教訓他一頓：憤怒 11")
+	var harm := {}
+	for i in 3:
+		harm = _npc_hit_at("gesan", 5000.0 + 1500.0 * i, story.npcs)
+	check(int(harm.get("sins", {}).get("wrath", 0)) == 9, "打葛三第 3 下（同場景）：憤怒 9")
+	for i in 3:
+		harm = _npc_hit_at("laocheng", 20000.0 + 1500.0 * i, story.npcs)
+	check(int(harm.get("sins", {}).get("wrath", 0)) == 20, "打老秤第 3 下：憤怒 20")
+	# 離開營地
+	check(StoryTriggers.check(story, 1400.0, 2).size() == 1 and Story.has("night_03_left_camp"), "走過 1300：離開營地")
+	# 哨站
+	_n3_choose(story, "n3_ross_ask_count")
+	Story.set_flag("night_03_ross_warned_drain")
+	check(int(_n3_choose(story, "n3_ross_send_asuo").get("pride", 0)) == 18, "叫阿梭爬排水道：傲慢 18")
+	check(int(_n3_choose(story, "n3_ross_deny_blame").get("pride", 0)) == 5, "是他自己要去的：傲慢 5")
+	check(int(_n3_choose(story, "n3_ross_pouch_asuo").get("sloth", 0)) == 24, "藥袋交給阿梭：懶惰 24")
+	check(Story.has("night_03_asuo_hurt_by_pouch") and not Story.has("night_03_has_pouch"), "阿梭帶著藥袋走了")
+	# 期限點：藥袋不在身上就不罰
+	StoryTriggers.check(story, 4200.0, 2)
+	check(not EventLog.is_done("n3_deadline_camp_promise_med"), "藥袋給了阿梭：期限點不罰")
+	# 登記桌
+	_n3_choose(story, "n3_desk_promise_city")
+	check(Dialogue.next_of(story.talks.desk.nodes.d3) == "d4", "打傷過人：艾德倫提起")
+	check(int(_n3_choose(story, "n3_desk_deny_harm").get("pride", 0)) == 12, "他擋了我的路：傲慢 12")
+	# 結局
+	var strike := _n3_choose(story, "n3_finale_strike")
+	check(int(strike.get("wrath", 0)) == 10, "再打一次：18 但只剩單夜上限的 10（%s）" % [strike])
+	check(int(_n3_choose(story, "n3_finale_leave_xiaohe").get("sloth", 0)) == 23, "天快亮了，先走吧：懶惰 23")
+	check(Sins.value("wrath") == 50 and Sins.value("pride") == 35 and Sins.value("sloth") == 51,
+		"最壞的玩家：憤怒 50、傲慢 35、懶惰 51（%d、%d、%d）" % [Sins.value("wrath"), Sins.value("pride"), Sins.value("sloth")])
+	var changes := Sins.refresh_levels()
+	check(Sins.level("wrath") == 2 and Sins.level("pride") == 1 and Sins.level("sloth") == 2 and changes.size() == 3, "等級：憤怒 2、傲慢 1、懶惰 2")
+	check(EventLog.count_tonight("promise") == 2 and EventLog.count_tonight("promise_kept") == 0, "答應 2 次、做到 0 次")
+	# 回營地：遲來兌現（登記桌之後）＋補救
+	Story.set_flag("night_03_talked_desk")
+	var fired := StoryTriggers.check(story, 400.0, 2)
+	check(fired.size() == 2, "回營地：遲來兌現和補救都發生（%d）" % fired.size())
+	check(Sins.value("sloth") == 31 and Sins.value("wrath") == 30, "懶惰 −20、憤怒 −20（%d、%d）" % [Sins.value("sloth"), Sins.value("wrath")])
+	check(StoryTriggers.check(story, 400.0, 2).is_empty(), "每個觸發一夜一次")
+	var lines := Dialogue.summary_lines(story)
+	check(lines.has("老秤的水倒進了沙裡。那一晚，營地沒有人喝到水。") and lines.size() == 3, "結算句：水倒了、阿梭擦傷、小禾上藥（%s）" % [lines])
+
+	# 另一條路：答應帶藥、先放著、走過戲台燈 → 懶惰 18；答應過時藥袋送回去是兌現
+	SaveGame.clear_progress()
+	NpcState.define_cast(story.npcs)
+	EventLog.dispatch(SaveGame.promise_broken_n1(), {}, 0)
+	Sins.end_night(0)
+	_n3_choose(story, "n3_camp_look_foot")
+	var lent := StoryTriggers.check(story, 300.0, 2)
+	check(lent.size() == 1 and float(lent[0].get("energy", 0)) == -40.0, "先讓我看看他的腳：燈火 −40")
+	_n3_choose(story, "n3_camp_find_doctor")
+	_n3_choose(story, "n3_camp_promise_med")
+	_n3_choose(story, "n3_ross_pouch_hold")
+	check(Story.has("night_03_has_pouch"), "藥袋在身上")
+	StoryTriggers.check(story, 4190.0, 2)
+	check(EventLog.is_done("n3_deadline_camp_promise_med") and Sins.night_gain("sloth", 2) == 18, "帶著藥袋走過戲台燈：懶惰 18（%d）" % Sins.night_gain("sloth", 2))
+	SaveGame.clear_progress()
+	_n3_choose(story, "n3_camp_find_doctor")
+	_n3_choose(story, "n3_camp_promise_med")
+	_n3_choose(story, "n3_ross_pouch_self")
+	StoryTriggers.check(story, 1400.0, 2)
+	check(StoryTriggers.check(story, 2400.0, 2).is_empty(), "還沒回營地：沒有交")
+	StoryTriggers.check(story, 420.0, 2)
+	check(EventLog.is_done("n3_camp_pouch_kept") and EventLog.count_tonight("promise_kept") == 1 and Story.has("night_03_med_delivered"), "走回營地：藥交給禾嫂（兌現）")
+	StoryTriggers.check(story, 4300.0, 2)
+	check(not EventLog.is_done("n3_deadline_camp_promise_med") and Sins.value("sloth") == 0, "交了藥：期限點不罰")
+	# 一般玩家：三罪都 0
+	check(Sins.value("wrath") == 0 and Sins.value("pride") == 0, "沒打人、沒推責任：憤怒、傲慢 0")
+	SaveGame.clear_progress()
+	Night.load_night(0)
+
+
+## Kai 12/18：開始對話時白貓停在 NPC 前方固定距離，不重疊 NPC 或道具；落地才開；頭上「…」不和其他物件重疊
+func _test_talk_spots() -> void:
+	var t: Dictionary = Tuning.TALK
+	var half := float(t.cat_half_w)
+	for i in Night.count():
+		Night.load_night(i)
+		var n := i + 1
+		var story := Dialogue.story_for(i)
+		var obs := TalkSpot.obstacles(story, i)
+		var spots := TalkSpot.spots(story, i)
+		var cast := TalkSpot.cast(story)
+		for c in cast:
+			var tid := String(c.talk)
+			if tid == "":
+				continue
+			check(spots.has(tid), "第 %d 夜 %s（%s）有站位" % [n, tid, c.id])
+			if not spots.has(tid):
+				continue
+			var sp: Dictionary = spots[tid]
+			var x := float(sp.x)
+			var l := float(c.x) - float(c.half_w)
+			var r := float(c.x) + float(c.half_w)
+			var gap := maxf(l - (x + half), (x - half) - r)
+			check(gap >= float(t.npc_gap) - 0.01, "第 %d 夜 %s：白貓離 NPC 圖邊 %.1f（≥ %d）" % [n, tid, gap, int(t.npc_gap)])
+			check(int(sp.face) == (1 if x < float(c.x) else -1), "第 %d 夜 %s：白貓面向 NPC" % [n, tid])
+			check(TalkSpot.blocked_by(x, obs, String(c.id), false) == "", "第 %d 夜 %s：站位在地面上、不碰 NPC、燈臺、荊棘、石台、流沙" % [n, tid])
+			check(TalkSpot.npc_between(x, float(c.x), String(c.id), obs) == "", "第 %d 夜 %s：白貓和 NPC 中間沒有隔著別的 NPC（%s）" % [n, tid, TalkSpot.npc_between(x, float(c.x), String(c.id), obs)])
+			# 只有第一夜的阿絨（晾衣繩、神龕和荊棘之間太擠）准許壓在村莊背景道具前面；其他都要完全不壓
+			if not (i == 0 and tid == "arong"):
+				check(bool(sp.strict), "第 %d 夜 %s：站位不壓背景道具（%s）" % [n, tid, TalkSpot.blocked_by(x, obs, String(c.id), true)])
+			check(int(sp.face) == 1, "第 %d 夜 %s：從 NPC 面朝的那一邊（左邊）走過去" % [n, tid])
+			var talk: Dictionary = story.talks[tid]
+			check(TalkSpot.trigger_x(float(talk.x), sp) <= x, "第 %d 夜 %s：走到站位以前就會開始（劇本 x %d）" % [n, tid, int(talk.x)])
+		# 「…」置中在頭上，不和燈臺、道具、其他 NPC、棧板重疊
+		for c in cast:
+			if String(c.talk) == "":
+				continue
+			var mark := TalkSpot.mark_rect(float(c.x), float(c.h), Night.GROUND_TOP)
+			for o in obs:
+				if o.kind == "npc" and String(o.id) == String(c.id):
+					continue
+				var span: Vector2 = o.span
+				var box := Rect2(span.x, float(o.top), span.y - span.x, float(o.bottom) - float(o.top))
+				check(not mark.intersects(box), "第 %d 夜 %s 頭上的「…」不碰 %s" % [n, c.id, o.name])
+	Night.load_night(0)
+	# 抓原本的 bug：第一夜莫倫原本站在坑邊和燈臺之間，白貓走到對話點就開、和莫倫的手杖疊在一起
+	Night.load_night(0)
+	var moren: Dictionary = TalkSpot.spots(Dialogue.story_for(0), 0).get("moren", {})
+	check(not moren.is_empty() and float(moren.x) > 3220.0 + float(t.body_half_w) + float(t.edge), "莫倫的站位在坑邊右邊、站得住（%s）" % [moren])
+	# 純邏輯：沒有空間就找不到（不硬開）
+	var crowd := [{"name": "牆", "kind": "lamp", "id": "", "span": Vector2(0, 10000), "top": 0.0, "bottom": 600.0}]
+	check(TalkSpot.find(3500.0, 40.0, "x", crowd).is_empty(), "四周都被擋住：沒有站位，不開始")
+	# 抓 12/18 截圖的問題：第三夜營地白貓站在阿梭左邊、隔著阿梭跟禾嫂說話
+	var line := [{"name": "NPC 前", "kind": "npc", "id": "front", "span": Vector2(230, 290), "top": 500.0, "bottom": 600.0},
+		{"name": "NPC 後", "kind": "npc", "id": "back", "span": Vector2(340, 400), "top": 500.0, "bottom": 600.0}]
+	var behind := TalkSpot.find(370.0, 30.0, "back", line)
+	check(behind.is_empty() or (TalkSpot.npc_between(float(behind.x), 370.0, "back", line) == ""), "不隔著別的 NPC 說話（%s）" % [behind])
+	var hesao: Dictionary = {}
+	Night.load_night(2)
+	hesao = TalkSpot.spots(Dialogue.story_for(2), 2).get("camp", {})
+	check(not hesao.is_empty() and TalkSpot.npc_between(float(hesao.x), float(hesao.npc_x), "hesao", TalkSpot.obstacles(Dialogue.story_for(2), 2)) == "", "第三夜營地：白貓直接站在禾嫂前面（%s）" % [hesao])
+	check(not hesao.is_empty() and float(hesao.x) > Night.HERO_START_X, "第三夜營地：站位在出生點右邊，不會一出生就往回走、開對話（%s）" % [hesao])
+	Night.load_night(0)
+	check(TalkSpot.in_reach(float(moren.x) - 100.0, moren) and not TalkSpot.in_reach(float(moren.x) - 400.0, moren), "站位左邊 160 以內按 E 才算")
+	# 自動走去站位：到了就停
+	check(Player.auto_walk_axis(100.0, 200.0, 4.0) == 1.0 and Player.auto_walk_axis(300.0, 200.0, 4.0) == -1.0 and Player.auto_walk_axis(198.0, 200.0, 4.0) == 0.0, "自動走路往站位走、到了就停")
+	# 主程式：空中不開對話（等落地）、對話紀錄的判斷
+	var main_src := FileAccess.get_file_as_string("res://scripts/main.gd")
+	check(main_src.contains("if not player.is_on_floor():\n\t\tplayer.auto_walk_x = NAN\n\t\treturn"), "在空中：等落地才走去站位、才開對話")
+	check(main_src.contains("now >= boss_fall_done_at and player.is_on_floor()"), "結尾對話也等落地")
+	var main_script: GDScript = load("res://scripts/main.gd")
+	var good := {"id": "a", "floor": true, "dx": 0.0, "face": 1, "want_face": 1, "gap": 40.0, "air_press": true, "strict": true}
+	check(main_script.talk_trace_ok([good], 1, 40.0), "站位紀錄齊全時算過")
+	for bad_case in [["floor", false], ["dx", 30.0], ["face", -1], ["gap", 10.0]]:
+		var bad := good.duplicate()
+		bad[bad_case[0]] = bad_case[1]
+		check(not main_script.talk_trace_ok([bad], 1, 40.0), "站位紀錄 %s = %s 時不算過" % bad_case)
+	check(not main_script.talk_trace_ok([good, "b 沒有開始"], 2, 40.0), "有一段沒開始就不算過")
+
+
+## Kai 12/18：地面下半像被切掉（坑邊下面是筆直的邊和方形暗磚）。岩體要鋪到畫面底，坑邊每列錯開
+func _test_ground_fill() -> void:
+	var src := FileAccess.get_file_as_string("res://scripts/level/night_level.gd")
+	for i in Night.count():
+		Night.load_night(i)
+		var meta := TalkSpot.art_meta(i)
+		var mid: Dictionary = meta.stone_mid
+		var k := NightLevel.GROUND_ART_SCALE
+		var rows := NightLevel.fill_rows(float(mid.h), k)
+		var tile_h := float(mid.h) * (1.0 - NightLevel.FILL_SKIP) * k
+		check(rows.size() >= 3, "第 %d 夜岩體至少三列（%d）" % [i + 1, rows.size()])
+		# 第一列從頂排石塊裡面開始（頂排底下不留縫）
+		check(float(rows[0]) < Night.GROUND_TOP + float(mid.h - mid.surface_y) * k, "第 %d 夜第一列岩體塞在頂排石塊底下" % (i + 1))
+		# 最後一列的下緣蓋過鏡頭下限 720
+		check(float(rows[-1]) + tile_h >= 720.0 + 10.0, "第 %d 夜岩體一路鋪到畫面底（到 %.0f）" % [i + 1, float(rows[-1]) + tile_h])
+		# 相鄰兩列有重疊（上一列蓋住下一列的上緣）
+		for r in range(1, rows.size()):
+			check(float(rows[r]) - float(rows[r - 1]) < tile_h * 0.6, "第 %d 夜第 %d 列和上一列疊起來" % [i + 1, r])
+		for key in ["stone_left", "stone_right", "stone_mid"]:
+			check(meta.has(key), "第 %d 夜有 %s（坑邊用它的下半段，不另外畫）" % [i + 1, key])
+	Night.load_night(0)
+	check(NightLevel.fill_shade(0) <= 0.58 and NightLevel.fill_shade(20) >= 0.4, "岩體壓暗，不過亮")
+	var jag: Array = NightLevel.FILL_JAG
+	check(jag.size() >= 3 and jag.min() != jag.max(), "坑邊每列錯開，不是一條直線")
+	check(not src.contains("draw_rect(") and not src.contains("draw_colored_polygon("), "地面不用程式畫的幾何圖形")
+	check(not src.contains("var y := G + h * 0.55 + row * (h - 14.0)"), "舊的兩排整片填充拿掉了")
+
+
+## Kai 12/18：上一輪三罪最重的第六夜 finished false——送到 4920 正好在小怪巡邏裡被打倒，重生回 1300 的燈臺，
+## 自動試玩走到 2800 的蓮花石台前跳不上去（每格放開跳躍鍵，跳一半就被削減）。懲罰本身不影響跳躍
+func _test_smoke_climb() -> void:
+	var main_script: GDScript = load("res://scripts/main.gd")
+	Night.load_night(5)
+	near(main_script.smoke_reskip_x(Night.LAMP_STANDS, Night.ARENA_LEFT), 4590.0 - 40.0, "第六夜再送一次：送到頭目區前的燈臺旁（4550）")
+	var b: int = main_script.block_ahead(Night.BLOCKS, {}, 2750.0, 90.0)
+	check(b >= 0 and int(Night.BLOCKS[b].x) == 2800, "第六夜 2750：前面是 2800 的蓮花石台")
+	check(main_script.block_ahead(Night.BLOCKS, {}, 2600.0, 90.0) == -1, "離石台還遠：不爬")
+	check(main_script.block_ahead(Night.BLOCKS, {}, 4380.0, 90.0) == -1, "裂牆不爬（照舊撞碎）")
+	Night.load_night(0)
+	check(main_script.smoke_reskip_x([], 5120.0) == 4920.0, "沒有燈臺：照舊送到頭目區前 200")
+	var main_src := FileAccess.get_file_as_string("res://scripts/main.gd")
+	check(main_src.contains("if action == \"jump\" and (climb_stage == 1 or climb_stage == 3):"), "爬石台時跳躍鍵按住，不被每格放開削減")
+
+
+## ---- sprint4 房間制（整座城一張大地圖的底層）----
+
+func _test_rooms_graybox() -> void:
+	var m := RoomMap.load_file("res://data/rooms/graybox.json")
+	check(m.load_errors.is_empty(), "讀得進來：%s" % [m.load_errors])
+	var errors := m.validate()
+	check(errors.is_empty(), "資料檢查全過：%s" % [errors])
+	check(m.rooms.size() >= 3 and m.rooms.size() <= 5, "3–5 間（%d）" % m.rooms.size())
+	var tall := false
+	var down := false
+	for r in m.rooms:
+		if (r.size as Vector2).y >= 2.0 and (r.size as Vector2).x <= 1.0:
+			tall = true
+		for e in r.exits:
+			if String(e.side) == "bottom":
+				down = true
+	check(tall, "有一間豎井（一格寬、兩格高以上）")
+	check(down, "有一條往下的路（下方出口）")
+	var all := m.reachable(String(m.start.room), Journey.ABILITIES.keys())
+	check(all.size() == m.rooms.size(), "從入口走得到每一間（%d／%d）" % [all.size(), m.rooms.size()])
+	for r in m.rooms:
+		check(m.reachable(String(r.id), Journey.ABILITIES.keys()).has(m.start.room), "%s 走得回入口" % r.id)
+	check(RoomMap.requirement_met("", []) and not RoomMap.requirement_met("paperKite", []) and RoomMap.requirement_met("flag:x", [], {"x": true}), "能力、旗標條件")
+	# 自動路線：每一跳跳得上去（單跳 ≤ 110 px、二段跳 ≤ 230 px），水平距離跳得到
+	var y := float((m.start.pos as Vector2).y)
+	var x := float((m.start.pos as Vector2).x)
+	var visited := {String(m.start.room): true}
+	for step in m.autoroute:
+		var act := String(step.get("act", "walk"))
+		var ty := float(step.get("y", y))
+		var tx := float(step.get("x", x))
+		var fx := float(step.get("from_x", x))
+		if act == "jump":
+			check(y - ty <= 110.0 and absf(tx - fx) <= 200.0, "單跳 %s：高 %d 寬 %d" % [step.get("note", ""), y - ty, absf(tx - fx)])
+		elif act == "double":
+			check(y - ty <= 230.0, "二段跳 %s：高 %d" % [step.get("note", ""), y - ty])
+		elif act == "drop" or act == "fall":
+			check(ty > y, "往下 %s" % step.get("note", ""))
+		check(not m.point_in_solid(Vector2(tx, ty - 10.0)), "路點不在牆裡：%s" % [step])
+		var rid := m.room_at(Vector2(tx, ty - 32.0))
+		check(rid != "", "路點在房間裡：%s" % [step])
+		visited[rid] = true
+		x = tx
+		y = ty
+	check(visited.size() == m.rooms.size(), "自動路線走過每一間（%d）" % visited.size())
+	check(String(m.autoroute[m.autoroute.size() - 1].get("act", "")) == "map", "最後一站打開地圖")
+	# 換房的判定：出口兩邊的房間 room_at 有遲滯（站在邊界上不會一直換來換去）
+	var hall: Rect2 = m.get_room("gb_hall").rect
+	check(m.room_at(Vector2(hall.position.x + 1.0, 560.0), "gb_entry") == "gb_hall" and m.room_at(Vector2(hall.position.x - 1.0, 560.0), "gb_hall") == "gb_entry", "邊界兩側各屬一間")
+	check(m.room_at(Vector2(-5000.0, -5000.0), "gb_hall") == "gb_hall", "跑出所有房間時留在原來那間")
+	check(m.exit_between("gb_roof", "gb_cellar").get("transition", "") == "fade" and m.exit_between("gb_entry", "gb_hall").get("transition", "") == "slide", "往下掉進地窖是淡出淡入、走過去是滑動")
+	check(ResourceLoader.exists("res://rooms.tscn"), "灰盒場景在")
+	# 壞資料：檢查抓得到
+	var bad := RoomMap.from_dict({"format": 1, "area": "bad", "rooms": [
+		{"id": "a", "cell": [0, 0], "size": [1, 1], "exits": [{"side": "right", "to": "b", "span": [120, 600]}]},
+		{"id": "a", "cell": [0, 0], "size": [0.5, 1]}]})
+	check(bad.validate().size() >= 3, "重複 id、太小、重疊、出口接不到都抓得到（%d）" % bad.validate().size())
+
+
+func _test_rooms_compat() -> void:
+	for i in Night.count():
+		var d: Dictionary = Night.all[i]
+		var m := RoomMap.from_night(d, i)
+		var w := float(d.width)
+		check(m.validate().is_empty(), "第 %d 夜資料檢查：%s" % [i + 1, m.validate()])
+		check(m.area == "n%d" % (i + 1) and m.rooms.size() >= 2, "第 %d 夜是一列房間（%d 間）" % [i + 1, m.rooms.size()])
+		var x := 0.0
+		for r in m.rooms:
+			var rr: Rect2 = r.rect
+			near(rr.position.x, x, "第 %d 夜 %s 接在前一間後面" % [i + 1, r.id])
+			check(rr.size.x >= RoomMap.VIEW.x - 0.5, "第 %d 夜 %s 不比畫面窄" % [i + 1, r.id])
+			check(String(r.camera) == "legacy" and m.camera_bounds(String(r.id)) == Rect2(0, 0, w, 720), "第 %d 夜 %s 鏡頭範圍不變" % [i + 1, r.id])
+			x = rr.end.x
+		near(x, w, "第 %d 夜接到最右邊" % (i + 1))
+		check(m.room_at(Vector2(float(d.hero_start_x), 560.0)) == String(m.start.room), "第 %d 夜起點在第一間" % (i + 1))
+		check(m.room_at(Vector2(float(d.boss_x), 560.0)).ends_with("arena") or float(d.arena_left) >= w - RoomMap.VIEW.x, "第 %d 夜頭目在頭目場" % (i + 1))
+		check(m.reachable(String(m.start.room), []).size() == m.rooms.size(), "第 %d 夜一路走得到底" % (i + 1))
+		check(RoomMap.for_night(i).rooms.size() == m.rooms.size(), "for_night 沒有資料檔時用相容層")
+
+
+func _test_room_camera() -> void:
+	var b := Rect2(2160, -480, 1080, 1200)
+	var c := RoomCamera.clamp_center(Vector2(0, 0), b)
+	var view := Rect2(c - RoomCamera.VIEW / 2.0, RoomCamera.VIEW)
+	check(b.grow(0.01).encloses(view), "鏡頭夾在豎井裡")
+	near(RoomCamera.clamp_center(Vector2(9999, 9999), Rect2(0, 0, 500, 300)).x, 250.0, "比畫面小的那一軸置中")
+	# 垂直跟隨：腳在畫面 140..470 之間
+	for foot: float in [-400.0, 0.0, 300.0, 600.0, 1100.0]:
+		for anchor: float in [foot, foot - 300.0, foot + 300.0]:
+			var cy := RoomCamera.follow_y(foot, anchor)
+			var on_screen := foot - (cy - RoomCamera.VIEW.y / 2.0)
+			check(on_screen >= RoomCamera.BAND_TOP - 0.5 and on_screen <= RoomCamera.BAND_BOTTOM + 0.5, "腳在畫面裡（%d、%d → %d）" % [foot, anchor, on_screen])
+	near(RoomCamera.look_offset(100.0, 1), 0.0, "按一下不看下方")
+	near(RoomCamera.look_offset(400.0, 1), RoomCamera.LOOK_DOWN_PX, "按住看下方")
+	near(RoomCamera.look_offset(400.0, -1), -RoomCamera.LOOK_UP_PX, "舉燈看上方")
+	var lock := RoomCamera.target(Vector2(100, 100), 1, Rect2(0, 0, 1080, 600), "lock", 100.0, 0.0)
+	near(lock.x, 540.0, "鎖定房間在中心")
+	# 站在房間頂端附近看下方：鏡頭真的往下移（不被邊界吃掉）；到房間底就停
+	var cellar := Rect2(3240, 120, 1080, 1200)
+	var plain := RoomCamera.target(Vector2(3940, 400), 1, cellar, "follow", 400.0, 0.0)
+	var down := RoomCamera.target(Vector2(3940, 400), 1, cellar, "follow", 400.0, RoomCamera.LOOK_DOWN_PX)
+	near(down.y - plain.y, RoomCamera.LOOK_DOWN_PX, "房間頂端看下方移 180")
+	var floor_down := RoomCamera.target(Vector2(3940, 1200), 1, cellar, "follow", 1200.0, RoomCamera.LOOK_DOWN_PX)
+	near(floor_down.y, cellar.end.y - RoomCamera.VIEW.y / 2.0, "房間底看下方不超出房間")
+	near(RoomCamera.slide(0.0, Vector2.ZERO, Vector2(100, 0)).x, 0.0, "滑動從起點開始")
+	near(RoomCamera.slide(RoomCamera.SLIDE_MS, Vector2.ZERO, Vector2(100, 0)).x, 100.0, "滑動停在終點")
+	check(RoomCamera.SLIDE_MS <= 400.0 and RoomCamera.FADE_MS <= 500.0, "換房過渡很短")
+	var lowest := 1.0
+	for t in range(-20, 420, 10):
+		var k := RoomCamera.fade_k(float(t))
+		check(k <= 1.0 and k >= RoomCamera.FADE_MIN - 0.001, "淡出淡入只變暗、不閃白（t %d → %.2f）" % [t, k])
+		lowest = minf(lowest, k)
+	near(lowest, RoomCamera.FADE_MIN, "最暗那一刻", 0.02)
+	check(not RoomCamera.fade_cut(100.0) and RoomCamera.fade_cut(RoomCamera.FADE_MS / 2.0), "最暗時才切鏡頭")
+	for dk: float in [0.4, 0.58, 0.66, 0.7, 0.9]:
+		var col := RoomCamera.dark_color(dk)
+		check(col.r <= RoomCamera.DARK_BASE.r * 1.1 + 0.001 and col.b <= RoomCamera.DARK_BASE.b * 1.1 + 0.001, "房間暗度 %.2f 不比七夜亮" % dk)
+	near(RoomCamera.dark_color(0.58).r, RoomCamera.DARK_BASE.r, "第一夜的暗度一樣")
+	var mid := RoomCamera.dark_blend(200.0, Color(0.4, 0.4, 0.4), Color(0.2, 0.2, 0.2))
+	near(mid.r, 0.3, "換房暗度漸變")
+
+
+func _test_explore_save_v3() -> void:
+	Explore.reset()
+	check(Explore.see("graybox", "gb_entry") and not Explore.see("graybox", "gb_entry") and Explore.see("graybox", "gb_hall"), "同一間只記一次")
+	check(Explore.seen("graybox") == ["gb_entry", "gb_hall"] and Explore.has_seen("graybox", "gb_hall") and not Explore.has_seen("graybox", "gb_roof"), "照順序記")
+	var d := Explore.to_dict()
+	Explore.reset()
+	Explore.from_dict(JSON.parse_string(JSON.stringify(d)))
+	check(Explore.seen("graybox") == ["gb_entry", "gb_hall"], "存讀一樣")
+	Explore.from_dict({"rooms_seen": {"x": "壞", "y": [1, "ok"]}})
+	check(Explore.seen("x").is_empty() and Explore.seen("y") == ["ok"], "壞資料跳過")
+	Explore.from_dict(d)
+	var inf := Explore.infer(2, -1.0)
+	check(Explore.seen("graybox") == ["gb_entry", "gb_hall"], "推算不動到目前的記錄")
+	var rs: Dictionary = inf.rooms_seen
+	check(rs.has("n1") and rs.has("n2") and (rs.n1 as Array).size() == RoomMap.for_night(0).rooms.size(), "前兩夜的房間都算走過")
+	check(rs.has("n3") and (rs.n3 as Array).size() == 1, "第三夜只算開頭那間")
+	var lamp_x := float(Night.all[2].width) - 10.0
+	check((Explore.infer(2, lamp_x).rooms_seen.n3 as Array).size() == RoomMap.for_night(2).rooms.size(), "燈臺在最後：整夜都算走過")
+	SaveGame.clear_progress()
+	check(Explore.rooms_seen.is_empty(), "清進度也清探索")
+	# 第 2 版 → 第 3 版
+	var path := "user://test_v2_save.json"
+	var bak := SaveGame.backup_path(path, 2)
+	SaveGame.erase(path)
+	SaveGame.erase(bak)
+	var v2 := {"version": 2, "night": 2, "checkpoint_x": 1500, "abilities": ["mistStep", "sandWalk"],
+		"story": {"night_01_done": true, "night_02_done": true}, "personality": {"scores": {"ei": 0.0, "sn": 0.0, "tf": 0.0, "jp": 0.0}, "current": "", "pending": "", "pending_events": 0, "events": 0},
+		"sins": {}, "events_done": []}
+	var original := JSON.stringify(v2, "\t")
+	var f := FileAccess.open(path, FileAccess.WRITE)
+	f.store_string(original)
+	f.close()
+	var pk := SaveGame.peek(path)
+	check(String(pk.state) == "ok" and int(pk.night) == 2, "第 2 版 peek 是 ok（%s）" % [pk])
+	check(MenuFlow.title_options(String(pk.state)).has("continue"), "第 2 版的「繼續旅程」還在")
+	check(SaveGame.load_save(path) == 2, "讀回第三夜")
+	check(Journey.has("sandWalk") and Story.has("night_02_done"), "能力、旗標不變")
+	check(Explore.seen("n1").size() == RoomMap.for_night(0).rooms.size() and Explore.seen("n3").size() >= 1, "探索照進度補上（第三夜 %s）" % [Explore.seen("n3")])
+	check(FileAccess.get_file_as_string(path) == original, "讀檔不改原檔")
+	check(SaveGame.save(2, path, 1500.0), "再存")
+	var raw: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
+	check(raw is Dictionary and int(raw.version) == 3 and raw.has("explore"), "再存是第 3 版")
+	check(FileAccess.file_exists(bak) and FileAccess.get_file_as_string(bak) == original, "原檔備份成 .v2.bak.json")
+	SaveGame.clear_progress()
+	check(SaveGame.load_save(path) == 2 and Explore.seen("n1").size() == RoomMap.for_night(0).rooms.size(), "第 3 版讀回來一樣")
+	# 第 1 版一路轉到第 3 版
+	var v1 := {"version": 1, "night": 1, "checkpoint_x": -1, "abilities": ["mistStep"], "story": {"night_01_done": true},
+		"personality": {"scores": {"ei": 0.0, "sn": 0.0, "tf": 0.0, "jp": 0.0}, "current": "", "pending": "", "pending_events": 0, "events": 0}}
+	var m1 := SaveGame.migrate(v1)
+	check(int(m1.version) == 3 and m1.has("sins") and m1.has("explore") and (m1.explore.rooms_seen as Dictionary).has("n1"), "第 1 版一路轉到第 3 版")
+	SaveGame.erase(path)
+	SaveGame.erase(bak)
+	SaveGame.erase(SaveGame.backup_path(path, 1))
+	SaveGame.clear_progress()
+
+
+func _test_rooms_ui() -> void:
+	check(Player.wants_drop(true, true, true) and not Player.wants_drop(true, false, true) and not Player.wants_drop(false, true, true) and not Player.wants_drop(true, true, false), "站在單向平台上按住下再跳才往下穿")
+	check(Player.contact_side(-1.0) == 1 and Player.contact_side(1.0) == -1 and Player.contact_side(0.2) == 0, "貼牆：牆在右 1、在左 -1、地板不算")
+	check(Player.pushing_wall(1, 1) and not Player.pushing_wall(1, -1) and not Player.pushing_wall(0, 1), "往牆推")
+	check(InputMap.has_action("look_down") and InputMap.has_action("map"), "有 look_down、map 動作")
+	# 地圖排版：框不重疊、都在地圖區裡；縮放、平移後點得到同一間
+	var m := RoomMap.load_file("res://data/rooms/graybox.json")
+	var ids := m.ids()
+	for z: float in [1.0, 0.5]:
+		var rects := MapScreen.layout(m, ids, MapScreen.AREA, z, Vector2.ZERO)
+		check(rects.size() == ids.size(), "每間都排上")
+		for a in rects:
+			check(MapScreen.AREA.grow(1.0).encloses(rects[a]), "%s 在地圖框裡（縮放 %.1f）" % [a, z])
+			for bb in rects:
+				if a < bb:
+					check(not (rects[a] as Rect2).intersects(rects[bb]), "%s 和 %s 不重疊" % [a, bb])
+		var shaft: Rect2 = rects["gb_shaft"]
+		check(MapScreen.room_under(rects, shaft.get_center()) == "gb_shaft", "滑鼠指到豎井")
+		var at := MapScreen.world_to_map(m, ids, MapScreen.AREA, z, Vector2.ZERO, (m.get_room("gb_cellar").rect as Rect2).get_center())
+		check((rects["gb_cellar"] as Rect2).has_point(at), "主角標記畫在所在房間上")
+	check(MapScreen.layout(m, ["gb_entry"], MapScreen.AREA, 1.0, Vector2.ZERO).size() == 1, "沒去過的房間不畫")
+	check(MapScreen.layout(m, [], MapScreen.AREA, 1.0, Vector2.ZERO).is_empty(), "一間都沒去過：空的")
+	var cells := MapScreen.frame_cells(Rect2(0, 0, 100, 60), Vector2(128, 128), 36.0, 15.0)
+	check(cells.size() == 8, "九宮格框八塊（中間不畫）")
+	var n1 := RoomMap.for_night(0)
+	var r1 := MapScreen.layout(n1, n1.ids(), MapScreen.AREA, 1.0, Vector2.ZERO)
+	for a in r1:
+		for bb in r1:
+			if a < bb:
+				check(not (r1[a] as Rect2).intersects(r1[bb]), "第一夜 %s 和 %s 不重疊" % [a, bb])
+	for path in ["res://assets/ui/slot.webp", "res://assets/ui/panels/star_charm.webp"]:
+		check(ResourceLoader.exists(path), "地圖用現有的圖 %s" % path)
+	# 新檔不用程式畫的幾何圖形
+	var banned := ["draw_rect(", "draw_line(", "draw_circle(", "draw_polygon(", "draw_colored_polygon(", "draw_arc(", "draw_polyline(", "draw_multiline("]
+	for path in ["res://scripts/level/room_level.gd", "res://scripts/ui/map_screen.gd", "res://scripts/room_world.gd", "res://scripts/systems/room_camera.gd"]:
+		var src := FileAccess.get_file_as_string(path)
+		check(src.length() > 0, "%s 在" % path)
+		for fn in banned:
+			check(not src.contains(fn), "%s 不用 %s" % [path.get_file(), fn])
+	# 地形一塊一塊鋪在牆裡面（不超出）
+	for row in RoomLevel.fill_rows(Rect2(0, 0, 200, 130), 40.0):
+		check(float(row[0]) >= 0.0 and float(row[0]) + float(row[1]) <= 130.01 and float(row[2]) <= RoomLevel.SHADE_TOP, "石塊一列在範圍裡、不比表面亮")
+	for piece in RoomLevel.row_pieces(10.0, 250.0, 64.0, 20.0):
+		check(float(piece[0]) >= 10.0 - 0.01 and float(piece[0]) + float(piece[1]) <= 250.0 + 0.01, "一塊石塊在範圍裡")
+	# 操作說明多兩列，最後一列放得下（不壓到返回）
+	for y0: float in [196.0, 236.0]:
+		var step := MenuFlow.control_row_step(y0)
+		check(y0 + step * (MenuFlow.CONTROLS.size() - 1) <= 580.0 and step >= 28.0, "操作說明 %d 列放得下（從 %d、行距 %.1f）" % [MenuFlow.CONTROLS.size(), y0, step])
+	# 字型不缺字：地圖畫面、房間名
+	var font := DialogueBox.ui_font()
+	var strings: Array = ["地圖　・　", "目前　", "已探索 0／5", "〈 返回", "Tab、M 關閉　拖曳移動　滾輪縮放", m.title]
+	for r in m.rooms:
+		strings.append(r.name)
+	for i in Night.count():
+		var nm := RoomMap.for_night(i)
+		strings.append(nm.title)
+		for r in nm.rooms:
+			strings.append(r.name)
+	var missing := {}
+	for text in strings:
+		for ch in String(text):
+			if ch.unicode_at(0) >= 0x20 and font != null and not font.has_char(ch.unicode_at(0)):
+				missing[ch] = true
+	check(font != null and missing.is_empty(), "地圖字型缺字：%s" % "".join(missing.keys()))
+
+
+func _test_sfx() -> void:
+	var ids := Sfx.ids()
+	check(ids.size() == 24, "應有 24 組音效，得到 %d" % ids.size())
+	for needed in ["jump", "swing", "hit", "lamp", "telegraph", "slam", "bossDown", "menu"]:
+		check(ids.has(needed), "缺少音效 %s" % needed)
+	for id in ids:
+		var stream := Sfx.synthesize(String(id))
+		check(stream != null, "%s 應合成成功" % id)
+		if stream != null:
+			check(stream.mix_rate == Sfx.SAMPLE_RATE and stream.format == AudioStreamWAV.FORMAT_16_BITS and not stream.stereo,
+				"%s 格式應為 44.1 kHz／16 位元／單聲道" % id)
+			check(stream.data.size() > 512, "%s 音訊不可為空" % id)
+			var non_zero := false
+			for i in range(0, stream.data.size(), 64):
+				if stream.data[i] != 0 or stream.data[i + 1] != 0:
+					non_zero = true
+					break
+			check(non_zero, "%s 不可只有靜音" % id)
+	check(Sfx.synthesize("missing") == null, "未知音效應回傳 null")
+	var a := Sfx.synthesize("finisher")
+	var b := Sfx.synthesize("finisher")
+	check(a != null and b != null and a.data == b.data, "同一組參數每次合成結果應一致")
+	GameSettings.apply_audio()
+	for bus in GameSettings.BUSES:
+		check(AudioServer.get_bus_index(bus) >= 0, "應有 %s 音訊匯流排" % bus)
+
+
+func _test_touch_controls() -> void:
+	check(ResourceLoader.exists(TouchControls.SLOT_PATH), "觸控鍵背景圖存在")
+	for k in TouchControls.SKILL_ICONS:
+		check(ResourceLoader.exists(String(TouchControls.SKILL_ICONS[k])), "觸控技能圖 %s 存在" % k)
+	for group in ["game", "dialogue", "ending"]:
+		var rects := TouchControls.rects_for(group)
+		var visuals := TouchControls.visual_rects_for(group)
+		check(not rects.is_empty(), "%s 觸控群不可為空" % group)
+		for i in rects.size():
+			var r: Rect2 = rects[i]
+			check(r.size.x >= 76.0 and r.size.y >= 76.0, "%s 第 %d 鍵命中區至少 76 px" % [group, i])
+			check(Rect2(Vector2.ZERO, Vector2(1280, 720)).encloses(r), "%s 第 %d 鍵在畫面內" % [group, i])
+			check(r.encloses(visuals[i]), "%s 第 %d 鍵命中區包住圖案" % [group, i])
+			check(r.position.x <= visuals[i].position.x and r.end.x >= visuals[i].end.x, "%s 第 %d 鍵左右置中" % [group, i])
+			for j in range(i + 1, rects.size()):
+				check(not r.intersects(rects[j]), "%s 第 %d、%d 鍵重疊" % [group, i, j])
+		for def in TouchControls.buttons_for(group):
+			check(InputMap.has_action(String(def.action)), "%s 的動作 %s 存在" % [group, def.action])
+	var blocked := {
+		"vitals": Rect2(0, 0, 490, 128),
+		"gear": MenuFlow.GEAR_HIT,
+		"skills": Hud.skill_bar_rect(),
+		"boss": Rect2(Hud.boss_bar_rect().position.x - 10.0, 630.0, Hud.boss_bar_rect().size.x + 20.0, 70.0),
+	}
+	for r in TouchControls.rects_for("game"):
+		for key in blocked:
+			check(not (r as Rect2).intersects(blocked[key]), "遊玩觸控鍵 %s 和 HUD %s 重疊" % [r, key])
+	var lay_dialogue: Dictionary = DialogueBox.layout(4, 4, 30.0, false)
+	var panel_end: float = (lay_dialogue.frame as Rect2).end.x
+	for r in TouchControls.rects_for("dialogue"):
+		check((r as Rect2).position.x > panel_end + 24.0, "對話觸控鍵應在面板右側，留 24 px 以上")
+	var move_rect: Rect2 = TouchControls.rects_for("game")[0]
+	check(move_rect.end.y + 40.0 <= Hud.skill_bar_rect().position.y, "移動鍵和技能欄至少留 40 px")
+	var font := DialogueBox.ui_font()
+	check(font != null, "有字型")
+	if font != null:
+		for text in TouchControls.LABELS + ["互動　繼續 ▶"]:
+			for ch in text:
+				check(font.has_char(ch.unicode_at(0)), "觸控字型缺少「%s」" % ch)
+		for text in TouchControls.LABELS:
+			var size := TouchControls.label_font_size(text)
+			var width := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
+			check(width <= TouchControls.LABEL_FIT_WIDTH, "觸控標籤「%s」不可超出石板內框" % text)
+	for hint_def in Night.TUTORIAL_HINTS:
+		if hint_def.has("text"):
+			var touch_text := TouchControls.touch_hint_text(String(hint_def.text))
+			for key_word in ["Space", "Shift", "按住 V", "按 E", "按 A"]:
+				check(not touch_text.contains(key_word), "觸控提示不應留下鍵盤字「%s」：%s" % [key_word, touch_text])
+			if font != null:
+				for ch in touch_text:
+					if not font.has_char(ch.unicode_at(0)):
+						check(false, "觸控提示字型缺少「%s」：%s" % [ch, touch_text])
+	check(TouchControls.touch_hint_text("Space 跳躍　・　按久一點跳得更高").begins_with("跳躍"), "Space 提示改成觸控用語")
+	var src := FileAccess.get_file_as_string("res://scripts/ui/touch_controls.gd")
+	for fn in ["draw_rect(", "draw_circle(", "draw_polygon(", "draw_line("]:
+		check(not src.contains(fn), "觸控介面不畫程式幾何 %s" % fn)
+	check(MenuScreen.AUDIO_TAB_SHOWN and MenuScreen.visible_tabs().size() == 4, "音效分頁已開放，共四個分頁")
+	var audio_tab: Dictionary = MenuScreen.TABS[0]
+	check(audio_tab.id == "audio" and "master" in audio_tab.rows and "sfx" in audio_tab.rows, "聲音分頁有主音量與音效滑桿")
+	check(MenuScreen.preview_sound_for("sfx") == "lamp", "改音效滑桿時試聽燈臺音")
+	check(MenuScreen.preview_sound_for("master") == "", "主音量滑桿不另外播音效")
+	var confirm_def: Dictionary = TouchControls.DIALOGUE_BUTTONS[2]
+	check(String(confirm_def.action) == "ui_accept" and InputMap.has_action("ui_accept"), "對話確認鍵用 ui_accept")

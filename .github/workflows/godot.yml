@@ -79,6 +79,53 @@ jobs:
             grep -q "SMOKE_OK" "smoke$n.log"
           done
 
+      - name: 對話站位（Kai 12/18）：半空中按 E 要等落地、走到站位、面向 NPC 才開
+        run: |
+          set -o pipefail
+          for n in 1 3; do
+            echo "== 對話站位　第 $n 夜 =="
+            timeout 180 godot --headless --path godot --fixed-fps 60 -- --smoke-frames=2400 "--night=$n" --talk-check 2>&1 | tee "smoke_talk$n.log" | grep -E "TALK_TRACE|SMOKE|SCRIPT ERROR|Parse Error" || true
+            if grep -E "SCRIPT ERROR|Parse Error|Failed to load script" "smoke_talk$n.log"; then exit 1; fi
+            grep -q "TALK_TRACE ok" "smoke_talk$n.log"
+            grep -q "SMOKE_OK" "smoke_talk$n.log"
+          done
+
+      - name: 七罪 v1：第三夜打 NPC 檢查、三罪最重懲罰七夜各跑一次
+        run: |
+          set -o pipefail
+          # 第三夜營地：附近有敵人時打不到、葛三警告兩次後受傷離開、憤怒加分、打小禾沒有事件（規格 E7）
+          timeout 180 godot --headless --path godot --fixed-fps 60 -- --smoke-frames=360 --night=3 --npc-check 2>&1 | tee smoke_npc.log | grep -E "NPC_TRACE|SINS_STATE|SMOKE|SCRIPT ERROR|Parse Error" || true
+          if grep -E "SCRIPT ERROR|Parse Error|Failed to load script" smoke_npc.log; then exit 1; fi
+          grep -q "NPC_TRACE ok" smoke_npc.log
+          grep -q "SMOKE_OK" smoke_npc.log
+          # 傲慢、憤怒、懶惰都 100（生命上限 60、地面走速 ×0.75、星火 33）：七夜自動試玩照樣走完（規格 E5）
+          for n in 1 2 3 4 5 6 7; do
+            echo "== 三罪最重　第 $n 夜 =="
+            timeout 180 godot --headless --path godot --fixed-fps 60 -- --smoke-frames=4200 "--night=$n" --sins=max 2>&1 | tee "smoke_s$n.log" | grep -E "SMOKE|SINS_STATE|SCRIPT ERROR|Parse Error" || true
+            if grep -E "SCRIPT ERROR|Parse Error|Failed to load script" "smoke_s$n.log"; then exit 1; fi
+            grep -q "SINS_STATE pride 100 wrath 100 sloth 100 max_health 60" "smoke_s$n.log"
+            grep -q "SMOKE_OK" "smoke_s$n.log"
+          done
+          # 12/18：三罪最重的第六夜要走完（上一輪是自動試玩爬不上 2800 的蓮花石台，不是懲罰卡關）
+          grep -q "SMOKE_OK.*finished true" smoke_s6.log
+
+      - name: 房間灰盒（sprint4 整座城地圖的底層）：自動走過入口、大廳、豎井、屋頂、地窖再走回來，開關地圖
+        run: |
+          set -o pipefail
+          timeout 180 godot --headless --path godot --fixed-fps 60 res://rooms.tscn -- --smoke-frames=7200 2>&1 | tee rooms.log | grep -E "ROUTE|ROOM|ROOMS_DATA|DROP|SCRIPT ERROR|Parse Error" || true
+          if grep -E "SCRIPT ERROR|Parse Error|Failed to load script" rooms.log; then exit 1; fi
+          grep -q "ROUTE_TRACE ok" rooms.log
+
+      - name: 房間灰盒截圖（失敗不擋建置）
+        continue-on-error: true
+        run: |
+          set -o pipefail
+          python3 -m pip install --quiet pillow
+          mkdir -p "$PWD/shots_rooms"
+          timeout 300 xvfb-run -a -s "-screen 0 1280x720x24" godot --path godot --rendering-driver opengl3 --fixed-fps 60 res://rooms.tscn -- --smoke-frames=7200 "--shot-dir=$PWD/shots_rooms" 2>&1 | grep -E "ROUTE|SCRIPT ERROR|Parse Error" || true
+          ls shots_rooms
+          python3 .github/scripts/shots_montage.py shots_rooms rooms-
+
       - name: 畫面截圖（虛擬螢幕、軟體算圖，失敗不擋建置）
         continue-on-error: true
         run: |
@@ -116,7 +163,21 @@ jobs:
           ls shots_d
           python3 .github/scripts/shots_montage.py shots_d d- hud
 
-          # 選單（sprint3）：標題、確認框、設定三個分頁、製作名單；暫停、暫停中的設定和操作說明、回主選單確認、對話中和頭目戰中的暫停
+          # 七罪 v1：第三夜打 NPC（警告、受傷離開的字幕）、三罪最重的第三夜（HUD：生命上限 60、星火 33）
+          mkdir -p "$PWD/shots_npc" "$PWD/shots_s3"
+          timeout 300 xvfb-run -a -s "-screen 0 1280x720x24" godot --path godot --rendering-driver opengl3 --fixed-fps 60 -- --smoke-frames=360 --night=3 --npc-check "--shot-dir=$PWD/shots_npc" 2>&1 | grep -E "NPC_TRACE|SMOKE|SCRIPT ERROR|Parse Error" || true
+          python3 .github/scripts/shots_montage.py shots_npc npc-
+          timeout 300 xvfb-run -a -s "-screen 0 1280x720x24" godot --path godot --rendering-driver opengl3 --fixed-fps 60 -- --smoke-frames=900 --night=3 --sins=max "--shot-dir=$PWD/shots_s3" 2>&1 | grep -E "SINS_STATE|SMOKE|SCRIPT ERROR|Parse Error" || true
+          python3 .github/scripts/shots_montage.py shots_s3 s3- hud
+
+          # 對話站位（12/18）：第一夜和莫倫、第三夜三段對話打開時白貓站的位置（fx_talk_<對話>）
+          for n in 1 3; do
+            mkdir -p "$PWD/shots_talk$n"
+            timeout 300 xvfb-run -a -s "-screen 0 1280x720x24" godot --path godot --rendering-driver opengl3 --fixed-fps 60 -- --smoke-frames=2400 --night=$n --talk-check "--shot-dir=$PWD/shots_talk$n" 2>&1 | grep -E "TALK_TRACE|SMOKE|SCRIPT ERROR|Parse Error" || true
+            python3 .github/scripts/shots_montage.py shots_talk$n talk$n-
+          done
+
+          # 選單（sprint3）：標題、確認框、設定三個分頁、滑鼠滑過的標題（12/18 製作名單已拿掉）；暫停、暫停中的設定和操作說明、回主選單確認、對話中和頭目戰中的暫停
           mkdir -p "$PWD/menus"
           timeout 120 xvfb-run -a -s "-screen 0 1280x720x24" godot --path godot --rendering-driver opengl3 -- --menu-shot=title "--shot-dir=$PWD/menus" 2>&1 | grep -E "MENU_SHOT|TITLE|SCRIPT ERROR|Parse Error" || true
           timeout 300 xvfb-run -a -s "-screen 0 1280x720x24" godot --path godot --rendering-driver opengl3 --fixed-fps 60 -- --smoke-frames=3000 --pause-check "--shot-dir=$PWD/menus" 2>&1 | grep -E "MENU_SHOT|PAUSE_TRACE|SMOKE|SCRIPT ERROR|Parse Error" || true

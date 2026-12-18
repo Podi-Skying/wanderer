@@ -1,7 +1,7 @@
 class_name MenuScreen
 extends Control
 ## 主選單（標題畫面）和暫停選單共用的畫面（設計部 docs/studio/design/menus.md 第 1–3 節）：
-## 頁面一層一層疊（根頁 → 設定／操作說明／確認框／製作名單），返回就退一層。
+## 頁面一層一層疊（根頁 → 設定／操作說明／確認框），返回就退一層。製作名單已拿掉（Kai 12/18）。
 ## 操作：鍵盤（↑↓←→、WASD、Enter／Space／E 確認、Esc／Backspace 返回、Q／E 換分頁、P 關暫停）、
 ## 手把（十字鍵／左搖桿、A 確認、B 返回、LB／RB 換分頁、Start 關暫停）、滑鼠／觸控（移上去選中、按下放開在同一處才執行）。
 ## 時間一律用真實時間（Time.get_ticks_msec），不受 get_tree().paused 和打擊停頓影響。
@@ -10,6 +10,7 @@ extends Control
 
 signal chosen(id: String)
 signal closed
+signal sound_requested(id: String)
 ## 換頁（根頁、設定、操作說明、確認框…）：暫停時 main.gd 用來在子頁把 HUD 收起來（暫代標題牌會蓋到左上的生命框）
 signal page_changed(kind: String)
 
@@ -21,8 +22,8 @@ const ROW_H := 76.0
 const ROW_W := 380.0
 ## 設定分頁之間的距離
 const TAB_GAP := 160.0
-## 設定的分頁（聲音分頁等 Godot 版有音效再打開：AUDIO_TAB_SHOWN）
-const AUDIO_TAB_SHOWN := false
+## 設定的分頁（Godot 版已接上即時合成音效，聲音分頁開放）
+const AUDIO_TAB_SHOWN := true
 const TABS := [
 	{"id": "audio", "name": "聲音", "rows": ["master", "sfx"]},
 	{"id": "video", "name": "畫面", "rows": ["fullscreen", "shake", "flash"]},
@@ -42,8 +43,14 @@ const SLIDERS := ["master", "sfx", "music"]
 ## 畫面上其他固定字（測試對照字型有沒有缺字）
 const UI_STRINGS := ["旅途暫歇", "〈 返回", "還原預設值", "已得到的能力", "還沒有得到能力。打倒每一夜的守夜頭目，就會得到新的能力。",
 	"取消", "開", "關", "動作", "鍵盤", "手把", "%d／2", "Enter 選擇　Esc 返回", "A 選擇　B 返回", "Esc 繼續　・　Enter 選擇", "Start 繼續　・　A 選擇"]
-## 製作名單捲動速度（px／秒），按住確認 3 倍
-const CREDITS_SPEED := 40.0
+## 字的外框：選項、按鈕、分頁一律 LABEL_OUTLINE；說明文字 TEXT_OUTLINE；選中（底下有亮條）不加外框
+const LABEL_OUTLINE := 5
+const TEXT_OUTLINE := 4
+const ON_OUTLINE := 0
+const TITLE_OUTLINE := 6
+## 設定列名、操作表、能力表共用的左邊界和欄位
+const LEFT_X := 270.0
+const TABLE_COLS := [270.0, 540.0, 840.0]
 
 var mode := "title"
 var pages: Array = []
@@ -68,6 +75,7 @@ var _held_prev := {}
 var _press_target := ""
 var _hover := ""
 var _settings_dirty_ms := -1.0
+var _sfx_preview_ms := -1000.0
 ## 截圖、自動測試可以直接把畫面當成已經開好（不等動畫）
 var instant := false
 
@@ -172,11 +180,9 @@ func open_confirm(confirm_kind: String, on_ok: String) -> void:
 	var text := MenuFlow.confirm_text(confirm_kind, save_night, save_checkpoint)
 	if confirm_kind == "new" and save_state == "bad":
 		text = MenuFlow.confirm_text("new_bad")
+	elif confirm_kind == "new" and save_state == "newer":
+		text = MenuFlow.confirm_text("new_newer")
 	_push({"kind": "confirm", "text": text, "sel": 0, "on_ok": on_ok})
-
-
-func open_credits() -> void:
-	_push({"kind": "credits", "scroll": 0.0, "last": now_ms()})
 
 
 ## 暫停：關閉動畫播完才發 closed
@@ -281,8 +287,6 @@ func _process(_delta: float) -> void:
 		return
 	if _settings_dirty_ms >= 0.0 and t - _settings_dirty_ms > 1000.0:
 		_save_settings()
-	if kind() == "credits":
-		_scroll_credits(t)
 	var fired: Array = []
 	for key in _inputs():
 		var down := _input_down(key)
@@ -329,9 +333,8 @@ func handle(key: String) -> void:
 			_handle_settings(key, guarded)
 		"controls":
 			_handle_controls(key)
-		"credits":
-			if key in ["cancel", "pause"]:
-				_pop()
+	if key != "pause":
+		sound_requested.emit("menu")
 	queue_redraw()
 
 
@@ -360,8 +363,6 @@ func _activate_root(id: String) -> void:
 				_choose("new")
 		"settings":
 			open_settings()
-		"credits":
-			open_credits()
 		"resume":
 			close()
 		"controls":
@@ -497,13 +498,28 @@ func _change(key: String, d: int, wrap: bool) -> void:
 	GameSettings.set_value(key, clampi(v, int(f[2]), int(f[3])))
 	if key in SLIDERS:
 		GameSettings.apply_audio()
+		_play_slider_preview(key)
 	_mark_dirty()
 
 
 func set_slider(key: String, v: int) -> void:
 	GameSettings.set_value(key, v)
 	GameSettings.apply_audio()
+	_play_slider_preview(key)
 	_mark_dirty()
+
+
+## 音效滑桿改值時試聽一次（menus.md 3.2）；按住連續改值時最多每 160 ms 播一次。
+func _play_slider_preview(key: String) -> void:
+	var cue := preview_sound_for(key)
+	if cue == "" or now_ms() - _sfx_preview_ms < 160.0:
+		return
+	_sfx_preview_ms = now_ms()
+	sound_requested.emit(cue)
+
+
+static func preview_sound_for(key: String) -> String:
+	return "lamp" if key == "sfx" else ""
 
 
 func _mark_dirty() -> void:
@@ -552,6 +568,8 @@ func _gui_input(event: InputEvent) -> void:
 		return
 	if event is InputEventMouseMotion:
 		var target := _target_at(event.position)
+		if _press_target.begins_with("track:") and (event.button_mask & MOUSE_BUTTON_MASK_LEFT) != 0:
+			_drag_slider(_press_target.substr(6), event.position.x)
 		if target != _hover:
 			_hover = target
 			_hover_select(target)
@@ -599,6 +617,8 @@ func _hover_select(target: String) -> void:
 func _click(target: String) -> void:
 	if now_ms() - page_ms < 120.0 and not instant:
 		return
+	if target != "":
+		sound_requested.emit("menu")
 	match kind():
 		"root":
 			if target.begins_with("row:"):
@@ -617,14 +637,23 @@ func _click(target: String) -> void:
 			elif target.begins_with("btn:"):
 				page().btn = int(target.substr(4))
 				handle("accept")
+			elif target.begins_with("row:"):
+				# 點設定列本身 = 選中後按 Enter：往下一個值（到頭回第一個）
+				var rows := _rows_of(visible_tabs()[int(page().tab)])
+				var i := int(target.substr(4))
+				if i >= 0 and i < rows.size():
+					page().row = i
+					_change(String(rows[i]), 1, true)
 		"controls":
 			if target == "page":
 				page().sub = 1 - int(page().sub) if mode == "pause" else 0
 			elif target == "back":
 				_pop()
-		"credits":
-			if target == "back":
-				_pop()
+
+
+## 滑鼠停在這個目標上（亮條和選中一樣，只是淡一點）
+func is_hovered(target: String) -> bool:
+	return _hover == target
 
 
 func _drag_slider(key: String, x: float) -> void:
@@ -711,8 +740,6 @@ func hit_areas() -> Array:
 			out.append({"id": "back", "rect": Rect2(200, 588, 180, 56)})
 			if mode == "pause":
 				out.append({"id": "page", "rect": Rect2(580, 588, 120, 56)})
-		"credits":
-			out.append({"id": "back", "rect": Rect2(40, 640, 180, 56)})
 	return out
 
 
@@ -730,7 +757,7 @@ func _draw() -> void:
 			a = u
 			dy = 12.0 * (1.0 - (1.0 - (1.0 - u) * (1.0 - u)))
 	if mode == "title":
-		MenuArt.draw_background(self, 0.45 if kind() == "credits" else 1.0)
+		MenuArt.draw_background(self)
 	elif needs_pause_backdrop(kind()):
 		MenuArt.draw_pause_backdrop(self, a)
 	match kind():
@@ -748,8 +775,6 @@ func _draw() -> void:
 			_draw_settings(a)
 		"controls":
 			_draw_controls(a)
-		"credits":
-			_draw_credits()
 
 
 ## 暫停的這一頁要不要先鋪不透明的暫代底（QA3-07）：根頁、確認框看 M3 menu_panel，設定、操作說明看 M4 settings_panel
@@ -770,7 +795,7 @@ func _draw_title_root(t: float, dim: float = 1.0, rows: bool = true) -> void:
 	var ta := _intro_alpha(t, 300.0, 400.0) * dim
 	var rise := 12.0 * (1.0 - _intro_alpha(t, 300.0, 400.0))
 	MenuArt.text(self, Vector2(900, 118 + rise), "千夜旅人", 84, Color(GOLD, ta), 0, 8, 12.0)
-	MenuArt.text(self, Vector2(900, 182 + rise), "Thousand Nights Wanderer", 18, Color(PALE, 0.7 * ta), 0, 4)
+	MenuArt.text(self, Vector2(900, 182 + rise), "Thousand Nights Wanderer", 18, Color(PALE, 0.7 * ta), 0, TEXT_OUTLINE)
 	MenuArt.draw_flourish(self, Vector2(900, 216 + rise), ta)
 	for i in items.size():
 		if not rows:
@@ -779,14 +804,14 @@ func _draw_title_root(t: float, dim: float = 1.0, rows: bool = true) -> void:
 		_draw_row(root_row_center("title", i), String(MenuFlow.TITLE_LABELS[items[i]]), i == sel, 30, ra)
 	if rows and items[sel] == "continue" and info != "":
 		var last := root_row_center("title", items.size() - 1)
-		MenuArt.text(self, Vector2(900, last.y + ROW_H / 2.0 + 26.0), info, 18, Color(INFO, 0.8 * ta), 0, 4)
+		MenuArt.text(self, Vector2(900, last.y + ROW_H / 2.0 + 26.0), info, 18, Color(INFO, 0.8 * ta), 0, TEXT_OUTLINE)
 	_draw_hint(Vector2(1256, 698), 1, ta)
 
 
 func _draw_row(center: Vector2, label: String, on: bool, size: int, alpha: float) -> void:
 	if on:
 		MenuArt.draw_highlight(self, center, ROW_W, 0.75, alpha)
-	MenuArt.text(self, center, label, size, Color(ON if on else PALE, alpha), 0, 0 if on else 5)
+	MenuArt.text(self, center, label, size, Color(ON if on else PALE, alpha), 0, ON_OUTLINE if on else LABEL_OUTLINE)
 
 
 func _draw_hint(at: Vector2, align: int, alpha: float, text_override: String = "") -> void:
@@ -797,7 +822,7 @@ func _draw_hint(at: Vector2, align: int, alpha: float, text_override: String = "
 		s = "A 選擇　B 返回" if device == "pad" else "Enter 選擇　Esc 返回"
 		if mode == "pause" and kind() == "root":
 			s = "Start 繼續　・　A 選擇" if device == "pad" else "Esc 繼續　・　Enter 選擇"
-	MenuArt.text(self, at, s, 16, Color(INFO, 0.75 * alpha), align, 4)
+	MenuArt.text(self, at, s, 16, Color(INFO, 0.75 * alpha), align, TEXT_OUTLINE)
 
 
 func _draw_pause_root(a: float, dy: float) -> void:
@@ -813,8 +838,8 @@ func _draw_pause_root(a: float, dy: float) -> void:
 		title_y = 146.0
 		night_y = 186.0
 		hint_y = 590.0
-	MenuArt.text(self, Vector2(640, title_y + dy), "旅途暫歇", 34, Color(GOLD, a), 0, 6)
-	MenuArt.text(self, Vector2(640, night_y + dy), info, 18, Color(PALE, 0.9 * a), 0, 4)
+	MenuArt.text(self, Vector2(640, title_y + dy), "旅途暫歇", 34, Color(GOLD, a), 0, TITLE_OUTLINE)
+	MenuArt.text(self, Vector2(640, night_y + dy), info, 18, Color(PALE, 0.9 * a), 0, TEXT_OUTLINE)
 	for i in items.size():
 		var c := root_row_center("pause", i) + Vector2(0, dy)
 		_draw_row(c, String(MenuFlow.PAUSE_LABELS[items[i]]), i == sel, 28, a)
@@ -830,17 +855,17 @@ func _draw_confirm(a: float) -> void:
 	else:
 		MenuArt.draw_plaque(self, lay.plaque, float(lay.plaque_k), a, true)
 	var text: Dictionary = p.text
-	MenuArt.text(self, Vector2(640, float(lay.title_y)), String(text.title), 26, Color(GOLD, a), 0, 6)
+	MenuArt.text(self, Vector2(640, float(lay.title_y)), String(text.title), 26, Color(GOLD, a), 0, TITLE_OUTLINE)
 	var lines := DialogueBox.wrap_text(String(text.body), MenuArt.font(), 20, float(lay.body_w))
 	for i in mini(lines.size(), 3):
-		MenuArt.text(self, Vector2(640, float(lay.body_y) + 28.0 * i), lines[i], 20, Color(INFO, a), 0, 4)
+		MenuArt.text(self, Vector2(640, float(lay.body_y) + 28.0 * i), lines[i], 20, Color(INFO, a), 0, TEXT_OUTLINE)
 	var labels := ["取消", String(text.ok)]
 	for i in 2:
 		var c := Vector2(500.0 if i == 0 else 780.0, float(lay.btn_y))
 		var on := int(p.sel) == i
 		if on:
 			MenuArt.draw_highlight(self, c, 240.0, 0.6, a)
-		MenuArt.text(self, c, labels[i], 24, Color(ON if on else PALE, a), 0, 0 if on else 5)
+		MenuArt.text(self, c, labels[i], 24, Color(ON if on else PALE, a), 0, ON_OUTLINE if on else LABEL_OUTLINE)
 
 
 func _draw_settings(a: float) -> void:
@@ -851,7 +876,7 @@ func _draw_settings(a: float) -> void:
 		MenuArt.draw_settings_panel(self, lay.panel, a)
 	else:
 		MenuArt.draw_plaque(self, lay.plaque, float(lay.plaque_k), a, true)
-	MenuArt.text(self, Vector2(640, float(lay.title_y)), "設定", 30, Color(GOLD, a), 0, 6)
+	MenuArt.text(self, Vector2(640, float(lay.title_y)), "設定", 30, Color(GOLD, a), 0, TITLE_OUTLINE)
 	var tabs := visible_tabs()
 	var row := int(p.row)
 	for i in tabs.size():
@@ -859,36 +884,42 @@ func _draw_settings(a: float) -> void:
 		var on := i == int(p.tab)
 		if on:
 			MenuArt.draw_highlight(self, c, 200.0, 0.5, a * (1.0 if row < 0 else 0.7))
-		MenuArt.text(self, c, String(tabs[i].name), 24, Color(ON if on else PALE, a), 0, 0 if on else 5)
+		elif is_hovered("tab:%d" % i):
+			# 滑鼠滑過還沒選的分頁：淡亮條，字仍是淺色
+			MenuArt.draw_highlight(self, c, 200.0, 0.5, 0.35 * a)
+		MenuArt.text(self, c, String(tabs[i].name), 24, Color(ON if on else PALE, a), 0, ON_OUTLINE if on else LABEL_OUTLINE)
 	if device != "touch":
 		var keys := ["LB", "RB"] if device == "pad" else ["Q", "E"]
-		MenuArt.text(self, Vector2(tab_center(0, tabs.size(), 0).x - 110.0, float(lay.tab_y)), keys[0], 16, Color(PALE, 0.6 * a), 0, 4)
-		MenuArt.text(self, Vector2(tab_center(tabs.size() - 1, tabs.size(), 0).x + 110.0, float(lay.tab_y)), keys[1], 16, Color(PALE, 0.6 * a), 0, 4)
+		MenuArt.text(self, Vector2(tab_center(0, tabs.size(), 0).x - 110.0, float(lay.tab_y)), keys[0], 16, Color(PALE, 0.6 * a), 0, TEXT_OUTLINE)
+		MenuArt.text(self, Vector2(tab_center(tabs.size() - 1, tabs.size(), 0).x + 110.0, float(lay.tab_y)), keys[1], 16, Color(PALE, 0.6 * a), 0, TEXT_OUTLINE)
 	var tab: Dictionary = tabs[int(p.tab)]
 	if tab.id == "controls":
-		_draw_control_table(236.0, a)
+		_draw_control_table(setting_row_y(0), a)
 	else:
 		var rows := _rows_of(tab)
 		for i in rows.size():
 			_draw_setting_row(String(rows[i]), setting_row_y(i), i == row, a)
 		if row >= 0 and row < rows.size():
-			MenuArt.text(self, Vector2(640, float(lay.help_y)), String(ROW_HELP.get(rows[row], "")), 18, Color(PALE, 0.8 * a), 0, 4)
+			MenuArt.text(self, Vector2(640, float(lay.help_y)), String(ROW_HELP.get(rows[row], "")), 18, Color(PALE, 0.8 * a), 0, TEXT_OUTLINE)
 	var on_btn := row >= _rows_of(tab).size()
-	_draw_button(Vector2(290, float(lay.btn_y)), "〈 返回", on_btn and int(p.btn) == 0, a)
+	_draw_button(Vector2(290, float(lay.btn_y)), "〈 返回", on_btn and int(p.btn) == 0, a, is_hovered("btn:0"))
 	if _tab_resettable():
-		_draw_button(Vector2(990, float(lay.btn_y)), "還原預設值", on_btn and int(p.btn) == 1, a)
+		_draw_button(Vector2(990, float(lay.btn_y)), "還原預設值", on_btn and int(p.btn) == 1, a, is_hovered("btn:1"))
 
 
-func _draw_button(c: Vector2, label: String, on: bool, a: float) -> void:
+## hover：滑鼠在上面但不是鍵盤焦點（例如還在拖滑桿）時的淡亮條
+func _draw_button(c: Vector2, label: String, on: bool, a: float, hover: bool = false) -> void:
 	if on:
 		MenuArt.draw_highlight(self, c, 220.0, 0.5, a)
-	MenuArt.text(self, c, label, 22, Color(ON if on else PALE, a), 0, 0 if on else 5)
+	elif hover:
+		MenuArt.draw_highlight(self, c, 220.0, 0.5, 0.35 * a)
+	MenuArt.text(self, c, label, 22, Color(ON if on else PALE, a), 0, ON_OUTLINE if on else LABEL_OUTLINE)
 
 
 func _draw_setting_row(key: String, y: float, on: bool, a: float) -> void:
 	if on:
 		MenuArt.draw_highlight(self, Vector2(640, y), 960.0, 0.75, 0.35 * a)
-	MenuArt.text(self, Vector2(270, y), String(ROW_NAMES.get(key, key)), 24, Color(INFO if on else PALE, a), -1, 5)
+	MenuArt.text(self, Vector2(LEFT_X, y), String(ROW_NAMES.get(key, key)), 24, Color(INFO if on else PALE, a), -1, LABEL_OUTLINE)
 	if key in SLIDERS:
 		var v := float(GameSettings.value(key))
 		var track := _slider_track(y)
@@ -896,12 +927,19 @@ func _draw_setting_row(key: String, y: float, on: bool, a: float) -> void:
 		if bar != null:
 			draw_texture_rect(bar, Rect2(track.position, Vector2(316, 29)), false, Color(1, 1, 1, a))
 		MenuArt.draw_knob(self, Vector2(track.position.x + 15.0 + (track.size.x - 30.0) * v / 100.0, y), a)
-		MenuArt.text(self, Vector2(1020, y), "%d" % int(v), 22, Color(INFO, a), 1, 4)
+		MenuArt.text(self, Vector2(1020, y), "%d" % int(v), 22, Color(INFO, a), 1, TEXT_OUTLINE)
 		return
 	var value := _value_text(key)
-	MenuArt.draw_arrow(self, Vector2(700, y), false, a * (1.0 if _can_step(key, -1) else 0.35))
-	MenuArt.draw_arrow(self, Vector2(960, y), true, a * (1.0 if _can_step(key, 1) else 0.35))
-	MenuArt.text(self, Vector2(830, y), value, 24, Color(INFO, a), 0, 5)
+	MenuArt.draw_arrow(self, Vector2(700, y), false, a * _arrow_alpha(key, -1))
+	MenuArt.draw_arrow(self, Vector2(960, y), true, a * _arrow_alpha(key, 1))
+	MenuArt.text(self, Vector2(830, y), value, 24, Color(INFO, a), 0, LABEL_OUTLINE)
+
+
+## 箭頭：到頭 0.35；可以按 0.8；滑鼠滑過 1.0
+func _arrow_alpha(key: String, d: int) -> float:
+	if not _can_step(key, d):
+		return 0.35
+	return 1.0 if is_hovered("arrow:%s:%d" % [key, d]) else 0.8
 
 
 func _value_text(key: String) -> String:
@@ -928,10 +966,10 @@ func _can_step(key: String, d: int) -> bool:
 func _draw_control_table(y0: float, a: float) -> void:
 	for i in MenuFlow.CONTROLS.size():
 		var r: Array = MenuFlow.CONTROLS[i]
-		var y := y0 + 36.0 * i
-		MenuArt.text(self, Vector2(240, y), String(r[0]), 20, Color(INFO, a), -1, 4)
-		MenuArt.text(self, Vector2(520, y), String(r[1]), 20, Color(PALE, a), -1, 4)
-		MenuArt.text(self, Vector2(820, y), String(r[2]), 20, Color(PALE, a), -1, 4)
+		var y := y0 + MenuFlow.control_row_step(y0) * i
+		MenuArt.text(self, Vector2(TABLE_COLS[0], y), String(r[0]), 20, Color(INFO, a), -1, TEXT_OUTLINE)
+		MenuArt.text(self, Vector2(TABLE_COLS[1], y), String(r[1]), 20, Color(PALE, a), -1, TEXT_OUTLINE)
+		MenuArt.text(self, Vector2(TABLE_COLS[2], y), String(r[2]), 20, Color(PALE, a), -1, TEXT_OUTLINE)
 
 
 func _draw_controls(a: float) -> void:
@@ -942,109 +980,37 @@ func _draw_controls(a: float) -> void:
 	else:
 		MenuArt.draw_plaque(self, lay.plaque, float(lay.plaque_k), a, true)
 	var sub := int(page().sub)
-	MenuArt.text(self, Vector2(640, float(lay.title_y)), "操作說明" if sub == 0 else "已得到的能力", 30, Color(GOLD, a), 0, 6)
+	MenuArt.text(self, Vector2(640, float(lay.title_y)), "操作說明" if sub == 0 else "已得到的能力", 30, Color(GOLD, a), 0, TITLE_OUTLINE)
 	var y0 := 196.0 if has_panel else 236.0
 	if sub == 0:
 		# 欄名放在標題牌裡（暫代面板下半是空的）
 		var hy := float(lay.tab_y)
-		MenuArt.text(self, Vector2(240, hy), "動作", 18, Color(GOLD, 0.8 * a), -1, 4)
-		MenuArt.text(self, Vector2(520, hy), "鍵盤", 18, Color(GOLD, 0.8 * a), -1, 4)
-		MenuArt.text(self, Vector2(820, hy), "手把", 18, Color(GOLD, 0.8 * a), -1, 4)
+		MenuArt.text(self, Vector2(TABLE_COLS[0], hy), "動作", 18, Color(GOLD, 0.8 * a), -1, TEXT_OUTLINE)
+		MenuArt.text(self, Vector2(TABLE_COLS[1], hy), "鍵盤", 18, Color(GOLD, 0.8 * a), -1, TEXT_OUTLINE)
+		MenuArt.text(self, Vector2(TABLE_COLS[2], hy), "手把", 18, Color(GOLD, 0.8 * a), -1, TEXT_OUTLINE)
 		_draw_control_table(y0, a)
 	else:
 		_draw_abilities(y0, a)
+	# 返回是這一頁唯一的焦點，所以一直是選中的樣子（Enter／Esc 都是返回）
 	_draw_button(Vector2(290, 616), "〈 返回", true, a)
 	if mode == "pause":
-		MenuArt.text(self, Vector2(640, 616), "%d／2" % (sub + 1), 20, Color(PALE, a), 0, 4)
+		var page_hover := is_hovered("page")
+		if page_hover:
+			MenuArt.draw_highlight(self, Vector2(640, 616), 120.0, 0.5, 0.35 * a)
+		MenuArt.text(self, Vector2(640, 616), "%d／2" % (sub + 1), 20, Color(INFO if page_hover else PALE, a), 0, TEXT_OUTLINE)
 
 
 func _draw_abilities(y0: float, a: float) -> void:
 	if Journey.abilities.is_empty():
 		var lines := DialogueBox.wrap_text("還沒有得到能力。打倒每一夜的守夜頭目，就會得到新的能力。", MenuArt.font(), 20, 760.0)
 		for i in lines.size():
-			MenuArt.text(self, Vector2(640, y0 + 30.0 * i), lines[i], 20, Color(PALE, a), 0, 4)
+			MenuArt.text(self, Vector2(640, y0 + 30.0 * i), lines[i], 20, Color(PALE, a), 0, TEXT_OUTLINE)
 		return
 	for i in mini(Journey.abilities.size(), 6):
 		var id := String(Journey.abilities[i])
 		var y := y0 + 52.0 * i
 		if Hud.ABILITY_ICONS.has(id):
-			var icon := MenuArt.load_path(Hud.UI_DIR + "ability_%d.png" % Hud.ABILITY_ICONS[id])
+			var icon := MenuArt.load_path(Hud.UI_DIR + "ability_%d.webp" % Hud.ABILITY_ICONS[id])
 			if icon != null:
-				draw_texture_rect(icon, Rect2(247, y - 13, 26, 26), false, Color(1, 1, 1, a))
-		MenuArt.text(self, Vector2(290, y), String(Journey.ABILITIES[id].hint), 20, Color(INFO, a), -1, 4)
-
-
-## ---- 製作名單 ----
-
-static var _credits: Array = []
-
-
-static func credits_lines() -> Array:
-	if not _credits.is_empty():
-		return _credits
-	var out: Array = [
-		["title", "千夜旅人"], ["sub", "Thousand Nights Wanderer"], ["gap", ""],
-		["dept", "遊戲總監"], ["name", "Kai"], ["gap", ""],
-		["dept", "製作、設計、程式、品質保證、美術總監"], ["name", "Claude"], ["gap", ""],
-		["dept", "插畫與美術繪製"], ["name", "ChatGPT（Kai 生成）"], ["gap", ""],
-		["dept", "字型"], ["name", "文泉驛正黑（GPLv2，附字型內嵌例外）"], ["gap", ""],
-		["dept", "引擎"], ["name", "Godot Engine"], ["gap", ""], ["gap", ""],
-		["dept", "授權"],
-		["small", "文泉驛正黑 WenQuanYi Zen Hei：GNU General Public License v2，"],
-		["small", "附字型內嵌例外（font embedding exception），可以內嵌在遊戲裡。"], ["gap", ""],
-		["small", "This game uses Godot Engine, available under the following license:"], ["gap", ""],
-	]
-	for line in Engine.get_license_text().split("\n"):
-		out.append(["small", line])
-	_credits = out
-	return out
-
-
-static func credits_line_h(k: String) -> float:
-	match k:
-		"title":
-			return 70.0
-		"sub":
-			return 36.0
-		"dept":
-			return 30.0
-		"name":
-			return 34.0
-		"small":
-			return 20.0
-	return 22.0
-
-
-func _scroll_credits(t: float) -> void:
-	var p := page()
-	var dt := (t - float(p.last)) / 1000.0
-	p.last = t
-	var fast := _input_down("accept")
-	p.scroll = float(p.scroll) + CREDITS_SPEED * dt * (3.0 if fast else 1.0)
-	var total := 0.0
-	for line in credits_lines():
-		total += credits_line_h(String(line[0]))
-	if float(p.scroll) > total + 720.0:
-		_pop()
-
-
-func _draw_credits() -> void:
-	var p := page()
-	var y := 720.0 - float(p.scroll)
-	for line in credits_lines():
-		var k := String(line[0])
-		var h := credits_line_h(k)
-		if y > -40.0 and y < 760.0:
-			match k:
-				"title":
-					MenuArt.text(self, Vector2(640, y + h / 2.0), String(line[1]), 48, GOLD, 0, 6, 8.0)
-				"sub":
-					MenuArt.text(self, Vector2(640, y + h / 2.0), String(line[1]), 18, Color(PALE, 0.8), 0, 4)
-				"dept":
-					MenuArt.text(self, Vector2(640, y + h / 2.0), String(line[1]), 18, Color(PALE, 0.7), 0, 4)
-				"name":
-					MenuArt.text(self, Vector2(640, y + h / 2.0), String(line[1]), 24, INFO, 0, 5)
-				"small":
-					MenuArt.text(self, Vector2(640, y + h / 2.0), String(line[1]), 14, Color(PALE, 0.8), 0, 3)
-		y += h
-	_draw_button(Vector2(130, 668), "〈 返回", true, 1.0)
+				draw_texture_rect(icon, Rect2(LEFT_X, y - 13, 26, 26), false, Color(1, 1, 1, a))
+		MenuArt.text(self, Vector2(LEFT_X + 40.0, y), String(Journey.ABILITIES[id].hint), 20, Color(INFO, a), -1, TEXT_OUTLINE)

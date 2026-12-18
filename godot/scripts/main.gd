@@ -35,6 +35,7 @@ var level: NightLevel
 var player: Player
 var camera: Camera2D
 var hud: Hud
+var sfx: Sfx
 var boss: StoneGate
 var enemies: Array = []
 var moths: Array = []
@@ -91,7 +92,7 @@ const HURT_DUST_MS := 260.0
 const HURT_DUST_DRIFT := 12.0
 const HURT_SHAKE_PX := 3.0
 const HURT_SHAKE_MS := 140.0
-## 命中火花（assets/fx/hit_spark.png）：{"pos", "at", "rot"}
+## 命中火花（assets/fx/hit_spark.webp）：{"pos", "at", "rot"}
 var sparks: Array = []
 var spark_layer: FxLayer
 const SPARK_MS := 110.0
@@ -109,11 +110,43 @@ var smoke_total := 0
 var shot_dir := ""
 var shots_taken := {}
 var smoke_skip_done := false
+## 送過去之後又倒下、重生回很前面：再送一次（送到頭目區前的燈臺旁，先點亮當重生點）。12/18 三罪最重的第六夜：
+## 第一次送到 4920 正好在小怪巡邏裡，生命上限 60 被打倒，重生回 1300 的燈臺，走到 2800 的蓮花石台（230 高）前停住
+var smoke_reskip_done := false
+var smoke_skip_at := -1.0
+## 自動試玩爬不可破的石台：0 沒在爬；1 第一跳按住；2 快到頂放開；3 二段跳按住（落地回 0）
+var climb_stage := 0
+var climb_block := -1
+var climb_at := 0.0
+var smoke_path := {"respawn_x": [], "climbed": [], "skips": []}
 var smoke_stats := {"max_x": 0.0, "downs": 0, "boss_hits": 0, "kills": 0}
 ## 這一夜的劇情（data/story/night<N>.json）：村民對話、選擇、結局分支
 var story: Dictionary = {}
 var dialogue_box: DialogueBox
+var touch_controls: TouchControls
 var npcs := {}
+## 對話 id → 站在那裡的 NPC id（第一夜兩者一樣；第三夜照劇本 npcs 表的 talk）
+var talk_npc := {}
+## 對話站位（Kai 12/18，TalkSpot）：talk id → {"x", "face", "npc_x", …}
+var talk_spots := {}
+## 等著開始的對話（在空中就等落地、落地後走到站位才開）；開始等的時間
+var talk_pending := ""
+var talk_pending_at := 0.0
+## 沒走到站位放棄後，這段對話什麼時候才能再試（talk id → 毫秒）
+var talk_retry_at := {}
+## 在空中按 E 點燈臺：落地後才點（燈臺 id）
+var lamp_pending := ""
+## 對話站位的紀錄（--talk-check 印 TALK_TRACE）
+var talk_trace: Array = []
+var talk_check := false
+## 自動試玩 --npc-check（七罪 v1 第 4 節）：第三夜打 NPC 的流程跑一次，結束時印 NPC_TRACE
+const NPC_CHECK_ARG := "--npc-check"
+## 對話站位檢查（Kai 12/18）：每段有人的對話，把白貓丟到半空中按 E，要等落地、走到站位、面向 NPC 才開
+const TALK_CHECK_ARG := "--talk-check"
+var npc_check := false
+var npc_trace := {"blocked_hits": 0, "child_events": 0, "notes": []}
+## 開發用 --sins=max 或 --sins=pride:60,wrath:80,sloth:55（規格 6.5 E11）：開場就是這些數值
+const SINS_ARG := "--sins="
 var finale_done := false
 ## 第一夜：霧林外的村莊遠景，往森林深處走就淡掉
 var village_far: Parallax2D
@@ -129,6 +162,11 @@ var tour_lit_lamp := ""
 ## 暫停選單（menus.md 第 2 節）：CanvasLayer 在暫停時照樣處理（PROCESS_MODE_ALWAYS）
 var pause_layer: CanvasLayer
 var pause_menu: MenuScreen
+## 房間（sprint4 整座城地圖的底層）：七夜先包成「一列房間」（RoomMap.from_night），鏡頭照舊是七夜的 legacy 模式
+var rooms: RoomMap
+var room_id := ""
+var map_layer: CanvasLayer
+var map_screen: MapScreen
 var dark_before_pause := Color.WHITE
 var from_title := false
 var fade_from_ms := -1.0
@@ -143,6 +181,10 @@ var pc_closed_now := 0.0
 var pc_frame := 0
 ## 最近一次對話框開著的那一格（一般遊玩那次等對話關掉 90 格、HUD 回來後才叫出）
 var pc_dialogue_frame := -1000
+## 七罪 v1：點燈臺那一刻本夜憤怒已加了多少（之後沒再加才能在燈臺休息）、休息過／看過解除提示的燈臺
+var wrath_gain_at_lamp := 0
+var lamp_rested := {}
+var lamp_hints_shown := {}
 
 
 func _ready() -> void:
@@ -164,7 +206,15 @@ func _ready() -> void:
 			force_death = true
 		elif arg == PAUSE_CHECK_ARG:
 			pause_check = true
+		elif arg == NPC_CHECK_ARG:
+			npc_check = true
+		elif arg == TALK_CHECK_ARG:
+			talk_check = true
+		elif arg.begins_with(SINS_ARG):
+			Sins.apply_preset(arg.substr(SINS_ARG.length()))
 	GameSettings.ensure_loaded()
+	sfx = Sfx.new()
+	add_child(sfx)
 	# 從標題選「繼續旅程」或「新的旅程」進來：標題已經讀好存檔（或清掉），這裡不再自動讀檔
 	from_title = MenuFlow.from_title
 	MenuFlow.from_title = false
@@ -183,6 +233,11 @@ func _ready() -> void:
 				Night.load_night(saved)
 				resumed = true
 	story = Dialogue.story_for(Night.index)
+	# 每夜開始是安全點：罪的等級照數值套用（讀檔已經重算過）
+	Sins.refresh_levels()
+	if smoke_frames >= 0:
+		print("SINS_STATE pride %d wrath %d sloth %d max_health %d" % [Sins.value("pride"), Sins.value("wrath"), Sins.value("sloth"), Sins.max_health()])
+	wrath_gain_at_lamp = Sins.night_gain("wrath", Night.index)
 	_build_background()
 	level = NightLevel.new()
 	add_child(level)
@@ -203,6 +258,7 @@ func _ready() -> void:
 	boss.phase_changed.connect(_on_boss_phase)
 	boss.defeated.connect(_on_boss_defeated)
 	boss.fall_impact.connect(_on_boss_fall_impact)
+	boss.cue.connect(_on_sfx_cue)
 	player = Player.new()
 	player.position = Vector2(Night.HERO_START_X, G - 2.0)
 	if resumed and SaveGame.last_checkpoint > Night.HERO_START_X and SaveGame.last_checkpoint < Night.ARENA_LEFT:
@@ -213,6 +269,7 @@ func _ready() -> void:
 	var plan := BossOutro.resume_plan(Night.index) if resumed else {"outro": false}
 	if plan.outro:
 		player.position.x = float(plan.x)
+	player.health = Sins.max_health()
 	add_child(player)
 	# 光環後半圈在骨架後面（主角的第一個子節點），前半圈在骨架前面（最後一個）
 	ward_back_layer = FxArt.add_layer(player, _draw_ward_back, true)
@@ -226,9 +283,9 @@ func _ready() -> void:
 	ward_glow.visible = false
 	player.add_child(ward_glow)
 	player.hit_window.connect(_on_hit_window)
-	player.swing.connect(func(_step): _passive_fired(passive.action("attack", now)))
-	player.dashed.connect(func(): _passive_fired(passive.action("dash", now)))
-	player.jumped.connect(func(): _passive_fired(passive.action("jump", now)))
+	player.swing.connect(_on_player_swing)
+	player.dashed.connect(_on_player_dashed)
+	player.jumped.connect(_on_player_jumped)
 	passive.set_group(Personality.group())
 	lantern_light = PointLight2D.new()
 	lantern_light.texture = LightTexture.radial()
@@ -245,10 +302,15 @@ func _ready() -> void:
 	add_child(dark)
 	_build_foreground()
 	camera = Camera2D.new()
-	camera.limit_left = 0
-	camera.limit_right = int(Night.WIDTH)
-	camera.limit_top = 0
-	camera.limit_bottom = 720
+	rooms = RoomMap.for_night(Night.index)
+	room_id = rooms.room_at(Vector2(player.global_position.x, G - 32.0)) if player != null else String(rooms.start.room)
+	Explore.see(rooms.area, room_id)
+	# 界線從房間資料來：七夜包成一列房間，整夜同一個鏡頭群組，範圍就是 0..WIDTH × 0..720（和以前一樣）
+	var cam_rect := rooms.camera_bounds(room_id)
+	camera.limit_left = int(cam_rect.position.x)
+	camera.limit_right = int(cam_rect.end.x)
+	camera.limit_top = int(cam_rect.position.y)
+	camera.limit_bottom = int(cam_rect.end.y)
 	camera.position_smoothing_enabled = true
 	camera.position_smoothing_speed = 7.0
 	# 鏡頭拉近 1.2 倍：白貓在 720p 畫面上約 90px 高，接近一般橫向動作遊戲的 1/8 畫面高
@@ -272,13 +334,11 @@ func _ready() -> void:
 	dialogue_box = DialogueBox.new()
 	add_child(dialogue_box)
 	dialogue_box.closed.connect(_on_dialogue_closed)
-	var talks: Dictionary = story.get("talks", {})
-	for id in talks:
-		if talks[id].has("x"):
-			var npc := Npc.new()
-			npc.setup(String(talks[id].get("portrait", "")), float(talks[id].x) + Village.NPC_OFFSET, G)
-			add_child(npc)
-			npcs[id] = npc
+	dialogue_box.sound_requested.connect(_on_sfx_cue)
+	touch_controls = TouchControls.new()
+	add_child(touch_controls)
+	touch_controls.confirm_requested.connect(dialogue_box.press_confirm)
+	_spawn_cast()
 	if plan.outro:
 		_resume_outro()
 
@@ -320,12 +380,12 @@ func _build_background() -> void:
 	sky_rect.size = Vector2(1280, 720)
 	sky.add_child(sky_rect)
 	add_child(sky)
-	# 這一夜有 ChatGPT 畫的遠景（far/night2.jpg 起）就用，不然霧林遠景染這一夜的色調
-	var own_far := "res://assets/environment/far/night%d.jpg" % (Night.index + 1)
+	# 這一夜有 ChatGPT 畫的遠景（far/night2.webp 起）就用，不然霧林遠景染這一夜的色調
+	var own_far := "res://assets/environment/far/night%d.webp" % (Night.index + 1)
 	if ResourceLoader.exists(own_far):
 		_add_layer(own_far, 0.15, -20, 1.0)
 	else:
-		_add_layer("res://assets/environment/far.png", 0.15, -20, 1.0, Night.color("far_tint"))
+		_add_layer("res://assets/environment/far.webp", 0.15, -20, 1.0, Night.color("far_tint"))
 	if Night.index == 0 and ResourceLoader.exists(VILLAGE_FAR):
 		village_far = _add_layer(VILLAGE_FAR, 0.15, -20, 1.0, Color(0.92, 0.95, 0.97))
 		_build_village()
@@ -339,7 +399,7 @@ func _build_background() -> void:
 			return
 	var trunks := PropScatter.read_set(PROPS_DIR, "trunk")
 	if trunks.is_empty():
-		_add_layer("res://assets/environment/mid.png", 0.4, -19, 0.92, Night.color("mid_tint"))
+		_add_layer("res://assets/environment/mid.webp", 0.4, -19, 0.92, Night.color("mid_tint"))
 	else:
 		# 樹幹組到了：散放取代整張中景，前後兩排深淺不同，看起來有深度
 		# ChatGPT 的樹幹偏亮偏綠，乘上霧林的深藍綠，壓到和舊中景差不多的亮度；後排較淡像隔著霧
@@ -350,7 +410,7 @@ func _build_background() -> void:
 func _build_foreground() -> void:
 	var clumps := PropScatter.read_set(PROPS_DIR, "clump")
 	if clumps.is_empty():
-		var fg := _add_layer("res://assets/environment/fg.png", 1.2, 40, 0.55, Night.color("mid_tint"))
+		var fg := _add_layer("res://assets/environment/fg.webp", 1.2, 40, 0.55, Night.color("mid_tint"))
 		fg.light_mask = 0
 	else:
 		# 前景草叢樹根：稀疏、很暗，只在畫面底邊露一點，不擋主角
@@ -358,7 +418,7 @@ func _build_foreground() -> void:
 		fg.light_mask = 0
 
 
-const VILLAGE_FAR := "res://assets/environment/far/night1-village.jpg"
+const VILLAGE_FAR := "res://assets/environment/far/night1-village.webp"
 const VILLAGE_DIR := "res://assets/environment/props/village"
 ## 第一夜開頭的村莊：ChatGPT 畫的房子、水井、曬衣繩…照位置擺在地面上（x, 零件, 畫出來的高度）
 
@@ -436,9 +496,11 @@ func _physics_process(delta: float) -> void:
 	var delta_ms := delta * 1000.0
 	var frozen := hitstop.advance(delta_ms)
 	now = hitstop.clock_ms
+	EventLog.night_ms = now
 	# 對話框打開時 HUD 收起技能欄、提示、字幕（對話時本來就不能用技能）
 	hud.dialogue_open = dialogue_box.is_open()
 	hud.dialogue_top = dialogue_box.top
+	_update_touch_mode()
 	if smoke_frames >= 0:
 		smoke_frames -= 1
 		# 上一格遊戲世界裡（主角爪擊、星火、舉燈）夜殼有沒有長出來或碎掉
@@ -457,11 +519,22 @@ func _physics_process(delta: float) -> void:
 				print("DEATH_TRACE ", "ok" if death_trace_ok(death_trace) else "bad", " ", death_trace)
 			if pause_check:
 				print("PAUSE_TRACE ", "ok" if pause_trace_ok(pause_trace) else "bad", " ", pause_trace)
+			if npc_check:
+				_print_npc_trace()
+			if talk_check:
+				_print_talk_trace()
+			print("SMOKE_PATH downs ", smoke_stats.downs, " respawn_x ", smoke_path.respawn_x, " skips ", smoke_path.skips,
+				" climbed ", smoke_path.climbed)
+			print("ROOM_TRACE area %s rooms %d seen %d now %s" % [rooms.area, rooms.rooms.size(), Explore.seen(rooms.area).size(), room_id])
 			print("SMOKE_OK player at ", player.global_position, " health ", player.health,
 				" max_x ", smoke_stats.max_x, " downs ", smoke_stats.downs, " dolls_down ", killed,
 				" boss ", boss.brain.mode, " boss_hp ", boss.brain.health, " finished ", finished)
 			get_tree().quit(0)
 			return
+	# 頭上的「…」：對話中（和走去站位時）收起來
+	var hide_marks := dialogue_box.is_open() or talk_pending != ""
+	for nid in npcs:
+		npcs[nid].hide_mark = hide_marks
 	if dialogue_box.is_open():
 		dialogue_box.step(now)
 		hud.tick(now)
@@ -505,6 +578,7 @@ func _physics_process(delta: float) -> void:
 
 func _update_world(delta_ms: float) -> void:
 	var p := player.global_position
+	_track_room(p)
 	# 掉進坑：扣血，回到起跳那一側（最後站在地面上的那一段）站得住的地方
 	if p.y > 720.0 + 120.0:
 		player.global_position = Vector2(Traversal.pit_return_x(player.last_safe_x, player.last_ground_x, Night.GROUND_SEGMENTS, Night.BLOCKS, Night.QUICKSAND, Night.THORN_ROWS), G - 4.0)
@@ -518,11 +592,15 @@ func _update_world(delta_ms: float) -> void:
 	# 重生後 350 ms 內不開對話、不吃 E、不放星火（QA3-05）
 	if not locked:
 		_check_talks(p.x)
+		if not dialogue_box.is_open() and not arena_locked and talk_pending == "":
+			_check_triggers(p.x)
+	_update_talk_pending()
 	_check_lamps(p.x, locked)
 	_check_thorns(p)
 	_update_traversal(delta_ms)
 	_update_enemies(delta_ms)
 	_update_moths(delta_ms)
+	_update_npcs(delta_ms)
 	_update_starfires(delta_ms)
 	# 頭目戰中倒下：舊的頭目停在原地，等鏡頭平移完重建（A5）
 	if boss_rebuild_at < 0.0:
@@ -561,7 +639,7 @@ func _update_presentation() -> void:
 	hud.energy_ratio = player.energy / float(Tuning.ACTION.max_energy)
 	hud.skills = [
 		{"key": "X", "name": "爪擊", "icon": "claw", "cd": 0.0, "usable": true},
-		{"key": "C", "name": "星火", "icon": "star", "cd": (next_starfire_at - now) / Tuning.FEEL.starfire_cooldown_ms, "usable": player.energy >= Tuning.FEEL.starfire_cost},
+		{"key": "C", "name": "星火", "icon": "star", "cd": (next_starfire_at - now) / (Tuning.FEEL.starfire_cooldown_ms * Sins.starfire_cooldown_mult()), "usable": player.energy >= Sins.starfire_cost()},
 		{"key": "Shift", "name": "閃避", "icon": "dash", "cd": (player.dash_ready_at - now) / Tuning.FEEL.dash_cooldown_ms, "usable": true},
 		{"key": "V", "name": "舉燈", "icon": "lantern", "cd": 0.0, "usable": player.energy > 0.0},
 	]
@@ -599,20 +677,98 @@ func _check_hints(x: float) -> void:
 		var hint: Dictionary = Night.TUTORIAL_HINTS[i]
 		if not shown_hints.has(i) and x >= hint.x:
 			shown_hints[i] = true
-			hud.show_hint(hint.text, now)
+			var text := String(hint.text)
+			if _touch_enabled():
+				text = TouchControls.touch_hint_text(text)
+			hud.show_hint(text, now)
+
+
+func _touch_enabled() -> bool:
+	return touch_controls != null and touch_controls.is_enabled()
+
+
+## 依遊戲狀態切換觸控按鍵群：一般遊玩、對話選項、結局繼續；暫停、倒下與轉場時收起。
+func _update_touch_mode() -> void:
+	if touch_controls == null:
+		return
+	var touch := touch_controls.is_enabled()
+	hud.touch_mode = touch
+	dialogue_box.touch_prompt = touch
+	var wanted := "game"
+	if fade_from_ms >= 0.0:
+		wanted = "hidden"
+	if dialogue_box.is_open():
+		wanted = "dialogue"
+	elif finished:
+		wanted = "ending"
+	elif player.dying:
+		wanted = "hidden"
+	touch_controls.set_mode(wanted)
 
 
 ## 走到村民面前就開始對話（每段只說一次）
+## 走到對話點（或在 NPC 前按 E）：記成「等著開始」，由 _update_talk_pending 等落地、走到站位才真的打開（Kai 12/18）
 func _check_talks(x: float) -> void:
+	if talk_pending != "":
+		return
 	var talks: Dictionary = story.get("talks", {})
+	var pressed := Input.is_action_just_pressed("interact")
 	for id in talks:
 		var t: Dictionary = talks[id]
-		if not t.has("x") or Story.has(_talk_flag(id)) or x < float(t.x):
+		if not t.has("x") or Story.has(_talk_flag(id)) or now < float(talk_retry_at.get(id, -1.0)):
 			continue
-		Story.set_flag(_talk_flag(id))
-		player.velocity.x = 0.0
-		_open_dialogue(Dialogue.new(id, t))
+		# 這段對話的人被打跑了（這一夜不再出現）：不開
+		if talk_npc.has(id) and not npcs.has(talk_npc[id]):
+			continue
+		var spot: Dictionary = talk_spots.get(id, {})
+		# 有人的對話一定要有站位：找不到站得住的地方就不開始（測試保證七夜都有）
+		if talk_npc.has(id) and spot.is_empty():
+			continue
+		if x >= TalkSpot.trigger_x(float(t.x), spot) or (pressed and TalkSpot.in_reach(x, spot)):
+			talk_pending = String(id)
+			talk_pending_at = now
+			return
+
+
+## 等著開始的對話：在空中就等落地；落地後自己走到站位、面向 NPC，才寫旗標、打開對話框。
+## 走太久（被擋住、被打退）就放棄，過一陣子再試（走不到就不開始）
+func _update_talk_pending() -> void:
+	if talk_pending == "":
 		return
+	var id := talk_pending
+	var spot: Dictionary = talk_spots.get(id, {})
+	if player.dying or (talk_npc.has(id) and not npcs.has(talk_npc[id])):
+		_drop_talk_pending(false)
+		return
+	if now - talk_pending_at > float(Tuning.TALK.walk_timeout_ms):
+		_drop_talk_pending(true)
+		return
+	if not player.is_on_floor():
+		player.auto_walk_x = NAN
+		return
+	if not spot.is_empty():
+		var sx := float(spot.x)
+		if absf(player.global_position.x - sx) > float(Tuning.TALK.arrive_px) * 2.0:
+			player.auto_walk_x = sx
+			return
+		player.global_position.x = sx
+		player.facing = int(spot.face)
+	player.auto_walk_x = NAN
+	player.velocity.x = 0.0
+	talk_pending = ""
+	Story.set_flag(_talk_flag(id))
+	if talk_check:
+		_record_talk(id, spot)
+	_open_dialogue(Dialogue.new(id, story.talks[id]))
+
+
+func _drop_talk_pending(retry: bool) -> void:
+	if retry:
+		talk_retry_at[talk_pending] = now + float(Tuning.TALK.retry_ms)
+		if talk_check:
+			talk_trace.append("%s 沒走到站位" % talk_pending)
+	talk_pending = ""
+	player.auto_walk_x = NAN
 
 
 func _talk_flag(id: String) -> String:
@@ -620,11 +776,75 @@ func _talk_flag(id: String) -> String:
 
 
 func _on_dialogue_closed(id: String) -> void:
-	if npcs.has(id):
-		npcs[id].talked = true
+	var who := String(talk_npc.get(id, id))
+	if npcs.has(who):
+		npcs[who].talked = true
 	if id == "finale":
 		finale_done = true
 		_finish_night()
+		return
+	# 安全點（七罪 v1）：對話關閉時（不在頭目戰裡）才換罪的等級、套用效果
+	if not arena_locked:
+		_apply_sins_safe_point()
+
+
+## 安全點：照數值換等級、套用效果（上限變低就把生命壓到上限；變高不補血，到燈臺才補滿），顯示說書人的句子
+func _apply_sins_safe_point() -> void:
+	var changes := Sins.refresh_levels()
+	player.health = mini(player.health, Sins.max_health())
+	var lines := _sin_change_lines(changes)
+	if not lines.is_empty():
+		hud.say(lines, now)
+
+
+func _sin_change_lines(changes: Array) -> Array:
+	var out := []
+	for c in changes:
+		out += Sins.change_lines(c)
+	return out
+
+
+## 2 級起在燈臺按 E：燈座多一行解除的提示（每座燈臺一次）
+func _lamp_sin_hints(lamp_id: String) -> Array:
+	if lamp_hints_shown.has(lamp_id):
+		return []
+	var out := []
+	for sk in ["pride", "wrath", "sloth"]:
+		if Sins.level(sk) >= 2 and Sins.lamp_hint(sk) != "":
+			out.append(Sins.lamp_hint(sk))
+	if not out.is_empty():
+		lamp_hints_shown[lamp_id] = true
+	return out
+
+
+## 憤怒專用的燈臺休息：憤怒 ≥ 25、點燈後沒有再加憤怒、這座燈臺還沒休息過
+func _lamp_rest(lamp_id: String) -> Array:
+	var rest: Dictionary = Sins.rules.get("lamp_rest", {})
+	var sk := String(rest.get("sin", "wrath"))
+	if lamp_rested.has(lamp_id) or Sins.value(sk) < int(rest.get("min_value", 25)):
+		return []
+	if Sins.night_gain(sk, Night.index) != wrath_gain_at_lamp:
+		return []
+	lamp_rested[lamp_id] = true
+	var ev := {"key": "n%d_lamprest_%s" % [Night.index + 1, lamp_id.replace("-", "_")], "type": "lamp_rest",
+		"scene": "n%d_lamp" % (Night.index + 1), "target": lamp_id, "action": "rest", "remedy": {sk: -int(rest.get("amount", -10))}}
+	if not EventLog.dispatch(ev).get("recorded", false):
+		return []
+	var line := String(Sins.rules.get("lines", {}).get(sk, {}).get("lamp_rest", ""))
+	return [line] if line != "" else []
+
+
+## 每夜結算多的句子：哪一罪本夜加過分、有沒有補救
+func _sin_summary_lines() -> Array:
+	var out := []
+	var tpl: Dictionary = Sins.rules.get("summary", {})
+	var ord := String(Night.def.get("ordinal", ""))
+	for sk in ["pride", "wrath", "sloth"]:
+		if Sins.gained_on(sk, Night.index) and tpl.has(sk):
+			out.append(String(tpl[sk]).replace("{night}", ord).replace("{promised}", str(EventLog.count_tonight("promise"))).replace("{kept}", str(EventLog.count_tonight("promise_kept"))))
+	if EventLog.count_tonight("remedy") > 0 and tpl.has("remedy"):
+		out.append(String(tpl.remedy))
+	return out
 
 
 func _new_journey() -> void:
@@ -636,6 +856,46 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("pause") and not event.is_echo():
 		if _open_pause():
 			get_viewport().set_input_as_handled()
+	# Tab、M、手把 Back：地圖（和暫停一樣把世界停住）
+	elif event.is_action_pressed("map") and not event.is_echo():
+		if _open_map():
+			get_viewport().set_input_as_handled()
+
+
+## ---- 房間、地圖 ----
+
+## 主角身體中間在哪一間房：換了就記進探索（存檔第 3 版）。七夜整夜同一個鏡頭群組，換房不動鏡頭
+func _track_room(p: Vector2) -> void:
+	if rooms == null:
+		return
+	var id := rooms.room_at(Vector2(p.x, minf(p.y, G) - 32.0), room_id)
+	if id != "" and id != room_id:
+		room_id = id
+		Explore.see(rooms.area, id)
+
+
+func _open_map() -> bool:
+	if rooms == null or not MenuFlow.can_pause(_pause_ctx()) or dialogue_box.is_open() or player.dying:
+		return false
+	if map_layer == null:
+		map_layer = CanvasLayer.new()
+		map_layer.layer = 20
+		map_layer.process_mode = Node.PROCESS_MODE_ALWAYS
+		add_child(map_layer)
+		map_screen = MapScreen.new()
+		map_layer.add_child(map_screen)
+		map_screen.closed.connect(_on_map_closed)
+	map_screen.open_map(rooms, room_id, player.global_position)
+	get_tree().paused = true
+	hud.set_gear_shown(false)
+	return true
+
+
+func _on_map_closed() -> void:
+	get_tree().paused = false
+	for action in MenuFlow.RESUME_GUARD_ACTIONS + ["map"]:
+		Input.action_release(action)
+	hud.set_gear_shown(MenuFlow.gear_shown(_pause_ctx()))
 
 
 ## ---- 暫停選單 ----
@@ -661,6 +921,7 @@ func _open_pause() -> bool:
 		pause_menu.closed.connect(_on_pause_closed)
 		pause_menu.chosen.connect(_on_pause_chosen)
 		pause_menu.page_changed.connect(_on_pause_page)
+		pause_menu.sound_requested.connect(_on_sfx_cue)
 	pause_menu.setup_pause("%s・%s" % [Night.def.ordinal, Night.def.area], Night.index, checkpoint_x)
 	get_tree().paused = true
 	dark_before_pause = dark.color
@@ -670,6 +931,8 @@ func _open_pause() -> bool:
 	# 對話框先收起來（面板和暫停的標題牌疊在一起很亂）；對話停在同一句、同一個選項，關掉暫停後原樣出現
 	dialogue_box.visible = false
 	hud.set_gear_shown(false)
+	touch_controls.set_mode("hidden")
+	sfx.play("menu")
 	return true
 
 
@@ -686,6 +949,7 @@ func _on_pause_closed() -> void:
 	hud.set_dim(1.0)
 	hud.set_texts_hidden(false)
 	dialogue_box.visible = true
+	_update_touch_mode()
 	for action in MenuFlow.RESUME_GUARD_ACTIONS:
 		Input.action_release(action)
 	dialogue_box.swallow_held()
@@ -873,21 +1137,41 @@ func _actions_locked() -> bool:
 func _check_lamps(x: float, locked: bool = false) -> void:
 	for stand in Night.LAMP_STANDS:
 		if absf(x - stand.x) > 70.0:
+			if lamp_pending == String(stand.id):
+				lamp_pending = ""
 			continue
+		# 燈臺要站在地上才點（Kai 12/18）：在空中按 E 記下來，落地再點
+		var want := Input.is_action_just_pressed("interact") and not locked
+		if want and not player.is_on_floor():
+			lamp_pending = String(stand.id)
+			want = false
+		elif lamp_pending == String(stand.id) and player.is_on_floor() and not locked:
+			lamp_pending = ""
+			want = true
 		if not level.lit_lamps.has(stand.id):
-			hud.show_hint("E 點亮燈臺", now, 300.0)
-			if Input.is_action_just_pressed("interact") and not locked:
+			hud.show_hint("互動　・　點亮燈臺" if _touch_enabled() else "E 點亮燈臺", now, 300.0)
+			if want:
 				level.light_lamp(stand.id)
+				sfx.play("lamp")
 				checkpoint_x = stand.x
 				SaveGame.save(Night.index, SaveGame.PATH, checkpoint_x)
 				_passive_fired(passive.feed("lamp", now))
-				player.health = Tuning.ACTION.max_health
+				wrath_gain_at_lamp = Sins.night_gain("wrath", Night.index)
+				var changes := Sins.refresh_levels()
+				player.health = Sins.max_health()
 				player.energy = Tuning.ACTION.max_energy
 				hud.show_banner(stand.name, now)
-				hud.say(stand.lines, now)
-		elif Input.is_action_just_pressed("interact") and not locked:
-			player.health = Tuning.ACTION.max_health
-			hud.advance_dialogue(now)
+				hud.say(stand.lines + _sin_change_lines(changes) + _lamp_sin_hints(String(stand.id)), now)
+		elif want:
+			sfx.play("recover")
+			var rest := _lamp_rest(String(stand.id))
+			var changes := Sins.refresh_levels()
+			player.health = Sins.max_health()
+			var extra := rest + _sin_change_lines(changes) + _lamp_sin_hints(String(stand.id))
+			if extra.is_empty():
+				hud.advance_dialogue(now)
+			else:
+				hud.say(extra, now)
 
 
 func _check_thorns(p: Vector2) -> void:
@@ -913,8 +1197,11 @@ func _update_enemies(delta_ms: float) -> void:
 			doll.shell_progress = result.progress
 			if result.broke:
 				hud.show_banner("夜殼碎了", now, 1200.0)
+				sfx.play("shellBreak")
 		for event in doll.tick(now, delta_ms, player):
-			if event.type == "strike":
+			if event.type == "telegraph":
+				sfx.play("telegraph")
+			elif event.type == "strike":
 				var dx: float = player.global_position.x - doll.position.x
 				var in_front: bool = signf(dx) == float(event.direction) or absf(dx) < 20.0
 				var same_floor := absf(player.global_position.y - doll.position.y) < 150.0
@@ -948,9 +1235,30 @@ func _update_boss(delta_ms: float) -> void:
 		var lit := player.raised and player.lantern_point().distance_to(boss.heart_point()) <= raised_radius + 40.0
 		boss.expose(lit, delta_ms, now)
 	boss.tick(now, delta_ms, player)
-	if boss_fall_done_at > 0.0 and now >= boss_fall_done_at:
+	# 結尾對話也要白貓站在地上才開（Kai 12/18）
+	if boss_fall_done_at > 0.0 and now >= boss_fall_done_at and player.is_on_floor():
 		boss_fall_done_at = -1.0
 		_after_boss_fall()
+
+
+func _on_sfx_cue(id: String) -> void:
+	if sfx != null:
+		sfx.play(id)
+
+
+func _on_player_swing(step: int) -> void:
+	_passive_fired(passive.action("attack", now))
+	sfx.play("swing", 1.2 if Combo.is_finisher(step) else 1.0)
+
+
+func _on_player_dashed() -> void:
+	_passive_fired(passive.action("dash", now))
+	sfx.play("dash")
+
+
+func _on_player_jumped() -> void:
+	_passive_fired(passive.action("jump", now))
+	sfx.play("jump")
 
 
 func _on_hit_window(step: int) -> void:
@@ -972,6 +1280,7 @@ func _on_hit_window(step: int) -> void:
 			moth.damage(damage, now)
 			_spark(box, moth.hurt_box())
 			landed = true
+	_strike_npcs(box)
 	if boss.active() and boss.hurt_box().intersects(box):
 		var result := boss.take_hit(damage, now)
 		if result.dealt > 0:
@@ -980,6 +1289,7 @@ func _on_hit_window(step: int) -> void:
 		if result.blocked_by_shell:
 			hud.show_banner("打不動　・　舉燈照門心的夜殼", now, 1200.0)
 	if landed:
+		sfx.play("finisher" if finisher else "hit")
 		player.energy = minf(Tuning.ACTION.max_energy, player.energy + 6.0)
 		var heavy := finisher or strike > 1.0
 		hitstop.request(Tuning.FEEL.finisher_hit_stop_ms if heavy else Tuning.FEEL.hit_stop_ms)
@@ -1021,10 +1331,13 @@ func _draw_sparks(layer: CanvasItem) -> void:
 
 
 func _try_starfire() -> void:
-	if now < next_starfire_at or player.energy < Tuning.FEEL.starfire_cost:
+	# 憤怒（七罪 v1）：星火消耗 20／25／33、3 級冷卻 ×1.5（和瞬息本能的 ×0.5 相乘）
+	var cost := Sins.starfire_cost()
+	if now < next_starfire_at or player.energy < cost:
 		return
-	player.energy -= Tuning.FEEL.starfire_cost
-	next_starfire_at = now + Tuning.FEEL.starfire_cooldown_ms * passive.cooldown_mult(now)
+	player.energy -= cost
+	next_starfire_at = now + Tuning.FEEL.starfire_cooldown_ms * Sins.starfire_cooldown_mult() * passive.cooldown_mult(now)
+	sfx.play("shard", 0.7)
 	_passive_fired(passive.action("starfire", now))
 	starfires_fired += 1
 	var shot := Starfire.new()
@@ -1053,6 +1366,8 @@ func _update_starfires(delta_ms: float) -> void:
 				moth.damage(Tuning.FEEL.starfire_damage, now)
 				_spark(box, moth.hurt_box())
 				hit = true
+		if not hit and _strike_npcs(box):
+			hit = true
 		if not hit and boss.active() and boss.hurt_box().intersects(box):
 			if boss.take_hit(Tuning.FEEL.starfire_damage, now).dealt > 0:
 				_spark(box, boss.hurt_box())
@@ -1089,6 +1404,7 @@ func _hurt_player(amount: int, from_x: float, ignore_invulnerable: bool = false,
 		return false
 	if not player.hurt(int(taken.amount), from_x, now, ignore_invulnerable, taken.knockback):
 		return false
+	sfx.play("fall" if is_nan(from_x) else "hurt")
 	_passive_fired(passive.feed("hurt", now))
 	var heavy := amount >= int(Tuning.FEEL.heavy_hurt_damage)
 	hitstop.request(Tuning.FEEL.heavy_hurt_hit_stop_ms if heavy else Tuning.FEEL.hurt_hit_stop_ms)
@@ -1212,6 +1528,7 @@ func _on_boss_phase(phase: int) -> void:
 
 func _on_boss_defeated() -> void:
 	# 倒下當下就存勝利：崩落動畫和結尾對話途中關掉遊戲也不會丟掉（任務 #14）
+	sfx.play("bossDown")
 	BossOutro.save_victory(Night.index, Night.count())
 	arena_locked = false
 	level.lock_arena(false)
@@ -1246,18 +1563,22 @@ func _finish_night() -> void:
 	var ending: Array = Night.BOSS_LINES.ending.duplicate()
 	if not story.is_empty():
 		ending = Dialogue.summary_lines(story) + ending
+	ending = _sin_summary_lines() + ending
 	# 能力在頭目倒下時已經給了（存勝利那一刻），這裡只顯示
 	var reward := BossOutro.reward_of(Night.index)
 	if reward != "":
 		ending.append("獲得能力　" + Journey.ABILITIES[reward].hint)
+		sfx.play("ability")
 	hud.say(ending, now)
 	# 結尾走完：記下本夜完成、存成下一夜（含剛剛的選擇旗標、人格分數）
 	BossOutro.save_finished(Night.index, Night.count())
 	if Night.index < Night.count() - 1:
 		var next: Dictionary = Night.all[Night.index + 1]
-		hud.show_center("%s　完\n\n按 Space 前往%s「%s」" % [Night.def.ordinal, next.ordinal, next.area])
+		var next_prompt := "點右下「繼續」" if _touch_enabled() else "按 Space"
+		hud.show_center("%s　完\n\n%s前往%s「%s」" % [Night.def.ordinal, next_prompt, next.ordinal, next.area])
 	else:
-		hud.show_center("%s　完\n\n千夜旅人走完了七夜　・　按 Space 回到標題" % Night.def.ordinal)
+		var title_prompt := "點右下「繼續」回到標題" if _touch_enabled() else "按 Space 回到標題"
+		hud.show_center("%s　完\n\n千夜旅人走完了七夜　・　%s" % [Night.def.ordinal, title_prompt])
 
 
 func _on_player_down() -> void:
@@ -1309,10 +1630,13 @@ const DEATH_BANNER := "燈火熄了……"
 ## 1500 ms：在燈臺前重生（A5）。頭目戰中倒下：競技場先解鎖，頭目等鏡頭平移完再重建
 func _respawn_now() -> void:
 	respawn_cam_from = camera.get_screen_center_position()
+	if smoke_total > 0:
+		smoke_path.respawn_x.append(int(_safe_x(checkpoint_x)))
 	if arena_locked:
 		arena_locked = false
 		level.lock_arena(false)
 		boss_rebuild_at = PlayerDeath.boss_rebuild_at(now)
+	Sins.refresh_levels()
 	player.respawn(_safe_x(checkpoint_x), now)
 	respawned_at = now
 	# 保險：空中倒下等很久時也一樣，重生那一刻「燈火熄了……」一定已經收起來（QA3-11）
@@ -1336,6 +1660,7 @@ func _rebuild_boss() -> void:
 	boss.phase_changed.connect(_on_boss_phase)
 	boss.defeated.connect(_on_boss_defeated)
 	boss.fall_impact.connect(_on_boss_fall_impact)
+	boss.cue.connect(_on_sfx_cue)
 	_shell_was = false
 	death_trace.rebuilt = boss.brain.mode
 	camera.limit_left = 0
@@ -1438,6 +1763,9 @@ static func player_damage_blocked(dying: bool, at: float, respawned: float) -> b
 ## 只在帶 --smoke-frames 參數時啟用。
 func _autopilot(frame: int) -> void:
 	for action in ["jump", "attack", "starfire", "dash", "interact"]:
+		# 爬石台時跳躍鍵要按住（每格放開會觸發「放開削減」，跳不到一半高）
+		if action == "jump" and (climb_stage == 1 or climb_stage == 3):
+			continue
 		Input.action_release(action)
 	if terrain_tour:
 		_terrain_tour(frame)
@@ -1450,13 +1778,23 @@ func _autopilot(frame: int) -> void:
 	if force_death:
 		_death_autopilot(frame)
 		return
+	if npc_check:
+		_npc_autopilot(frame)
+		return
+	if talk_check:
+		_talk_autopilot(frame)
+		return
+	# 對話只認 Enter（Kai 12/18）：自動試玩直接叫對話框「按一下 Enter」（原本每 20 格按 E）
+	if dialogue_box.is_open() and frame % 20 == 0:
+		dialogue_box.press_confirm()
 	Input.action_press("move_right")
 	var near_gap := x > 2450.0 and x < 3300.0
 	if near_gap:
 		Input.action_press("raise_lantern")
 	else:
 		Input.action_release("raise_lantern")
-	if frame % 37 == 0 or (near_gap and player.is_on_floor() and x > 2600.0):
+	_autopilot_climb(x)
+	if climb_stage == 0 and (frame % 37 == 0 or (near_gap and player.is_on_floor() and x > 2600.0)):
 		Input.action_press("jump")
 	if frame % 9 == 0:
 		Input.action_press("attack")
@@ -1490,8 +1828,16 @@ func _autopilot(frame: int) -> void:
 	# 送過去等於白送；第四夜大缺口前常在倒下中，之前在這一格送過去又被重生拉回來，頭目戰沒跑到）
 	if not smoke_skip_done and frame >= smoke_total / 3 and not player.dying:
 		smoke_skip_done = true
+		smoke_skip_at = now
 		if x < Night.ARENA_LEFT:
 			player.global_position = Vector2(Night.ARENA_LEFT - 200.0, G - 4.0)
+			smoke_path.skips.append(int(Night.ARENA_LEFT - 200.0))
+	elif smoke_skip_done and not smoke_reskip_done and player.respawned_at > smoke_skip_at and not player.dying \
+			and now - player.respawned_at > Tuning.FEEL.respawn_invulnerable_ms and x < Night.ARENA_LEFT - 600.0:
+		smoke_reskip_done = true
+		var to := smoke_reskip_x(Night.LAMP_STANDS, Night.ARENA_LEFT)
+		player.global_position = Vector2(_safe_x(to), G - 4.0)
+		smoke_path.skips.append(int(to))
 	if boss.active():
 		Input.action_release("move_right")
 		if boss.brain.shell_intact:
@@ -1508,6 +1854,61 @@ func _autopilot(frame: int) -> void:
 			smoke_stats["boss_hits"] += 1
 
 
+## 第二次送到哪：頭目區左邊 900 以內有燈臺就送到燈臺左邊 40（走過去會點亮、之後倒下重生在這裡），沒有就頭目區前 200
+static func smoke_reskip_x(lamps: Array, arena_left: float) -> float:
+	var best := -1.0
+	for stand in lamps:
+		var lx := float(stand.x)
+		if lx < arena_left and lx > arena_left - 900.0 and lx > best:
+			best = lx
+	return best - 40.0 if best > 0.0 else arena_left - 200.0
+
+
+## 前面 90 px 內有不可破的石台，而且站在地上：按住跳、快到頂放開、再按二段跳，按住到落地。
+## 照設計規格懶惰只影響地面走速，不影響跳躍高度；單跳約 142、二段跳再 113，合計約 255，過得了 230 的蓮花石台
+func _autopilot_climb(x: float) -> void:
+	match climb_stage:
+		0:
+			var i := block_ahead(Night.BLOCKS, level.broken_blocks, x, 90.0)
+			if i >= 0 and player.is_on_floor():
+				climb_stage = 1
+				climb_block = i
+				climb_at = now
+				Input.action_press("jump")
+		1:
+			if not player.is_on_floor() and player.velocity.y > -60.0:
+				Input.action_release("jump")
+				climb_stage = 2
+			elif player.is_on_floor() and now - climb_at > 250.0:
+				# 這一下沒跳起來（上一格剛好按著跳）：放開，下一格重來
+				Input.action_release("jump")
+				climb_stage = 0
+		2:
+			Input.action_press("jump")
+			climb_stage = 3
+		3:
+			if player.is_on_floor():
+				var b: Dictionary = Night.BLOCKS[climb_block]
+				if x > float(b.x) and not smoke_path.climbed.has(int(b.x)):
+					smoke_path.climbed.append(int(b.x))
+				climb_stage = 0
+				climb_block = -1
+
+
+## 前面 reach 以內第一個不可破的石台的索引，沒有回傳 -1（純計算，測試用）
+static func block_ahead(blocks: Array, broken: Variant, x: float, reach: float) -> int:
+	for i in blocks.size():
+		var b: Dictionary = blocks[i]
+		var dx := float(b.x) - x
+		if dx < 0.0 or dx > reach:
+			continue
+		# 裂牆照舊靠閃避撞碎（自動試玩每 200 格閃避一次），不爬
+		if bool(b.get("breakable", false)):
+			continue
+		return i
+	return -1
+
+
 ## 自動試玩 --force-death（主角死亡重生的檢查跑）：
 ## 40 格送到起點右邊 500 px 的地面，60 格在地上倒下（截圖 death_600、death_1200、respawn_300）；
 ## 重生那一刻把一隻小怪擺到主角旁邊 40 px，3 秒無敵要擋得住它的出手和碰撞；
@@ -1522,7 +1923,7 @@ func _death_autopilot(frame: int) -> void:
 	# 村民對話：每 6 格按一下確認鍵走完（對話開著時世界和死亡時間表都不走）
 	if dialogue_box.is_open():
 		if frame % 6 == 0:
-			Input.action_press("interact")
+			dialogue_box.press_confirm()
 		return
 	_lock_probe_press()
 	match death_stage:
@@ -1635,6 +2036,12 @@ func _process(_delta: float) -> void:
 	var frame := smoke_total - smoke_frames
 	if terrain_tour:
 		_terrain_tour_shot(frame)
+		return
+	if npc_check:
+		_npc_check_shot(frame)
+		return
+	if talk_check:
+		_talk_check_shot(frame)
 		return
 	# 夜殼藍光：頭目的夜殼長出來一下子（150 毫秒）後另外存一張 nightshell.png，檢查頭目條的藍光看得到、沒過曝（驗收 P3）
 	if _nightshell_in_view():
@@ -1833,6 +2240,7 @@ func _update_traversal(delta_ms: float) -> void:
 		var front := p.x + player.facing * 15.0
 		if Traversal.puppet_breaks_wall(player.is_dashing(now), Journey.has("puppetThrust"), front, face, player.facing):
 			level.break_block(i)
+			sfx.play("wallBreak")
 			hitstop.request(70.0)
 			hud.show_banner("裂牆碎了", now, 1200.0)
 		elif absf(front - face) < 30.0 and not Journey.has("puppetThrust"):
@@ -1842,6 +2250,7 @@ func _update_traversal(delta_ms: float) -> void:
 		var hook = Traversal.nearest_ink_hook(Night.HOOKS, p.x, p.y - 40.0, Journey.has("inkLine"))
 		if hook != null:
 			player.velocity = Traversal.ink_line_launch(p + Vector2(0, -40), hook)
+			sfx.play("zip")
 			player.air_dash_used = false
 			player.fling_until = now + 380.0
 			level.flash_hook(Night.HOOKS.find(hook))
@@ -1899,7 +2308,7 @@ func _terrain_tour(frame: int) -> void:
 		tour_stops = _tour_stops()
 	var i := frame / TOUR_STEP_FRAMES
 	if dialogue_box.is_open() and frame % 6 == 0:
-		Input.action_press("interact")
+		dialogue_box.press_confirm()
 	if i >= tour_stops.size():
 		return
 	var stop: Array = tour_stops[i]
@@ -1985,3 +2394,308 @@ func _passive_fired(triggered: bool) -> void:
 
 func _passive_label(what: String) -> String:
 	return ("%s　・　%s" % [passive.trigger_text(), what]) if Personality.unlocked() else "星光%s" % what
+
+
+# ───────────── NPC（七罪 v1 第 4 節）：站位、被打、逃走 ─────────────
+
+## 劇本裡的人站到關卡上：npcs 表（第三夜起）或舊的「每段對話站一位」（第一夜）。被打跑的人這一夜不出現
+func _spawn_cast() -> void:
+	DialogueBox.portrait_aliases = Dialogue.portrait_aliases(story)
+	NpcState.define_cast(story.get("npcs", {}))
+	for spot in Dialogue.cast_spots(story):
+		var nid := String(spot.id)
+		if String(spot.talk) != "":
+			talk_npc[String(spot.talk)] = nid
+		if not NpcState.present(nid, Night.index):
+			continue
+		var npc := Npc.new()
+		npc.setup(nid, float(spot.x), G, String(spot.art), float(spot.h))
+		# 沒有自己對話的人（葛三、老秤、小禾）頭上不掛「…」
+		npc.talked = String(spot.talk) == ""
+		add_child(npc)
+		npcs[nid] = npc
+	talk_spots = TalkSpot.spots(story, Night.index)
+
+
+func _cast_entry(nid: String) -> Dictionary:
+	var cast: Variant = story.get("npcs", {})
+	if cast is Dictionary and cast.get(nid, null) is Dictionary:
+		return cast[nid]
+	return {}
+
+
+## 最近的敵人（活著的小怪、飛蛾、醒著的頭目）離主角多遠
+func _nearest_threat_dist() -> float:
+	var px := player.global_position.x
+	var best := INF
+	for doll in enemies:
+		if doll.alive():
+			best = minf(best, absf(doll.position.x - px))
+	for moth in moths:
+		if moth.alive():
+			best = minf(best, absf(moth.position.x - px))
+	if boss.active():
+		best = minf(best, absf(boss.hurt_box().get_center().x - px))
+	return best
+
+
+## 爪擊或星火的攻擊框碰到 NPC。防誤打擋下時直接穿過（回傳 false）；打到可攻擊的人回傳 true
+func _strike_npcs(box: Rect2) -> bool:
+	if npcs.is_empty():
+		return false
+	var touched: Array = []
+	for nid in npcs:
+		var npc: Npc = npcs[nid]
+		var r: Dictionary = NpcState.rules.get("hurt_box", {})
+		if npc.hurt_box(float(r.get("half_w", 22.0)), float(r.get("h_k", 0.9))).intersects(box):
+			touched.append(nid)
+	if touched.is_empty():
+		return false
+	var blocked := NpcState.hits_blocked(_nearest_threat_dist(), arena_locked, dialogue_box.is_open(), now - player.respawned_at)
+	var struck := false
+	for nid in touched:
+		if not NpcState.can_take_hit(nid):
+			# 孩子、傷者、照顧者、關鍵角色：沒有受擊判定，不記事件
+			continue
+		if blocked:
+			npc_trace.blocked_hits += 1
+			continue
+		struck = true
+		_npc_hit(nid)
+	return struck
+
+
+func _npc_hit(nid: String) -> void:
+	var hit := NpcState.register_hit(nid, now)
+	if not bool(hit.get("counted", false)):
+		return
+	var npc: Npc = npcs[nid]
+	var entry := _cast_entry(nid)
+	var group := String(entry.get("scene", entry.get("talk", "field")))
+	var scene := "n%d_%s_%s" % [Night.index + 1, group, nid]
+	var ev := NpcState.hit_event(nid, hit, Night.index, scene, entry)
+	ev["witnesses"] = _npc_witnesses(nid)
+	var res := EventLog.dispatch(ev, {}, Night.index)
+	if not bool(res.get("recorded", false)):
+		return
+	var r: Dictionary = NpcState.rules
+	npc.flinch(now, player.global_position.x, float(r.get("flinch_px", 6.0)), float(r.get("flinch_ms", 120.0)))
+	var lines: Array = []
+	if not bool(hit.get("fleeing", false)):
+		var stage := int(hit.stage)
+		var warn: Array = entry.get("warn_lines", [])
+		if stage - 1 < warn.size():
+			lines.append(String(warn[stage - 1]))
+		var by: Variant = story.get("npc_attack", {}).get("bystander", {}).get(str(stage), "")
+		if String(by) != "":
+			lines.append(String(by))
+		if stage >= NpcState.harm_stage():
+			npc.flee(player.global_position.x, float(r.get("flee_speed", 220.0)))
+	if not lines.is_empty():
+		hud.say(lines, now)
+
+
+## 劇本的位置觸發（藥袋、期限點、回營地補救、借燈扣燈火）。發生了就當作安全點：換罪的等級
+func _check_triggers(x: float) -> void:
+	var fired := StoryTriggers.check(story, x, Night.index)
+	if fired.is_empty():
+		return
+	var lines: Array = []
+	for t in fired:
+		lines.append_array(t.get("lines", []))
+		if t.has("energy"):
+			player.energy = clampf(player.energy + float(t.energy), 0.0, Tuning.ACTION.max_energy)
+	var changes := Sins.refresh_levels()
+	player.health = mini(player.health, Sins.max_health())
+	lines += _sin_change_lines(changes)
+	if not lines.is_empty():
+		hud.say(lines, now)
+
+
+## 在場、離被打的人 witness_px 以內的其他 NPC
+func _npc_witnesses(nid: String) -> Array:
+	var out: Array = []
+	var x0: float = npcs[nid].global_position.x
+	for other in npcs:
+		if other != nid and absf(npcs[other].global_position.x - x0) <= float(NpcState.rules.get("witness_px", 600)):
+			out.append(other)
+	return out
+
+
+## 每格：抖一下、逃走；逃出鏡頭很遠就從這一夜拿掉
+func _update_npcs(delta_ms: float) -> void:
+	var gone: Array = []
+	for nid in npcs:
+		var npc: Npc = npcs[nid]
+		npc.step(now, delta_ms)
+		if npc.flee_speed > 0.0 and absf(npc.global_position.x - player.global_position.x) > 1500.0:
+			gone.append(nid)
+	for nid in gone:
+		npcs[nid].queue_free()
+		npcs.erase(nid)
+
+
+# ───────────── 自動試玩 --npc-check（第三夜） ─────────────
+## 30 格：敵人還在 600 px 內時打營地的人（要被擋下）；40 格把小怪都打倒；
+## 60／70 格（同一下）、140、220 格打葛三（警告、警告、受傷離開）；300 格往左打小禾（孩子，沒有事件）
+const NPC_CHECK_SHOTS := {75: "npc_warn1", 150: "npc_warn2", 232: "npc_flee", 320: "npc_after"}
+
+
+func _npc_autopilot(frame: int) -> void:
+	Input.action_release("move_right")
+	if frame == 5:
+		# 營地對話先當作講過了，免得站上去就開對話
+		for tid in story.get("talks", {}):
+			Story.set_flag(_talk_flag(tid))
+	if not npcs.has("gesan") and frame < 220:
+		return
+	if frame == 30:
+		_npc_check_place("gesan", 1)
+		_on_hit_window(1)
+	if frame == 40:
+		for doll in enemies:
+			if doll.alive():
+				doll.brain.shell_intact = false
+				_hit_doll(doll, doll.brain.health + 999, 0.0)
+		for moth in moths:
+			if moth.alive():
+				moth.damage(99999, now)
+	if frame in [60, 70, 140, 220]:
+		_npc_check_place("gesan", 1)
+		_on_hit_window(1)
+	if frame == 300 and npcs.has("xiaohe"):
+		_npc_check_place("xiaohe", -1)
+		_on_hit_window(1)
+		_try_starfire()
+
+
+func _npc_check_place(nid: String, facing: int) -> void:
+	if not npcs.has(nid):
+		return
+	var x: float = npcs[nid].global_position.x - 60.0 * facing
+	player.global_position = Vector2(x, G - 4.0)
+	player.velocity = Vector2.ZERO
+	player.facing = facing
+
+
+func _npc_check_shot(frame: int) -> void:
+	if not NPC_CHECK_SHOTS.has(frame) or shots_taken.has(frame):
+		return
+	shots_taken[frame] = true
+	var image := get_viewport().get_texture().get_image()
+	if image != null:
+		image.save_png("%s/fx_%s.png" % [shot_dir, NPC_CHECK_SHOTS[frame]])
+		image.save_png("%s/f_%04d.png" % [shot_dir, frame])
+
+
+func _print_npc_trace() -> void:
+	var warns := EventLog.count_tonight("npc_attack")
+	var harms := EventLog.count_tonight("npc_harm")
+	var g: Dictionary = NpcState.get_npc("gesan")
+	var child_events := 0
+	for e in EventLog.night_events:
+		if String(e.get("target", "")) == "xiaohe":
+			child_events += 1
+	var wrath := Sins.night_gain("wrath", Night.index)
+	var ok: bool = warns == 2 and harms == 1 and npc_trace.blocked_hits >= 1 and child_events == 0 \
+		and String(g.get("state", "")) == "fled" and int(g.get("left_night", -1)) == Night.index and wrath > 0
+	print("NPC_TRACE ", "ok" if ok else "bad", " warns=%d harms=%d blocked=%d child_events=%d gesan=%s/%s wrath_tonight=%d" % [
+		warns, harms, npc_trace.blocked_hits, child_events, String(g.get("state", "?")), String(g.get("condition", "?")), wrath])
+
+
+# ───────────── 自動試玩 --talk-check（對話站位，Kai 12/18） ─────────────
+## 依站位由左到右：把白貓放在站位右邊 40、離地 220 的半空中，第 6 格按 E；要等落地、自己走回站位、
+## 面向 NPC 才打開。打開時記下：在不在地上、離站位多遠、面朝哪邊、白貓圖邊離 NPC 圖邊多遠。小怪先全部打倒（不干擾）
+var talk_queue: Array = []
+var talk_stage := 0
+var talk_stage_frame := 0
+var talk_cur := ""
+var talk_open_frame := -1
+var talk_pressed_in_air := {}
+var talk_shot_done := {}
+
+
+func _talk_autopilot(frame: int) -> void:
+	Input.action_release("move_right")
+	if talk_stage == 0:
+		for doll in enemies:
+			if doll.alive():
+				doll.brain.shell_intact = false
+				_hit_doll(doll, doll.brain.health + 999, Tuning.FEEL.enemy_knockback_finisher_px)
+		var ids: Array = talk_spots.keys()
+		ids.sort_custom(func(a, b): return float(talk_spots[a].x) < float(talk_spots[b].x))
+		talk_queue = ids
+		talk_stage = 1
+		talk_stage_frame = frame
+		return
+	if dialogue_box.is_open():
+		if talk_open_frame < 0:
+			talk_open_frame = frame
+		# 開著的前 30 格不按（截圖要等面板畫好）
+		if frame - talk_open_frame > 30 and frame % 6 == 0:
+			dialogue_box.press_confirm()
+		return
+	talk_open_frame = -1
+	match talk_stage:
+		1:
+			if frame - talk_stage_frame < 20:
+				return
+			if talk_queue.is_empty():
+				talk_stage = 9
+				return
+			talk_cur = String(talk_queue.pop_front())
+			var spot: Dictionary = talk_spots[talk_cur]
+			player.global_position = Vector2(float(spot.x) + 40.0, G - 220.0)
+			player.velocity = Vector2.ZERO
+			talk_stage = 2
+			talk_stage_frame = frame
+		2:
+			if frame - talk_stage_frame == 6:
+				talk_pressed_in_air[talk_cur] = not player.is_on_floor()
+				Input.action_press("interact")
+			elif frame - talk_stage_frame > 360:
+				talk_trace.append("%s 沒有開始" % talk_cur)
+				talk_stage = 1
+				talk_stage_frame = frame
+			elif Story.has(_talk_flag(talk_cur)):
+				talk_stage = 1
+				talk_stage_frame = frame
+
+
+## 對話真的打開的那一刻（_update_talk_pending 叫）：記下白貓站在哪裡
+func _record_talk(id: String, spot: Dictionary) -> void:
+	var p := player.global_position
+	var half := float(Tuning.TALK.cat_half_w)
+	var gap := -1.0
+	if not spot.is_empty():
+		var l := float(spot.npc_x) - float(spot.half_w)
+		var r := float(spot.npc_x) + float(spot.half_w)
+		gap = maxf(l - (p.x + half), (p.x - half) - r)
+	talk_trace.append({"id": id, "floor": player.is_on_floor(), "dx": absf(p.x - float(spot.get("x", p.x))),
+		"face": player.facing, "want_face": int(spot.get("face", player.facing)), "gap": gap,
+		"air_press": bool(talk_pressed_in_air.get(id, false)), "strict": bool(spot.get("strict", true))})
+
+
+## TALK_TRACE ok：每段有人的對話都開過，開的時候白貓在地上、就在站位、面向 NPC、離 NPC 圖邊 ≥ npc_gap
+func _print_talk_trace() -> void:
+	print("TALK_TRACE ", "ok" if talk_trace_ok(talk_trace, talk_spots.size(), float(Tuning.TALK.npc_gap)) else "bad", " ", talk_trace)
+
+
+static func talk_trace_ok(trace: Array, expected: int, need_gap: float) -> bool:
+	var opened := 0
+	for t in trace:
+		if not t is Dictionary:
+			return false
+		opened += 1
+		if not t.floor or float(t.dx) > 0.5 or int(t.face) != int(t.want_face) or float(t.gap) < need_gap - 0.5:
+			return false
+	return opened == expected and expected > 0
+
+
+func _talk_check_shot(frame: int) -> void:
+	if dialogue_box.is_open() and talk_open_frame >= 0 and frame - talk_open_frame == 20 and not talk_shot_done.has(talk_cur):
+		talk_shot_done[talk_cur] = true
+		var image := get_viewport().get_texture().get_image()
+		if image != null:
+			image.save_png("%s/fx_talk_%s.png" % [shot_dir, talk_cur])
+			image.save_png("%s/f_%04d.png" % [shot_dir, frame])

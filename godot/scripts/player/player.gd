@@ -8,8 +8,12 @@ signal swing(step: int)
 signal hit_window(step: int)
 signal jumped
 signal dashed
+## 往下穿過單向平台（下＋跳）
+signal dropped
 
 const BODY_SIZE := Vector2(30, 64)
+## 往下穿過單向平台：這段時間不碰單向平台（層 2）和沙文平台（層 3）；300 ms 約掉 50 px，穿過 18 px 厚的棧板
+const DROP_MS := 300.0
 
 var facing := 1
 var health := 100
@@ -31,8 +35,19 @@ var last_ground_x := 0.0
 var combo := Combo.new()
 var rig: CatRigView
 var input_locked := false
+## 走去對話站位的目標 x（NAN = 沒有）：main.gd 開對話前設，走到或放棄時清掉
+var auto_walk_x := NAN
 ## 打擊停頓時按下的攻擊，停頓結束後補上
 var pending_attack := false
+## 垂直移動（房間制地圖，Kai 12/18）：穿過單向平台到什麼時候、現在是不是站在單向平台上、
+## 碰到哪一邊的牆（-1 左、1 右、0 沒有）、按著「下」多久（看下方用）
+var drop_until := -100000.0
+var on_one_way := false
+var wall_side := 0
+var look_down_since := -1.0
+## 左右可以走到哪（NAN = 照舊用 20 到 Night.WIDTH - 20；房間地圖用整張地圖的範圍）
+var x_min := 20.0
+var x_max := NAN
 ## 探索能力相關：空中閃避用過沒、流沙的減速和下陷（由 main 每格設定）
 var air_dash_used := false
 var speed_mult := 1.0
@@ -128,6 +143,14 @@ func is_invulnerable(now: float) -> bool:
 	return now < invulnerable_until or now < dash_until - (Tuning.FEEL.dash_duration_ms - Tuning.FEEL.dash_invulnerable_ms)
 
 
+## 自動走路這一格往哪邊（-1、0、1）：離目標 arrive 以內就停
+static func auto_walk_axis(x: float, target: float, arrive: float) -> float:
+	var dx := target - x
+	if absf(dx) <= arrive:
+		return 0.0
+	return signf(dx)
+
+
 func physics_step(now: float, delta: float) -> void:
 	var delta_ms := delta * 1000.0
 	var grounded := is_on_floor()
@@ -144,13 +167,26 @@ func physics_step(now: float, delta: float) -> void:
 
 	var axis := 0.0
 	var wants_raise := false
-	if not locked:
+	# 走去對話站位（main 設 auto_walk_x）：不讀玩家輸入，自己往站位走，到了就停
+	var walking := not is_nan(auto_walk_x)
+	if walking:
+		axis = auto_walk_axis(global_position.x, auto_walk_x, float(Tuning.TALK.arrive_px))
+	if not locked and not walking:
 		axis = Input.get_axis("move_left", "move_right")
 		if absf(axis) < 0.3:
 			axis = 0.0
 		wants_raise = Input.is_action_pressed("raise_lantern") and energy > 0.0
+		var down_held := Input.is_action_pressed("look_down")
+		if down_held and look_down_since < 0.0:
+			look_down_since = now
+		elif not down_held:
+			look_down_since = -1.0
 		if Input.is_action_just_pressed("jump"):
-			jump_buffered_at = now
+			if wants_drop(grounded, on_one_way, down_held):
+				drop_until = now + DROP_MS
+				dropped.emit()
+			else:
+				jump_buffered_at = now
 		if Input.is_action_just_released("jump") and velocity.y < 0.0 and not jump_cut_done:
 			velocity.y = Tuning.cut_jump_velocity(velocity.y)
 			jump_cut_done = true
@@ -168,7 +204,9 @@ func physics_step(now: float, delta: float) -> void:
 		energy = maxf(0.0, energy - Tuning.ACTION.lantern_hold_drain_per_second * delta)
 	else:
 		energy = minf(Tuning.ACTION.max_energy, energy + Tuning.ACTION.lantern_regen_per_second * delta)
-	set_collision_mask_value(3, Night.veiled_platform_solid(raised, last_raised_at, now))
+	var dropping := now < drop_until
+	set_collision_mask_value(2, not dropping)
+	set_collision_mask_value(3, Night.veiled_platform_solid(raised, last_raised_at, now) and not dropping)
 
 	for event in combo.advance(now):
 		if event.type == "swing":
@@ -184,10 +222,7 @@ func physics_step(now: float, delta: float) -> void:
 		if now < hurt_until:
 			velocity.x = knock_vx(hurt_v0, now - hurt_at - delta_ms / 2.0)
 		elif now >= fling_until:
-			var speed: float = Tuning.ACTION.walk_speed * speed_mult * passive_speed
-			if combo.is_striking() and grounded:
-				speed *= 0.25
-			velocity.x = axis * speed
+			velocity.x = axis * move_speed(grounded, speed_mult, passive_speed, combo.is_striking())
 			if axis != 0.0 and not combo.is_striking():
 				facing = 1 if axis > 0.0 else -1
 		if Tuning.has_buffered_jump(jump_buffered_at, now) and jump_count == 0 \
@@ -208,8 +243,56 @@ func physics_step(now: float, delta: float) -> void:
 			jumped.emit()
 
 	move_and_slide()
-	global_position.x = clampf(global_position.x, 20.0, Night.WIDTH - 20.0)
+	_read_contacts()
+	global_position.x = clampf(global_position.x, x_min, (Night.WIDTH - 20.0) if is_nan(x_max) else x_max)
 	_update_rig(now, dashing)
+
+
+## 這一格碰到什麼：腳下是不是單向平台（棧板、沙文平台）、哪一邊貼著牆
+func _read_contacts() -> void:
+	on_one_way = false
+	wall_side = 0
+	for i in get_slide_collision_count():
+		var c := get_slide_collision(i)
+		var n := c.get_normal()
+		var body := c.get_collider() as CollisionObject2D
+		if n.y < -0.7 and body != null and (body.get_collision_layer_value(2) or body.get_collision_layer_value(3)):
+			on_one_way = true
+		if absf(n.x) > 0.7:
+			wall_side = contact_side(n.x)
+
+
+## 牆的法線朝外：法線往左（牆在右邊）是 1，往右（牆在左邊）是 -1
+static func contact_side(normal_x: float) -> int:
+	if absf(normal_x) <= 0.7:
+		return 0
+	return 1 if normal_x < 0.0 else -1
+
+
+## 按著下再按跳：站在單向平台上才往下穿（站在實心地面上就是普通的跳）
+static func wants_drop(grounded: bool, standing_on_one_way: bool, down_held: bool) -> bool:
+	return grounded and standing_on_one_way and down_held
+
+
+## 往 dir 走會不會頂到牆（自動試玩、房間地圖用：頂到牆就不要再往那邊推）。
+## 閃避撞牆不提早結束：影偶要靠閃避貼著裂牆撞碎（第三夜起）
+static func pushing_wall(side: int, dir: int) -> bool:
+	return side != 0 and side == dir
+
+
+## 站著不動按住下多久（看下方用；沒按回傳 0）
+func look_down_held_ms(now: float) -> float:
+	return now - look_down_since if look_down_since >= 0.0 else 0.0
+
+
+## 水平移動速度。懶惰（七罪 v1）只乘在站在地面上的時候：空中左右、跳躍高度、二段跳、閃避、墨線、擊退都不變，
+## 所以每個缺口要跳的距離和沒有懶惰時一樣。地面上和流沙相乘後懶惰不會把它壓到 0.4 以下（Sins.ground_combined）
+static func move_speed(grounded: bool, terrain_mult: float, passive: float, striking: bool) -> float:
+	var mult := Sins.ground_combined(terrain_mult) if grounded else terrain_mult
+	var speed: float = Tuning.ACTION.walk_speed * mult * passive
+	if striking and grounded:
+		speed *= 0.25
+	return speed
 
 
 ## 打擊停頓期間由 main 呼叫，記住這段時間按下的鍵
@@ -357,7 +440,8 @@ func death_step(now: float, delta: float) -> void:
 func respawn(x: float, now: float) -> void:
 	global_position = Vector2(x, Night.GROUND_TOP - 2.0)
 	velocity = Vector2.ZERO
-	health = Tuning.ACTION.max_health
+	# 傲慢（七罪 v1）：重生只補到目前的生命上限
+	health = Sins.max_health()
 	energy = Tuning.ACTION.max_energy
 	dying = false
 	respawned_at = now
@@ -384,7 +468,7 @@ func respawn(x: float, now: float) -> void:
 
 func _make_sheet_sprite() -> Sprite2D:
 	var sprite := Sprite2D.new()
-	sprite.texture = load(PlayerDeath.SHEET_PNG)
+	sprite.texture = load(PlayerDeath.SHEET_PATH)
 	sprite.centered = false
 	sprite.region_enabled = true
 	sprite.visible = false
@@ -436,7 +520,8 @@ func _update_rig(now: float, dashing: bool) -> void:
 		rig.play("cast", now, -1.0, blend_out if blend_out > 0.0 else 160.0)
 	else:
 		rig.play("idle", now, -1.0, blend_out if blend_out > 0.0 else 160.0)
-	rig.update_pose(now)
+	# 懶惰：地面跑步動畫的播放速度乘同一個倍率，腳不會在地上滑
+	rig.update_pose(now, Sins.ground_speed_mult() if grounded and rig.clip == "run" else 1.0)
 	rig.set_flash(hurt_flash(now - hurt_at, hurt_flash_peak) * GameSettings.flash_k())
 	if respawn_guarded(now):
 		# 重生無敵：150–350 ms 淡入，成形之後主角不閃（光環由 main 畫）；燈 350 ms 起亮回來

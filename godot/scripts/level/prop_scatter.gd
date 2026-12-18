@@ -34,7 +34,7 @@ static func read_set(dir: String, prefix: String) -> Dictionary:
 		return {}
 	var out := {}
 	for name in meta.keys():
-		var tex_path := "%s/%s.png" % [dir, name]
+		var tex_path := "%s/%s.webp" % [dir, name]
 		if ResourceLoader.exists(tex_path):
 			out[name] = load(tex_path)
 	return out

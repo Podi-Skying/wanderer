@@ -21,6 +21,7 @@ static var skip_intro_once := false
 
 var layer: CanvasLayer
 var menu: MenuScreen
+var sfx: Sfx
 var via_title := false
 var menu_shot := ""
 var shot_dir := ""
@@ -49,12 +50,15 @@ func _ready() -> void:
 	layer = CanvasLayer.new()
 	layer.layer = 20
 	add_child(layer)
+	sfx = Sfx.new()
+	add_child(sfx)
 	menu = MenuScreen.new()
 	layer.add_child(menu)
 	menu.instant = menu_shot != ""
 	menu.setup_title(SaveGame.peek(), not skip_intro_once and menu_shot == "" and not via_title)
 	skip_intro_once = false
 	menu.chosen.connect(_on_chosen)
+	menu.sound_requested.connect(func(id): sfx.play(id))
 	print("TITLE_READY options ", menu.items)
 
 
@@ -103,7 +107,7 @@ func _auto_new() -> void:
 		menu.handle("accept")
 
 
-## --menu-shot=title：依序拍標題、確認框（有存檔才有）、設定三個分頁、製作名單
+## --menu-shot=title：依序拍標題、確認框（有存檔才有）、設定三個分頁、滑鼠滑過的標題
 func _shots() -> void:
 	match frame:
 		30:
@@ -127,10 +131,12 @@ func _shots() -> void:
 			_save("menu_settings_controls")
 			menu.handle("cancel")
 		100:
-			menu.open_credits()
-			menu.page().scroll = 560.0
+			# 滑鼠滑到「設定」那一列：和鍵盤選中一樣亮起來（Kai 12/18：選單都要能用滑鼠）
+			var ev := InputEventMouseMotion.new()
+			ev.position = MenuScreen.root_row_center("title", menu.items.find("settings"))
+			menu._gui_input(ev)
 		112:
-			_save("menu_credits")
+			_save("menu_title_mouse")
 		120:
 			print("MENU_SHOTS ok title")
 			get_tree().quit(0)

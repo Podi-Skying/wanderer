@@ -59,17 +59,17 @@ static func ground_set_dir(night_index: int) -> String:
 func _ready() -> void:
 	art_meta = JSON.parse_string(FileAccess.get_file_as_string(FOREST_DIR + "forest.json"))
 	for key in art_meta:
-		art[key] = load(FOREST_DIR + key + ".png")
+		art[key] = load(FOREST_DIR + key + ".webp")
 	var set_dir := ground_set_dir(Night.index)
 	if set_dir != "":
 		var extra = JSON.parse_string(FileAccess.get_file_as_string(set_dir + GROUND_SETS[Night.index] + ".json"))
 		for key in extra:
 			art_meta[key] = extra[key]
-			art[key] = load(set_dir + key + ".png")
+			art[key] = load(set_dir + key + ".webp")
 	mech_meta = read_mech_meta()
 	for key in MECH_KEYS:
-		if mech_meta.has(key) and ResourceLoader.exists(MECH_DIR + key + ".png"):
-			mech[key] = load(MECH_DIR + key + ".png")
+		if mech_meta.has(key) and ResourceLoader.exists(MECH_DIR + key + ".webp"):
+			mech[key] = load(MECH_DIR + key + ".webp")
 	for seg in Night.GROUND_SEGMENTS:
 		_add_body(Rect2(seg.from, G, seg.to - seg.from, 160.0), 1, false)
 	for ledge in Night.LEDGES:
@@ -155,7 +155,7 @@ func tick(now: float, veiled_solid_alpha: float) -> void:
 
 func _draw() -> void:
 	for seg in Night.GROUND_SEGMENTS:
-		# 地面底下不再用一整塊黑色方塊：往下再鋪兩排壓暗的石塊，坑邊照石塊的形狀收邊
+		# 地面底下：岩體一列一列鋪到畫面底，坑邊用收邊石塊的下半段（_draw_ground_fill）
 		_draw_ground_fill(seg.from, seg.to)
 		_draw_ground_art(seg.from, seg.to)
 	for ledge in Night.LEDGES:
@@ -292,24 +292,77 @@ func _draw_piece(key: String, surface_left: Vector2, scale_k: float, width: floa
 	return w
 
 
-## 地面上緣以下：兩排壓暗的中段石塊，左右各縮進一點，坑邊看起來是岩壁不是方塊
+## 地面上緣以下的岩體（Kai 12/18：地面下半像被切掉）：原本只鋪兩排整片的中段石塊（連苔帶頂），
+## 坑邊縮進 26 px、最後一片直接裁掉，坑下面露出筆直的邊和方形的暗磚。現在只用現有的圖：
+## 中段石塊去掉上面 30%（苔和地面那一層），只取岩體，一列一列往下鋪到畫面底（世界 y FILL_BOTTOM，鏡頭下限 720）；
+## 從最下面那列往上畫，上一列的鐘乳石邊蓋住下一列筆直的上緣；越下面越暗。坑邊每列用左右收邊石塊的下半段，
+## 位置每列錯開一點，岩壁是參差的，不是一條直線。頂排（_draw_ground_art）最後才畫，照舊在最上面。
+const FILL_BOTTOM := 730.0
+const FILL_SKIP := 0.3
+const FILL_FIRST := 0.42
+const FILL_STEP := 0.4
+const FILL_JAG := [6.0, 14.0, 2.0, 10.0]
+
+
+## 岩體每一列的上緣 y（純計算，測試用）
+static func fill_rows(mid_h: float, k: float) -> Array:
+	var tile_h := mid_h * (1.0 - FILL_SKIP) * k
+	var out: Array = []
+	var y := Night.GROUND_TOP + mid_h * k * FILL_FIRST
+	while y < FILL_BOTTOM:
+		out.append(y)
+		y += tile_h * FILL_STEP
+	return out
+
+
+## 第 r 列越往下越暗（不過亮：最亮 0.58）
+static func fill_shade(r: int) -> float:
+	return maxf(0.4, 0.58 - 0.06 * r)
+
+
 func _draw_ground_fill(from_x: float, to_x: float) -> void:
 	var k := GROUND_ART_SCALE
-	var meta: Dictionary = art_meta.stone_mid
-	var mid_w := float(meta.w) * k
-	var h := float(meta.h) * k
-	var inset_l := 26.0 if from_x > 0.0 else -20.0
-	var inset_r := 26.0 if to_x < Night.WIDTH else -20.0
-	for row in 2:
-		var y := G + h * 0.55 + row * (h - 14.0)
-		var shade := 0.55 - row * 0.18
-		var x := from_x + inset_l + (row * mid_w * 0.5)
-		var stop := to_x - inset_r
-		x -= mid_w * 0.5 * row
+	var m: Dictionary = art_meta.stone_mid
+	var mid_w := float(m.w) * k
+	var src_y := float(m.h) * FILL_SKIP
+	var tile_h := (float(m.h) - src_y) * k
+	var lm: Dictionary = art_meta.stone_left
+	var rm: Dictionary = art_meta.stone_right
+	var l_src := float(lm.surface_y) + (float(lm.h) - float(lm.surface_y)) * 0.15
+	var r_src := float(rm.surface_y) + (float(rm.h) - float(rm.surface_y)) * 0.15
+	var left_edge := from_x > 0.0
+	var right_edge := to_x < Night.WIDTH
+	var rows := fill_rows(float(m.h), k)
+	for r in range(rows.size() - 1, -1, -1):
+		var y: float = rows[r]
+		var shade := fill_shade(r)
+		var tint := Color(shade, shade, shade * 1.05)
+		var jag: float = FILL_JAG[r % 4]
+		var lx := from_x + jag
+		var rx := to_x - float(rm.w) * k - jag
+		var x0 := (lx + float(lm.w) * k * 0.55) if left_edge else from_x - 20.0
+		var stop := (rx + float(rm.w) * k * 0.45) if right_edge else to_x + 20.0
+		# 奇數列錯開，接縫不對齊：坑邊那側把第一片裁掉一段接上（不留縫），世界左端直接往左多鋪半片
+		var x := x0
+		if r % 2 == 1:
+			if left_edge:
+				x = x0 + mid_w * 0.37 - (mid_w - 10.0)
+			else:
+				x0 -= mid_w * 0.5
+				x = x0
 		while x < stop:
-			var w := minf(mid_w, stop - x)
-			draw_texture_rect_region(art.stone_mid, Rect2(x, y, w, h), Rect2(0, 0, w / k, float(meta.h)), Color(shade, shade, shade * 1.05))
+			var a := maxf(x, x0)
+			var b := minf(x + mid_w, stop)
+			if b > a:
+				draw_texture_rect_region(art.stone_mid, Rect2(a, y, b - a, tile_h),
+					Rect2((a - x) / k, src_y, (b - a) / k, float(m.h) - src_y), tint)
 			x += mid_w - 10.0
+		if left_edge:
+			draw_texture_rect_region(art.stone_left, Rect2(lx, y - 4.0, float(lm.w) * k, (float(lm.h) - l_src) * k),
+				Rect2(0, l_src, float(lm.w), float(lm.h) - l_src), tint)
+		if right_edge:
+			draw_texture_rect_region(art.stone_right, Rect2(rx, y - 4.0, float(rm.w) * k, (float(rm.h) - r_src) * k),
+				Rect2(0, r_src, float(rm.w), float(rm.h) - r_src), tint)
 
 
 ## 地面上緣鋪石塊：坑邊用左右兩端的石塊，中間重複中段（每片疊 10px 蓋住接縫）
@@ -410,7 +463,7 @@ func _draw_pool_art(from_x: float, to_x: float) -> void:
 
 
 ## 墨鉤：上面的環（ring_center）對齊鉤點；環下面接 0 到幾節鏈（hook_chain 一節一節接），最後是鉤。
-## 鏈子＋鉤往下畫的長度不超過地面上方 HOOK_GROUND_GAP（之前是 hook.png 只有一個環、沒有鏈）
+## 鏈子＋鉤往下畫的長度不超過地面上方 HOOK_GROUND_GAP（之前是 hook.webp 只有一個環、沒有鏈）
 const HOOK_SCALE := 0.34
 const HOOK_GROUND_GAP := 16.0
 

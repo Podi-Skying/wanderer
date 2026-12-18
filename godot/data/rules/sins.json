@@ -1,0 +1,72 @@
+{
+	"version": 1,
+	"note": "七罪 v1（懲罰版）的規則。數值都在這裡調；程式另外強制 floors 的界線（就算這裡寫錯也不會更重）。",
+	"levels": [25, 50, 75],
+	"base": {"light": 8, "standard": 12, "heavy": 16},
+	"severity_mult": [1.0, 1.25, 1.5],
+	"repeat_mult": [0.75, 1.0, 1.25],
+	"warned_mult": {"true": 1.0, "false": 0.6},
+	"vulnerable_mult": 1.2,
+	"event_cap": 30,
+	"same_scene_mult": 0.5,
+	"scene_cap": 30,
+	"night_cap": 50,
+	"max_value": 100,
+	"calm_night": -10,
+	"lamp_rest": {"sin": "wrath", "amount": -10, "min_value": 25},
+	"actions": {
+		"npc_harm": {"wrath": "heavy"},
+		"npc_attack_fleeing": {"wrath": "light"},
+		"promise_broken_deadline": {"sloth": "standard"}
+	},
+	"effects": {
+		"pride": {"max_health": [100, 100, 80, 60]},
+		"wrath": {"starfire_cost": [20, 20, 25, 33], "starfire_cooldown_mult": [1.0, 1.0, 1.0, 1.5]},
+		"sloth": {"ground_speed_mult": [1.0, 1.0, 0.85, 0.75]}
+	},
+	"floors": {"max_health": 60, "ground_speed_mult": 0.75, "ground_speed_combined": 0.4, "starfire_cost": 33, "starfire_cooldown_mult": 1.5},
+	"enabled": {"pride": true, "wrath": true, "sloth": true, "envy": false, "greed": false, "gluttony": false, "lust": false},
+	"names": {"pride": "傲慢", "wrath": "憤怒", "sloth": "懶惰", "envy": "嫉妒", "greed": "貪婪", "gluttony": "暴食", "lust": "色欲"},
+	"summary": {
+		"pride": "{night}，有人提醒了白貓兩次。",
+		"wrath": "{night}，白貓的燈揮向了已經跪下的人。",
+		"sloth": "{night}，白貓答應了 {promised} 次，做到了 {kept} 次。",
+		"remedy": "也有一件事，白貓回頭做完了。"
+	},
+	"lines": {
+		"pride": {
+			"up": [
+				"",
+				"白貓聽見了，卻沒有停下來。燈罩上起了一層薄霜。",
+				"霜爬滿了燈罩。燈還亮著，只是照不進自己。",
+				"霜結成了殼。白貓以為自己什麼都扛得住，身子卻輕得像一張紙。"
+			],
+			"rule": ["", "", "傲慢　・　生命上限 %d", "傲慢　・　生命上限 %d"],
+			"down": "白貓說出了那句最難說的話。燈罩上的霜，化了一角。",
+			"lamp_hint": "霜只在說出「是我」的時候才會退。"
+		},
+		"wrath": {
+			"up": [
+				"",
+				"白貓的燈燒得太旺，火星落在不該落的地方。",
+				"火舌舔著燈罩。每放一發星火，都要燒掉更多燈油。",
+				"燈在白貓手裡發燙，連自己都快握不住了。"
+			],
+			"rule": ["", "", "憤怒　・　星火消耗 %d", "憤怒　・　星火消耗 %d，冷卻變長"],
+			"down": "白貓把燈放低。火縮回燈芯，又只是一盞燈了。",
+			"lamp_hint": "燈放低一點，坐一會兒。或者，回去找那個被你嚇到的人。",
+			"lamp_rest": "白貓把燈放低，坐了一會兒。火小了一點。"
+		},
+		"sloth": {
+			"up": [
+				"",
+				"白貓答應過的事，留在身後的沙裡。",
+				"燈芯垂了下來。走在平地上，每一步都像拖著什麼。",
+				"那些沒做到的事，一件一件綁在白貓的腳上。"
+			],
+			"rule": ["", "", "懶惰　・　地面行走變慢（跳躍、閃避不受影響）", "懶惰　・　地面行走更慢"],
+			"down": "白貓回頭，把那件事做完了。腳步輕了一點。",
+			"lamp_hint": "答應過的事還在原地等。回頭不算晚。"
+		}
+	}
+}

@@ -30,6 +30,8 @@ var lines: Array = []
 var dialogue_open := false
 ## 對話框在畫面上方（DialogueBox.top）：這時左上的生命和燈火也收起來，面板不會蓋到它們
 var dialogue_top := false
+## 觸控裝置：技能欄不顯示鍵盤按鍵字（螢幕上已有對應的觸控按鈕）
+var touch_mode := false
 ## 這一夜的字幕加淡深色底（第七夜的地面是淺色欄杆，字看不清楚）
 var subtitle_backing := false
 var line_until := 0.0
@@ -51,8 +53,8 @@ const ABILITY_ICONS := {"mistStep": 1, "paperKite": 2, "sandWalk": 3, "inkLine":
 ## art 圖、region 原圖像素範圍（正方形）、tint 染色。有新圖後加進 ABILITY_ICONS、從這裡拿掉就好
 const ABILITY_RING_BASE := 4
 const ABILITY_STAND_INS := {
-	"puppetThrust": {"art": "res://assets/enemies/shadow-puppet-side.png", "region": Rect2(40, 0, 119, 119), "tint": Color(1, 1, 1)},
-	"starDive": {"art": "res://assets/fx/star_spark.png", "region": Rect2(248, 72, 130, 130), "tint": Color(0.9, 0.88, 0.85)},
+	"puppetThrust": {"art": "res://assets/enemies/shadow-puppet-side.webp", "region": Rect2(40, 0, 119, 119), "tint": Color(1, 1, 1)},
+	"starDive": {"art": "res://assets/fx/star_spark.webp", "region": Rect2(248, 72, 130, 130), "tint": Color(0.9, 0.88, 0.85)},
 }
 ## 能力圓章：26×26，從燈火條左端 +10 起每 30 一個，中心 y（Sprint 3 第三輪：整組框底從 97 變 71，圓章從 116 上移到 100）
 const ABILITY_SIZE := 26.0
@@ -102,7 +104,7 @@ var ui_meta := {}
 var _hint: Label
 ## 暫代圓章的節點（id → TextureRect，套 STAND_IN_SHADER）
 var _stand_ins := {}
-const STAR_CHARM := "res://assets/ui/panels/star_charm.png"
+const STAR_CHARM := "res://assets/ui/panels/star_charm.webp"
 const STAR_CHARM_K := 0.14
 const STAR_CHARM_CENTER := Vector2(128, 129)
 const STAR_CHARM_SIZE := Vector2(256, 260)
@@ -160,13 +162,13 @@ func _ready() -> void:
 	if FileAccess.file_exists(UI_DIR + "frames.json"):
 		ui_meta = JSON.parse_string(FileAccess.get_file_as_string(UI_DIR + "frames.json"))
 		for key in ui_meta:
-			ui[key] = load(UI_DIR + key + ".png")
+			ui[key] = load(UI_DIR + key + ".webp")
 	for icon in SKILL_ICONS:
-		var path := UI_DIR + "skill_%d.png" % SKILL_ICONS[icon]
+		var path := UI_DIR + "skill_%d.webp" % SKILL_ICONS[icon]
 		if ResourceLoader.exists(path):
 			ui["skill_" + icon] = load(path)
 	for id in ABILITY_ICONS:
-		var path := UI_DIR + "ability_%d.png" % ABILITY_ICONS[id]
+		var path := UI_DIR + "ability_%d.webp" % ABILITY_ICONS[id]
 		if ResourceLoader.exists(path):
 			ui["ability_" + id] = load(path)
 	# 星辰被動的小圓章（美術部 assets/ui/panels，0.14 倍要開 mipmap）
@@ -175,8 +177,8 @@ func _ready() -> void:
 	_bars.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	add_child(_bars)
 	# 字幕的淡深色底（第七夜）：畫在字的後面
-	if ResourceLoader.exists(DialogueBox.PANEL_DIR + "dialogue_panel.png"):
-		ui["panel"] = load(DialogueBox.PANEL_DIR + "dialogue_panel.png")
+	if ResourceLoader.exists(DialogueBox.PANEL_DIR + "dialogue_panel.webp"):
+		ui["panel"] = load(DialogueBox.PANEL_DIR + "dialogue_panel.webp")
 	var rows := text_rows(false)
 	_hint = _make_label(Vector2(0, rows.hint), HINT_SIZE, Color(0.95, 0.9, 0.78))
 	_dialogue = _make_label(Vector2(0, rows.dialogue), DIALOGUE_SIZE, Color(1, 0.96, 0.86))
@@ -215,7 +217,7 @@ func _make_gear() -> void:
 
 
 func _make_gear_ring() -> void:
-	var ring_path := UI_DIR + "ability_%d.png" % ABILITY_RING_BASE
+	var ring_path := UI_DIR + "ability_%d.webp" % ABILITY_RING_BASE
 	if not ResourceLoader.exists(ring_path) or not ui.has("panel"):
 		return
 	var ring: Texture2D = load(ring_path)
@@ -326,7 +328,7 @@ func set_dim(k: float) -> void:
 
 ## 影偶、星潛的暫代圓章：同一套圓章的外環＋石板底＋已有的美術（見 ABILITY_STAND_INS）
 func _make_stand_ins() -> void:
-	var ring_path := UI_DIR + "ability_%d.png" % ABILITY_RING_BASE
+	var ring_path := UI_DIR + "ability_%d.webp" % ABILITY_RING_BASE
 	if not ResourceLoader.exists(ring_path) or not ui.has("panel"):
 		return
 	var ring: Texture2D = load(ring_path)
@@ -426,13 +428,6 @@ func show_hint(text: String, now: float, ms: float = 4500.0) -> void:
 	hint_until = now + ms
 
 
-## 角落淡顯的小字：淡入 0.3 秒、停住、最後 0.8 秒淡出；對話框開著也顯示（放在對話框的另一邊）
-func show_corner(text: String, now: float, ms: float = 4000.0) -> void:
-	_corner.text = text
-	corner_from = now
-	corner_until = now + ms
-
-
 static func corner_alpha(now: float, from: float, until: float) -> float:
 	if now < from or now >= until:
 		return 0.0
@@ -473,10 +468,6 @@ func say(new_lines: Array, now: float) -> void:
 func advance_dialogue(now: float) -> void:
 	if not lines.is_empty() or now < line_until:
 		_next_line(now)
-
-
-func talking(now: float) -> bool:
-	return now < line_until or not lines.is_empty()
 
 
 func _next_line(now: float) -> void:
@@ -667,7 +658,7 @@ static func boss_name_band() -> Vector2:
 	return Vector2(baseline - BOSS_NAME_SIZE, baseline + BOSS_NAME_SIZE * 0.3)
 
 
-## 技能欄：格子 52、間隔 16（驗收 P3：外框 slot.png 縮到高 66 時寬約 67.6，左右菱形尖端各凸出格子約 7，
+## 技能欄：格子 52、間隔 16（驗收 P3：外框 slot.webp 縮到高 66 時寬約 67.6，左右菱形尖端各凸出格子約 7，
 ## 間隔 10 時相鄰兩格的菱形疊約 6 像素）。間隔拉到 16，外框圖左右再各裁掉 SLOT_TRIM 欄（只有菱形最尖那 3 列碰得到，
 ## 畫面上約 1 像素），相鄰兩格的菱形尖端之間留約 2.5 像素；最右一格外框到 x 約 287，不碰頭目條框（約 290 起）
 const SKILL_SIZE := 52.0
@@ -794,7 +785,7 @@ func _draw_vitals(c: Control) -> void:
 	if ui.has("bar_long") and ui_meta.has("bar_long"):
 		for part in vitals_frame_parts(ui_meta.bar_long):
 			c.draw_texture_rect_region(ui.bar_long, part.dest, part.src)
-	# 星辰被動：右邊菱形外的小圓章（美術部 star_charm.png）。底是暗的整顆，集氣時由下往上亮起來，發動時整顆亮、微微閃
+	# 星辰被動：右邊菱形外的小圓章（美術部 star_charm.webp）。底是暗的整顆，集氣時由下往上亮起來，發動時整顆亮、微微閃
 	if star_ratio >= 0.0 and ui.has("star_charm"):
 		_draw_star_charm(c, STAR_CHARM_AT)
 	# 拿到的旅程能力：有幾個畫幾個，依序排。有圖示的在這裡畫；影偶、星潛是暫代圓章（_stand_ins 節點，tick 時擺好位置）
@@ -1037,8 +1028,9 @@ func _draw_skills(c: Control, font: Font) -> void:
 			var slot: Texture2D = ui.slot
 			# 外框等比例縮小（高對齊格子往外 7），不壓扁
 			c.draw_texture_rect_region(slot, skill_frame_rect(i, slot.get_size()), skill_frame_src(slot.get_size()), Color.WHITE if usable else Color(0.6, 0.55, 0.5))
-		# 按鍵字在外框下面置中，不蓋圖示
-		c.draw_string(font, Vector2(r.position.x - 8.0, skill_key_baseline(i)), String(skill.get("key", "")), HORIZONTAL_ALIGNMENT_CENTER, size + 16.0, SKILL_KEY_SIZE, Color(0.95, 0.9, 0.8))
+		# 按鍵字在外框下面置中，不蓋圖示；觸控模式改用螢幕按鈕上的圖示
+		if not touch_mode:
+			c.draw_string(font, Vector2(r.position.x - 8.0, skill_key_baseline(i)), String(skill.get("key", "")), HORIZONTAL_ALIGNMENT_CENTER, size + 16.0, SKILL_KEY_SIZE, Color(0.95, 0.9, 0.8))
 		c.draw_string(font, Vector2(r.position.x, r.position.y - 12), String(skill.get("name", "")), HORIZONTAL_ALIGNMENT_CENTER, size, 13, Color(0.92, 0.86, 0.72, 0.9))
 
 

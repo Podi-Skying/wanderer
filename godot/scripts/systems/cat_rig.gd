@@ -101,7 +101,7 @@ static func height_px(rig: Dictionary) -> float:
 
 
 ## 某個部件在這個姿勢下最低的不透明像素在哪（原圖像素，腳底為 0、往下為正）。
-## image：cat-parts.png；frame：cat-parts.json 裡這個部件的 frame。step：每幾個部件圖像素取一點（越大越快、越粗）。
+## image：cat-parts.webp；frame：cat-parts.json 裡這個部件的 frame。step：每幾個部件圖像素取一點（越大越快、越粗）。
 ## 測試用來量靴底貼地、裙擺離地（骨頭關節點量不到部件的外形）。
 static func part_bottom(rig: Dictionary, world: Dictionary, bone_name: String, image: Image, frame: Dictionary, step: int = 2) -> float:
 	var bone_def: Dictionary = {}

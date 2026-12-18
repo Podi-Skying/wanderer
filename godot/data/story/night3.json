@@ -1,0 +1,1065 @@
+{
+ "night": 3,
+ "title": "沉沙門",
+ "npcs": {
+  "asuo": {
+   "name": "阿梭",
+   "role": "child",
+   "attackable": false,
+   "x": 388,
+   "art": "rabbit",
+   "h": 85
+  },
+  "hesao": {
+   "name": "禾嫂",
+   "role": "caretaker",
+   "attackable": false,
+   "x": 284,
+   "art": "fox",
+   "h": 110,
+   "talk": "camp"
+  },
+  "xiaohe": {
+   "name": "小禾",
+   "role": "child",
+   "attackable": false,
+   "x": 475,
+   "art": "rabbit",
+   "h": 70
+  },
+  "gesan": {
+   "name": "葛三",
+   "role": "adult",
+   "attackable": true,
+   "x": 580,
+   "art": "badger",
+   "h": 115,
+   "scene": "camp",
+   "surrendered_flag": "night_03_gesan_returned_water",
+   "warn_lines": [
+    "葛三：「欸——你做什麼！」",
+    "葛三：「住手！水我已經還了！」",
+    "葛三：（摔倒，爬起來往東邊跑）「……我走，我走就是了。」"
+   ]
+  },
+  "laocheng": {
+   "name": "老秤",
+   "role": "adult",
+   "attackable": true,
+   "x": 710,
+   "art": "owl",
+   "h": 115,
+   "scene": "camp",
+   "harm_flag": "night_03_camp_water_spilled",
+   "warn_lines": [
+    "老秤：「旅人，這桶水是要賣的，不是給你打的。」",
+    "老秤：「再碰一下，我就把水全倒進沙裡，誰都別想喝！」",
+    "老秤：（水桶翻倒，沙吸乾了水）「……水，沒了。」"
+   ]
+  },
+  "ross": {
+   "name": "羅斯",
+   "role": "key",
+   "attackable": false,
+   "x": 2045,
+   "art": "owl",
+   "h": 125,
+   "talk": "ross"
+  },
+  "aedren": {
+   "name": "艾德倫",
+   "role": "key",
+   "attackable": false,
+   "x": 4417,
+   "art": "badger",
+   "h": 100,
+   "talk": "desk"
+  }
+ },
+ "npc_attack": {
+  "bystander": {
+   "2": "禾嫂：「阿梭，帶小禾到帳篷後面去。」",
+   "3": "營地的人都退開了一步。"
+  }
+ },
+ "talks": {
+  "camp": {
+   "x": 280,
+   "portrait": "hesao",
+   "start": "k0",
+   "nodes": {
+    "k0": {
+     "speaker": "說書人",
+     "text": "城門半埋在沙裡。門外的人，比門裡的燈還多。",
+     "portrait": "storyteller",
+     "next": "k1"
+    },
+    "k1": {
+     "speaker": "禾嫂",
+     "text": "旅人……你有藥嗎？小禾踩到碎陶片，腳腫到走不動了。",
+     "portrait": "hesao",
+     "next": "",
+     "choices": [
+      {
+       "text": "先讓我看看他的腳。",
+       "next": "k1c",
+       "set": {
+        "night_03_lantern_lent": true
+       },
+       "personality": {
+        "tf": -1
+       },
+       "event": {
+        "key": "n3_camp_look_foot",
+        "scene": "n3_camp_foot"
+       }
+      },
+      {
+       "text": "城門哨站有醫生，我去找。",
+       "next": "k1b",
+       "personality": {
+        "tf": 1
+       },
+       "event": {
+        "key": "n3_camp_find_doctor",
+        "scene": "n3_camp_foot"
+       }
+      }
+     ]
+    },
+    "k1b": {
+     "speaker": "禾嫂",
+     "text": "醫生……你真的會回來嗎？",
+     "portrait": "hesao",
+     "next": "",
+     "choices": [
+      {
+       "text": "我會把藥帶回來。",
+       "next": "k2",
+       "set": {
+        "night_03_promised_med": true
+       },
+       "event": {
+        "key": "n3_camp_promise_med",
+        "scene": "n3_camp_med",
+        "type": "promise",
+        "target": "xiaohe"
+       }
+      },
+      {
+       "text": "我盡量。",
+       "next": "k2",
+       "event": {
+        "key": "n3_camp_try_med",
+        "scene": "n3_camp_med"
+       }
+      }
+     ]
+    },
+    "k1c": {
+     "speaker": "說書人",
+     "text": "白貓把燈湊近小禾的腳，挑出了陶片。燈火暗了一截。",
+     "portrait": "storyteller",
+     "next": "k2"
+    },
+    "k2": {
+     "speaker": "說書人",
+     "text": "城門關著，門前排著長長的隊。",
+     "portrait": "storyteller",
+     "next": "",
+     "choices": [
+      {
+       "text": "門怎麼關了？",
+       "next": "k2a",
+       "personality": {
+        "ei": 1
+       },
+       "event": {
+        "key": "n3_camp_ask_gate",
+        "scene": "n3_camp_gate"
+       }
+      },
+      {
+       "text": "（自己去讀城牆上的告示）",
+       "next": "k2b",
+       "personality": {
+        "ei": -1
+       },
+       "event": {
+        "key": "n3_camp_read_notice",
+        "scene": "n3_camp_gate"
+       }
+      }
+     ]
+    },
+    "k2a": {
+     "speaker": "禾嫂",
+     "text": "說是城裡的糧不夠，只放名冊上的人進去。",
+     "portrait": "hesao",
+     "next": "k3"
+    },
+    "k2b": {
+     "speaker": "說書人",
+     "text": "告示上寫著：通行籤每日限量，發完即止。",
+     "portrait": "storyteller",
+     "next": "k3"
+    },
+    "k3": {
+     "speaker": "說書人",
+     "text": "（老秤的水桶旁一陣騷動。葛三抱著一只水袋往後退。）",
+     "portrait": "storyteller",
+     "next": "k4"
+    },
+    "k4": {
+     "speaker": "老秤",
+     "text": "抓到了！一袋水，一枚星砂，他一枚都沒給！",
+     "portrait": "laocheng",
+     "next": "k5"
+    },
+    "k5": {
+     "speaker": "葛三",
+     "text": "（跪在沙上，把水袋舉起來）我還，我還……我家老二燒了兩天了。",
+     "portrait": "gesan",
+     "next": "",
+     "set": {
+      "night_03_gesan_returned_water": true
+     },
+     "choices": [
+      {
+       "text": "水還了就好，讓他走吧。",
+       "next": "k6a",
+       "personality": {
+        "tf": -1
+       },
+       "event": {
+        "key": "n3_camp_let_go",
+        "scene": "n3_camp_gesan"
+       }
+      },
+      {
+       "text": "把水分一半給小禾。",
+       "next": "k6b",
+       "personality": {
+        "tf": -1
+       },
+       "event": {
+        "key": "n3_camp_share_water",
+        "scene": "n3_camp_gesan"
+       }
+      },
+      {
+       "text": "還了也是偷。（拎起燈）再教訓他一頓。",
+       "next": "k6c",
+       "personality": {
+        "tf": 1
+       },
+       "set": {
+        "night_03_punished_gesan": true
+       },
+       "event": {
+        "key": "n3_camp_punish_gesan",
+        "scene": "n3_camp_gesan",
+        "target": "gesan",
+        "sins": {
+         "wrath": "standard"
+        },
+        "severity": 1,
+        "context": {
+         "warned": true,
+         "had_alternative": true,
+         "target_vulnerable": true,
+         "target_surrendered": true
+        }
+       }
+      }
+     ]
+    },
+    "k6a": {
+     "speaker": "葛三",
+     "text": "……謝謝，謝謝。",
+     "portrait": "gesan",
+     "next": ""
+    },
+    "k6b": {
+     "speaker": "老秤",
+     "text": "……哼，半袋。看在孩子的份上。",
+     "portrait": "laocheng",
+     "next": ""
+    },
+    "k6c": {
+     "speaker": "葛三",
+     "text": "（抱住頭）別打了，水已經還了……",
+     "portrait": "gesan",
+     "next": "k6d"
+    },
+    "k6d": {
+     "speaker": "說書人",
+     "text": "禾嫂把小禾的臉轉向自己的懷裡。",
+     "portrait": "storyteller",
+     "next": ""
+    }
+   }
+  },
+  "ross": {
+   "x": 1950,
+   "portrait": "ross",
+   "start": "r0",
+   "nodes": {
+    "r0": {
+     "speaker": "羅斯",
+     "text": "一人一支通行籤。籤發完了，就等明天。",
+     "portrait": "ross",
+     "next": "",
+     "choices": [
+      {
+       "text": "今天發了幾支？",
+       "next": "r1a",
+       "personality": {
+        "sn": 1
+       },
+       "event": {
+        "key": "n3_ross_ask_count",
+        "scene": "n3_ross_rule"
+       }
+      },
+      {
+       "text": "這條規矩是從哪一年開始的？",
+       "next": "r1b",
+       "personality": {
+        "sn": -1
+       },
+       "event": {
+        "key": "n3_ross_ask_origin",
+        "scene": "n3_ross_rule"
+       }
+      }
+     ]
+    },
+    "r1a": {
+     "speaker": "羅斯",
+     "text": "四十支。門外有四百個人。",
+     "portrait": "ross",
+     "next": "r3",
+     "branch": [
+      {
+       "requires": "night_03_camp_water_spilled",
+       "next": "r2"
+      }
+     ]
+    },
+    "r1b": {
+     "speaker": "羅斯",
+     "text": "從城裡的井開始乾的那一年。",
+     "portrait": "ross",
+     "next": "r3",
+     "branch": [
+      {
+       "requires": "night_03_camp_water_spilled",
+       "next": "r2"
+      }
+     ]
+    },
+    "r2": {
+     "speaker": "羅斯",
+     "text": "營地的水倒了？……今晚會有人去搶井。",
+     "portrait": "ross",
+     "next": "r3"
+    },
+    "r3": {
+     "speaker": "羅斯",
+     "text": "我知道你在看那條舊排水道。別看了。上個月塌過一次，壓傷了兩個人。",
+     "portrait": "ross",
+     "next": "r4",
+     "set": {
+      "night_03_ross_warned_drain": true
+     }
+    },
+    "r4": {
+     "speaker": "阿梭",
+     "text": "（從後面探出頭）我個子小，我可以爬進去看看通不通！",
+     "portrait": "asuo",
+     "next": "",
+     "choices": [
+      {
+       "text": "照規矩排隊。",
+       "next": "r5a",
+       "personality": {
+        "jp": 1
+       },
+       "event": {
+        "key": "n3_ross_queue",
+        "scene": "n3_ross_asuo"
+       }
+      },
+      {
+       "text": "我自己進去看。",
+       "next": "r5b",
+       "personality": {
+        "jp": -1
+       },
+       "event": {
+        "key": "n3_ross_self_scout",
+        "scene": "n3_ross_asuo"
+       }
+      },
+      {
+       "text": "好，你先爬進去，我在外面等。",
+       "next": "r5c",
+       "personality": {
+        "jp": -1
+       },
+       "requires": [
+        "night_03_ross_warned_drain"
+       ],
+       "set": {
+        "night_03_asuo_scraped": true
+       },
+       "event": {
+        "key": "n3_ross_send_asuo",
+        "scene": "n3_ross_asuo",
+        "target": "asuo",
+        "sins": {
+         "pride": "heavy"
+        },
+        "severity": 2,
+        "context": {
+         "warned": true,
+         "had_alternative": true,
+         "target_vulnerable": true
+        }
+       }
+      }
+     ]
+    },
+    "r5a": {
+     "speaker": "羅斯",
+     "text": "好。明天一早，你排第一個。",
+     "portrait": "ross",
+     "next": "",
+     "branch": [
+      {
+       "requires": "night_03_promised_med",
+       "next": "rp1"
+      }
+     ]
+    },
+    "r5b": {
+     "speaker": "說書人",
+     "text": "排水道很窄。白貓爬到一半，頭頂的沙沙作響，只好退了出來。",
+     "portrait": "storyteller",
+     "next": "",
+     "branch": [
+      {
+       "requires": "night_03_promised_med",
+       "next": "rp1"
+      }
+     ]
+    },
+    "r5c": {
+     "speaker": "說書人",
+     "text": "阿梭從排水道爬出來，手肘磨破了。阿梭說不痛。",
+     "portrait": "storyteller",
+     "next": "r5d"
+    },
+    "r5d": {
+     "speaker": "禾嫂",
+     "text": "是誰叫他下去的？",
+     "portrait": "hesao",
+     "next": "",
+     "choices": [
+      {
+       "text": "是我叫他去的。是我的錯。",
+       "next": "r6a",
+       "set": {
+        "night_03_admitted_asuo": true
+       },
+       "event": {
+        "key": "n3_ross_admit_blame",
+        "scene": "n3_ross_asuo",
+        "type": "remedy",
+        "remedy": {
+         "pride": 25
+        }
+       }
+      },
+      {
+       "text": "是他自己要去的。",
+       "next": "r6b",
+       "event": {
+        "key": "n3_ross_deny_blame",
+        "scene": "n3_ross_asuo",
+        "target": "asuo",
+        "sins": {
+         "pride": "standard"
+        },
+        "severity": 1,
+        "context": {
+         "warned": true,
+         "had_alternative": true,
+         "target_vulnerable": true
+        }
+       }
+      }
+     ]
+    },
+    "r6a": {
+     "speaker": "禾嫂",
+     "text": "……謝謝你說實話。",
+     "portrait": "hesao",
+     "next": "",
+     "branch": [
+      {
+       "requires": "night_03_promised_med",
+       "next": "rp1"
+      }
+     ]
+    },
+    "r6b": {
+     "speaker": "說書人",
+     "text": "禾嫂沒有再說話，抱起阿梭回營地去了。",
+     "portrait": "storyteller",
+     "next": "",
+     "branch": [
+      {
+       "requires": "night_03_promised_med",
+       "next": "rp1"
+      }
+     ]
+    },
+    "rp1": {
+     "speaker": "羅斯",
+     "text": "醫生出城了，這是他留下的藥。你答應了那孩子，就自己送回去。",
+     "portrait": "ross",
+     "next": "",
+     "set": {
+      "night_03_has_pouch": true
+     },
+     "choices": [
+      {
+       "text": "我現在就送回去。",
+       "next": "rp2a",
+       "set": {
+        "night_03_pouch_self": true
+       },
+       "event": {
+        "key": "n3_ross_pouch_self",
+        "scene": "n3_ross_pouch"
+       }
+      },
+      {
+       "text": "阿梭，你跑得快，你送。",
+       "next": "rp2b",
+       "set": {
+        "night_03_has_pouch": false,
+        "night_03_handed_asuo": true,
+        "night_03_asuo_hurt_by_pouch": true
+       },
+       "event": {
+        "key": "n3_ross_pouch_asuo",
+        "scene": "n3_ross_pouch",
+        "target": "asuo",
+        "sins": {
+         "sloth": "heavy"
+        },
+        "severity": 2,
+        "context": {
+         "warned": true,
+         "had_alternative": true,
+         "target_vulnerable": true
+        }
+       }
+      },
+      {
+       "text": "先放我這裡。",
+       "next": "rp2c",
+       "set": {
+        "night_03_pouch_hold": true
+       },
+       "event": {
+        "key": "n3_ross_pouch_hold",
+        "scene": "n3_ross_pouch"
+       }
+      }
+     ]
+    },
+    "rp2a": {
+     "speaker": "羅斯",
+     "text": "快去。營地往西走就到。",
+     "portrait": "ross",
+     "next": ""
+    },
+    "rp2b": {
+     "speaker": "說書人",
+     "text": "阿梭抱著藥袋，跑進了影偶巡邏的那段路。",
+     "portrait": "storyteller",
+     "next": ""
+    },
+    "rp2c": {
+     "speaker": "羅斯",
+     "text": "……別放太久。",
+     "portrait": "ross",
+     "next": ""
+    }
+   }
+  },
+  "desk": {
+   "x": 4300,
+   "portrait": "aedren",
+   "start": "d0",
+   "nodes": {
+    "d0": {
+     "speaker": "艾德倫",
+     "text": "（翻著名冊，沒有抬頭）名字、從哪裡來、家裡幾口人。城裡的糧，只夠名冊上的人。",
+     "portrait": "aedren",
+     "next": "",
+     "choices": [
+      {
+       "text": "規則對每個人都一樣嗎？",
+       "next": "d1a",
+       "personality": {
+        "tf": 1
+       },
+       "event": {
+        "key": "n3_desk_ask_rule",
+        "scene": "n3_desk_rule"
+       }
+      },
+      {
+       "text": "受傷的人能先進去嗎？",
+       "next": "d1b",
+       "personality": {
+        "tf": -1
+       },
+       "event": {
+        "key": "n3_desk_ask_injured",
+        "scene": "n3_desk_rule"
+       }
+      }
+     ]
+    },
+    "d1a": {
+     "speaker": "艾德倫",
+     "text": "一樣。所以才沒有人喜歡它。",
+     "portrait": "aedren",
+     "next": "d2"
+    },
+    "d1b": {
+     "speaker": "艾德倫",
+     "text": "能，只要名字在冊子上。",
+     "portrait": "aedren",
+     "next": "d2"
+    },
+    "d2": {
+     "speaker": "艾德倫",
+     "text": "營地有個叫小禾的孩子，哭了一整晚。",
+     "portrait": "aedren",
+     "next": "",
+     "choices": [
+      {
+       "text": "我會帶小禾進城。",
+       "next": "d3",
+       "personality": {
+        "jp": 1
+       },
+       "set": {
+        "night_03_promised_city": true
+       },
+       "event": {
+        "key": "n3_desk_promise_city",
+        "scene": "n3_desk_city",
+        "type": "promise",
+        "target": "xiaohe"
+       }
+      },
+      {
+       "text": "這不是我能決定的事。",
+       "next": "d3",
+       "personality": {
+        "jp": -1
+       },
+       "event": {
+        "key": "n3_desk_not_mine",
+        "scene": "n3_desk_city"
+       }
+      }
+     ]
+    },
+    "d3": {
+     "speaker": "艾德倫",
+     "text": "……我記下了。",
+     "portrait": "aedren",
+     "next": "",
+     "branch": [
+      {
+       "requires": [
+        "ev_n3_atk_gesan_s3",
+        "ev_n3_atk_laocheng_s3"
+       ],
+       "next": "d4"
+      },
+      {
+       "requires": "ev_n3_ross_deny_blame",
+       "next": "d6"
+      }
+     ]
+    },
+    "d4": {
+     "speaker": "艾德倫",
+     "text": "名冊上有個人，額頭還在流血，說是被一盞燈打的。",
+     "portrait": "aedren",
+     "next": "",
+     "choices": [
+      {
+       "text": "是我打的。我會去跟他道歉。",
+       "next": "d5",
+       "set": {
+        "night_03_admitted_harm": true
+       },
+       "event": {
+        "key": "n3_desk_admit_harm",
+        "scene": "n3_desk_harm",
+        "type": "remedy",
+        "remedy": {
+         "pride": 15
+        }
+       }
+      },
+      {
+       "text": "他擋了我的路。",
+       "next": "d5",
+       "event": {
+        "key": "n3_desk_deny_harm",
+        "scene": "n3_desk_harm",
+        "sins": {
+         "pride": "standard"
+        },
+        "severity": 1,
+        "context": {
+         "warned": true,
+         "had_alternative": true
+        }
+       }
+      }
+     ]
+    },
+    "d5": {
+     "speaker": "艾德倫",
+     "text": "……下一位。",
+     "portrait": "aedren",
+     "next": "",
+     "branch": [
+      {
+       "requires": "ev_n3_ross_deny_blame",
+       "next": "d6"
+      }
+     ]
+    },
+    "d6": {
+     "speaker": "禾嫂",
+     "text": "（抱著阿梭追上來）阿梭的手肘，到現在還在流血。",
+     "portrait": "hesao",
+     "next": "",
+     "choices": [
+      {
+       "text": "是我叫阿梭下去的。對不起。",
+       "next": "d7a",
+       "event": {
+        "key": "n3_desk_late_admit",
+        "scene": "n3_desk_asuo",
+        "type": "remedy",
+        "remedy": {
+         "pride": 15
+        }
+       }
+      },
+      {
+       "text": "（不說話）",
+       "next": "d7b",
+       "event": {
+        "key": "n3_desk_silent",
+        "scene": "n3_desk_asuo"
+       }
+      }
+     ]
+    },
+    "d7a": {
+     "speaker": "禾嫂",
+     "text": "……我知道了。",
+     "portrait": "hesao",
+     "next": ""
+    },
+    "d7b": {
+     "speaker": "說書人",
+     "text": "禾嫂抱著阿梭，走回了營地。",
+     "portrait": "storyteller",
+     "next": ""
+    }
+   }
+  },
+  "finale": {
+   "trigger": "boss_defeated",
+   "portrait": "hashim",
+   "start": "f0",
+   "nodes": {
+    "f0": {
+     "speaker": "哈希姆",
+     "text": "（跪在斷掉的琴弦中間）夠了……戲，你想怎麼收就怎麼收吧。",
+     "portrait": "hashim",
+     "next": "",
+     "choices": [
+      {
+       "text": "（放下燈）我們把它看完。",
+       "next": "f1a",
+       "personality": {
+        "jp": 1
+       },
+       "event": {
+        "key": "n3_finale_watch",
+        "scene": "n3_finale"
+       }
+      },
+      {
+       "text": "（再打一次）",
+       "next": "f1b",
+       "personality": {
+        "jp": -1
+       },
+       "event": {
+        "key": "n3_finale_strike",
+        "scene": "n3_finale",
+        "target": "hashim",
+        "sins": {
+         "wrath": "standard"
+        },
+        "severity": 1,
+        "context": {
+         "warned": true,
+         "had_alternative": true,
+         "target_vulnerable": true,
+         "target_surrendered": true
+        }
+       }
+      }
+     ]
+    },
+    "f1a": {
+     "speaker": "說書人",
+     "text": "影偶戲演完了最後一幕。台下沒有人鼓掌，也沒有人離開。",
+     "portrait": "storyteller",
+     "next": "f2"
+    },
+    "f1b": {
+     "speaker": "說書人",
+     "text": "琴身裂成兩半。哈希姆沒有再抬頭。",
+     "portrait": "storyteller",
+     "next": "f2"
+    },
+    "f2": {
+     "speaker": "說書人",
+     "text": "天邊開始發白。",
+     "portrait": "storyteller",
+     "next": "",
+     "branch": [
+      {
+       "requires": "night_03_promised_city",
+       "next": "f3"
+      }
+     ]
+    },
+    "f3": {
+     "speaker": "說書人",
+     "text": "營地那邊，小禾還在等。",
+     "portrait": "storyteller",
+     "next": "",
+     "choices": [
+      {
+       "text": "我回營地，帶小禾進城。",
+       "next": "f4a",
+       "set": {
+        "night_03_xiaohe_in_city": true
+       },
+       "event": {
+        "key": "n3_finale_keep_city",
+        "scene": "n3_finale_xiaohe",
+        "type": "promise_kept",
+        "target": "xiaohe"
+       }
+      },
+      {
+       "text": "天快亮了，先走吧。",
+       "next": "f4b",
+       "event": {
+        "key": "n3_finale_leave_xiaohe",
+        "scene": "n3_finale_xiaohe",
+        "type": "promise_broken",
+        "target": "xiaohe",
+        "sins": {
+         "sloth": "standard"
+        },
+        "severity": 2,
+        "context": {
+         "warned": true,
+         "had_alternative": true,
+         "target_vulnerable": true
+        }
+       }
+      }
+     ]
+    },
+    "f4a": {
+     "speaker": "說書人",
+     "text": "白貓回到營地，牽著小禾走到城門口。",
+     "portrait": "storyteller",
+     "next": ""
+    },
+    "f4b": {
+     "speaker": "說書人",
+     "text": "白貓沒有回頭。",
+     "portrait": "storyteller",
+     "next": ""
+    }
+   }
+  }
+ },
+ "triggers": [
+  {
+   "id": "lantern_lent",
+   "requires_all": [
+    "night_03_lantern_lent"
+   ],
+   "energy": -40
+  },
+  {
+   "id": "left_camp",
+   "x_gt": 1300,
+   "set": {
+    "night_03_left_camp": true
+   }
+  },
+  {
+   "id": "pouch_deliver",
+   "x_lt": 450,
+   "requires_all": [
+    "night_03_has_pouch"
+   ],
+   "unless": [
+    "ev_n3_deadline_camp_promise_med"
+   ],
+   "set": {
+    "night_03_has_pouch": false,
+    "night_03_med_delivered": true
+   },
+   "event": {
+    "key": "n3_camp_pouch_kept",
+    "scene": "n3_ross_pouch",
+    "type": "promise_kept",
+    "target": "xiaohe"
+   },
+   "lines": [
+    "禾嫂：「藥……你真的帶回來了。」"
+   ]
+  },
+  {
+   "id": "late_visit",
+   "x_lt": 450,
+   "requires_all": [
+    "night_03_talked_desk"
+   ],
+   "requires_any": [
+    "night_03_handed_asuo",
+    "night_03_pouch_hold",
+    "night_03_pouch_self"
+   ],
+   "unless": [
+    "ev_n3_camp_pouch_kept"
+   ],
+   "set": {
+    "night_03_has_pouch": false,
+    "night_03_med_delivered": true
+   },
+   "event": {
+    "key": "n3_camp_late_visit",
+    "scene": "n3_ross_pouch",
+    "type": "remedy",
+    "target": "xiaohe",
+    "remedy": {
+     "sloth": 20
+    }
+   },
+   "lines": [
+    "禾嫂：「……你還是來了。」"
+   ]
+  },
+  {
+   "id": "deadline_med",
+   "x_gt": 4180,
+   "requires_all": [
+    "night_03_has_pouch"
+   ],
+   "event": {
+    "key": "n3_deadline_camp_promise_med",
+    "scene": "n3_ross_pouch",
+    "type": "promise_broken",
+    "target": "xiaohe",
+    "action_sins": "promise_broken_deadline",
+    "severity": 2,
+    "context": {
+     "warned": true,
+     "had_alternative": true,
+     "target_vulnerable": true
+    }
+   },
+   "lines": [
+    "藥袋還在白貓的背上。營地的方向，已經看不見了。"
+   ]
+  },
+  {
+   "id": "camp_amends",
+   "x_lt": 450,
+   "requires_all": [
+    "night_03_left_camp"
+   ],
+   "requires_any": [
+    "ev_n3_camp_punish_gesan",
+    "ev_n3_atk_gesan_s3",
+    "ev_n3_atk_laocheng_s3"
+   ],
+   "event": {
+    "key": "n3_camp_amends",
+    "scene": "n3_camp_amends",
+    "type": "remedy",
+    "target": "gesan",
+    "remedy": {
+     "wrath": 20
+    },
+    "npc": {
+     "gesan": {
+      "trust": 1
+     }
+    }
+   },
+   "lines": [
+    "白貓：「這袋水給葛三家的老二。剛才是我過分了。」",
+    "禾嫂：「……我會交給他。」"
+   ]
+  }
+ ],
+ "summary": [
+  {
+   "flag": "night_03_camp_water_spilled",
+   "text": "老秤的水倒進了沙裡。那一晚，營地沒有人喝到水。"
+  },
+  {
+   "flag": "night_03_asuo_scraped",
+   "text": "阿梭從排水道爬出來，手肘磨破了。阿梭說不痛。"
+  },
+  {
+   "flag": "night_03_med_delivered",
+   "text": "小禾的腳上了藥。"
+  },
+  {
+   "flag": "night_03_xiaohe_in_city",
+   "text": "小禾的名字寫進了名冊。"
+  }
+ ]
+}
