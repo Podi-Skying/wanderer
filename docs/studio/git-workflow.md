@@ -11,8 +11,8 @@
 | Claude Duet（Kai Mac 上的製作人） | 會 | `duet/` | 自己 |
 | Claude（雲端專案討論串，整合＋CI＋轉交） | 會 | `claude/` | 自己 |
 | Summer（Kai Mac 上的程式部） | 會 | `summer/` | 自己 |
-| Gemini（網頁版美術總監） | 不會 | `gemini/` | Claude 代為轉存，commit 訊息寫「代 Gemini 轉存」 |
-| ChatGPT（網頁版生圖） | 不會 | `art/` | 圖先進雲端硬碟，核准後由 Claude 推上 |
+| Gemini（網頁版美術總監＋生圖） | 不會 | `gemini/`；圖用 `art/` | Claude 代為轉存，commit 訊息寫「代 Gemini 轉存」；圖先進雲端硬碟，核准後由 Claude 推上 |
+| ChatGPT（網頁版，寫生圖提示詞） | 不會 | `gemini/`（併入同張工作單） | Claude 代為轉存提示詞 |
 
 分支名：`<前綴>/wo-NNN-<英文短主題>`，例如 `summer/wo-002-touch-confirm`。
 
@@ -27,7 +27,7 @@
 ```
 
 1. **派工**：製作人（Duet 或雲端 Claude）把工作單寫到 `docs/studio/inbox/<成員>/WO-NNN-*.md`，直接 commit 到當期 Sprint 分支。格式見 [inbox/README.md](inbox/README.md)（在 Sprint 分支上）。
-2. **轉交**：會用 git 的成員自己 `git pull` 讀工作單。Gemini、ChatGPT 由雲端 Claude 把工作單內容貼過去。
+2. **轉交**：會用 git 的成員自己 `git pull` 讀工作單。Gemini、ChatGPT 由雲端 Claude 把工作單內容貼過去。生圖流程：ChatGPT 寫提示詞 → Gemini 生圖（見 [ai-pipeline.md](ai-pipeline.md)）。
 3. **開工**：從當期 Sprint 分支開自己的分支。不從 main 開、不直接推 main 或 Sprint 分支。
 4. **交付**：成果和回報 `docs/studio/outbox/<成員>-WO-NNN-<主題>.md` 放在同一個分支、一起推上。回報最後一節是「技能更新」（見 [learning-loop.md](learning-loop.md)）。
 5. **整合**：開 PR 進 Sprint 分支，標題用「WO-NNN 動詞開頭的標題」。雲端 Claude 審查、跑 CI，通過就合併。

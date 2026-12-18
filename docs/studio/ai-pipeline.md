@@ -1,6 +1,8 @@
 # 多 AI 開發體系（工作室 2.0）
 
-一句話：**Claude 排工和把關，Gemini 想清楚和定風格，ChatGPT 大量畫，Summer 寫程式，Kai 只做選擇和試玩。**
+一句話：**Claude 排工和把關，Gemini 定風格並生圖，ChatGPT 寫提示詞，Summer 寫程式，Kai 只做選擇和試玩。**
+
+> 2026-12-18 Kai 改分工：ChatGPT 負責寫／潤飾生圖提示詞，Gemini 負責生成圖片。以下各節已照此更新。
 GitHub 只放「會進遊戲的東西和規格」，Google 雲端硬碟（400GB）放「所有過程檔」。
 
 ## 1. 誰做什麼（按強項分）
@@ -8,16 +10,17 @@ GitHub 只放「會進遊戲的東西和規格」，Google 雲端硬碟（400GB�
 | 工作 | 第一人選 | 為什麼 | 備援 |
 |---|---|---|---|
 | 查資料、競品、類型慣例、技術做法 | Gemini | 能上網、可要求附出處 | Claude 查核出處 |
-| 風格聖經、素材規格、提示詞 | Gemini | 看得懂圖，能對照參考圖 | — |
-| 大量生圖（候選、變體、整張 sprite sheet） | ChatGPT Go | 生圖量大 | Gemini |
-| 照參考圖改圖（換姿勢、補一格、統一色調） | Gemini | 擅長帶參考圖修改 | ChatGPT |
+| 風格聖經、素材規格 | Gemini | 看得懂圖，能對照參考圖 | — |
+| 生圖提示詞（把規格寫成英文提示詞、潤飾、一次多條） | ChatGPT Go | Kai 12/18 指定 | Gemini |
+| 生圖（候選、變體、整張 sprite sheet） | Gemini | Kai 12/18 指定 | ChatGPT |
+| 照參考圖改圖（換姿勢、補一格、統一色調） | Gemini | 擅長帶參考圖修改 | — |
 | 挑圖、審 CI 截圖 | Gemini 初審 → Kai 否決權 | — | Claude 檢查硬性規定 |
 | Godot 實作、切圖匯入、本地測試 | Summer | 在 Kai 的 Mac 上，免費 | Claude（只修小問題） |
 | 任務卡、派工包、審分支、CI、盲測、整合報告 | Claude | 讀得到 repo，能跑 CI | — |
 | 拍板、試玩 | Kai | 只有總監能 | — |
 | 合併 main（上線） | Claude | 檢查通過就合併，總監已授權 | — |
 
-**同一組素材只用一個生成器。** 例如白貓所有動作都由 ChatGPT 畫，就不要中途換 Gemini 畫某一格；要修就用 Gemini「改」那張圖，不是重畫。素材登記表記下每組用哪個生成器。
+**同一組素材只用一個生成器。** 預設生成器是 Gemini；某組素材若已經由 ChatGPT 畫過，就整組維持 ChatGPT，不要中途換人畫某一格；要修就用 Gemini「改」那張圖，不是重畫。素材登記表記下每組用哪個生成器。
 
 ## 2. 一個功能從頭到尾
 
@@ -26,8 +29,9 @@ Kai 一句話想法
   → Claude：任務卡（GitHub Issue）＋這輪派工包
   → 需要查資料？ Gemini 研究卡 → 報告（附出處）→ Claude 查核 → Kai 拍板
   → 美術線                          程式線（平行）
-    Gemini 素材規格＋提示詞           Summer 在 summer/<任務> 分支實作
-    ChatGPT 依生圖卡出 4 張候選        先用已核准的舊素材，不准用程式畫的幾何圖形
+    Gemini 素材規格                   Summer 在 summer/<任務> 分支實作
+    ChatGPT 寫成英文提示詞（生圖卡）   先用已核准的舊素材，不准用程式畫的幾何圖形
+    Gemini 依生圖卡出 4 張候選
     Gemini 對照風格聖經挑 1 張
     Kai 否決權（看縮圖就好）
     放 art/incoming/，登記表改「已核准」
@@ -41,8 +45,9 @@ Kai 一句話想法
 網頁版 AI 互相看不到，Kai 是唯一的搬運工，所以**搬運次數就是瓶頸**。Claude 每輪只出一份派工包（放 `docs/studio/sprints/sprint-NN-dispatch.md`），分三段，Kai 一段一段整段貼過去：
 
 1. **給 Gemini**：本輪所有研究卡＋美術規格請求（用 [gemini-brief.md](templates/gemini-brief.md)）
-2. **給 ChatGPT**：Gemini 回來後，Claude 把提示詞整理成生圖卡（用 [chatgpt-image-card.md](templates/chatgpt-image-card.md)），一次貼完
-3. **給 Summer**：程式任務卡（用 [summer-task.md](templates/summer-task.md)）
+2. **給 ChatGPT**：Gemini 的規格回來後，請 ChatGPT 把每個素材寫成（或潤飾成）英文提示詞，Claude 整理成生圖卡（用 [chatgpt-image-card.md](templates/chatgpt-image-card.md)）
+3. **給 Gemini 生圖**：把生圖卡一次貼給 Gemini，每個素材出 4 張候選
+4. **給 Summer**：程式任務卡（用 [summer-task.md](templates/summer-task.md)）
 
 回收也只要一次：生圖存進雲端硬碟 `00_收件匣/`，Gemini 回覆整段貼回這個專案，Summer 推分支。
 Kai 的 Mac 在線、Claude 拿到瀏覽器或遠端操作權限時，Claude 可以自己搬，Kai 就只剩拍板。
