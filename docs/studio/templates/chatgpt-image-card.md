@@ -9,7 +9,7 @@
 (ChatGPT 寫的英文提示詞，原樣貼上)
 [硬性要求]
 - Background: flat solid gray #808080, no gradient, no floor shadow
-- ART STYLE: dark gothic fantasy 2D side-scrolling game art, hand-drawn with fine, thin, slightly sketchy dark ink linework and light cross-hatching over muted gouache and watercolor washes. Heavily desaturated: ash grey, bone white, charcoal, cold slate teal, green-black shadows; colour only as tiny accents (dim amber lantern glow, faded dark crimson). Not pixel art, not 3D, not glossy, not cartoon, no thick outlines
+- ART STYLE: dark gothic fantasy 2D side-scrolling game art, hand-painted with muted gouache and watercolor washes; NO black outlines: edges come from value and colour, at most very thin dark slate (never black) line accents and light cross-hatching inside shadows. Heavily desaturated: ash grey, bone white, charcoal, cold slate teal, green-black shadows; colour only as tiny accents (dim amber lantern glow, faded dark crimson). Not pixel art, not 3D, not glossy, not cartoon, no black or thick outlines
 - Every frame fully inside the canvas with wide empty gaps between frames, nothing overlapping or cropped
 - Same character design in every frame
 [檔名] Save the images as ENM-sloth-idle-v01-a.png ... -d.png
