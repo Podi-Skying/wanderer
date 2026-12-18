@@ -476,6 +476,9 @@ func _next_wp() -> void:
 		return
 	wp = (route[wp_i] as Dictionary).duplicate()
 	wp["_resets"] = int(trace.hazard_resets)
+	# 長距離的走法給比較多時間：每 255 px 一秒，再多留四成給換房滑動
+	var dx := absf(float(wp.get("x", player.global_position.x)) - player.global_position.x)
+	wp["_timeout"] = WP_TIMEOUT + int(dx / 255.0 * 60.0 * 1.4)
 
 
 func _autopilot() -> void:
@@ -619,7 +622,7 @@ func _autopilot() -> void:
 		Input.action_release("interact")
 	if _arrived(act, p, tx, ty, on_floor):
 		_next_wp()
-	elif frame - wp_start > WP_TIMEOUT:
+	elif frame - wp_start > int(wp.get("_timeout", WP_TIMEOUT)):
 		print("ROUTE_SKIP %d %s %s → (%d, %d)" % [wp_i, act, p, tx, ty])
 		trace.skips += 1
 		player.global_position = Vector2(tx, ty - 2.0)
