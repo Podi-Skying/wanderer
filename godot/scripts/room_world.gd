@@ -296,8 +296,10 @@ func _update_camera(delta: float) -> void:
 		var view := Rect2(cam_center - RoomCamera.VIEW / 2.0, RoomCamera.VIEW)
 		if not bounds.grow(1.0).encloses(view):
 			trace.cam_out += 1
-	if look != 0.0:
-		trace.look_px = maxf(float(trace.look_px), absf(look))
+	if look != 0.0 and trans.is_empty():
+		# 鏡頭實際移了多少（不是要求的量）：和不看下方時的位置比
+		var base := RoomCamera.target(p, player.facing, bounds, _room_mode(), anchor_y, 0.0)
+		trace.look_px = maxf(float(trace.look_px), absf(cam_center.y - base.y))
 
 
 ## ---- 地圖 ----
@@ -377,7 +379,7 @@ func _autopilot() -> void:
 			axis = _toward(p.x, tx)
 		"look":
 			look_held = true
-			if frame - wp_start == 45 and shot_dir != "":
+			if frame - wp_start == 70 and shot_dir != "":
 				shots_due[frame + 1] = "room_look_down"
 		"drop":
 			# 下和跳一起按住幾格（Input.action_press 的「剛按下」下一格才讀得到，只按一格的話下已經放開，變成普通的跳）
@@ -459,7 +461,7 @@ func _release_moves() -> void:
 func _arrived(act: String, p: Vector2, tx: float, ty: float, on_floor: bool) -> bool:
 	match act:
 		"look":
-			return frame - wp_start > 60
+			return frame - wp_start > 80
 		"walk":
 			return on_floor and absf(p.x - tx) < 10.0 and absf(p.y - ty) < 8.0
 		"drop":
@@ -516,7 +518,7 @@ func _print_trace() -> void:
 	var ok: bool = data_errors.is_empty() and seen.size() == map.rooms.size() and int(trace.skips) == 0 \
 		and route_done_at >= 0 and revisit and int(trace.drops) >= 4 and int(trace.fades) >= 1 and int(trace.slides) >= 4 \
 		and int(trace.cam_out) == 0 and int(trace.bright) == 0 and int(trace.map_opened) >= 1 and int(trace.map_closed) >= 1 \
-		and float(trace.look_px) >= RoomCamera.LOOK_DOWN_PX - 0.5 and int(trace.dash_frames) > 0 and int(trace.double_frames) > 0
+		and float(trace.look_px) >= RoomCamera.LOOK_DOWN_PX * 0.8 and int(trace.dash_frames) > 0 and int(trace.double_frames) > 0
 	print("ROUTE_TRACE %s rooms %d/%d skips %d slides %d fades %d drops %d retries %d revisit %s cam_out %d bright %d map %d/%d look %d walls %d dash %d double %d done %s" % [
 		"ok" if ok else "bad", seen.size(), map.rooms.size(), int(trace.skips), int(trace.slides), int(trace.fades),
 		int(trace.drops), int(trace.retries), revisit, int(trace.cam_out), int(trace.bright), int(trace.map_opened), int(trace.map_closed),

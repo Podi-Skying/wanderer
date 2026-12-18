@@ -4288,6 +4288,13 @@ func _test_room_camera() -> void:
 	near(RoomCamera.look_offset(400.0, -1), -RoomCamera.LOOK_UP_PX, "舉燈看上方")
 	var lock := RoomCamera.target(Vector2(100, 100), 1, Rect2(0, 0, 1080, 600), "lock", 100.0, 0.0)
 	near(lock.x, 540.0, "鎖定房間在中心")
+	# 站在房間頂端附近看下方：鏡頭真的往下移（不被邊界吃掉）；到房間底就停
+	var cellar := Rect2(3240, 120, 1080, 1200)
+	var plain := RoomCamera.target(Vector2(3940, 400), 1, cellar, "follow", 400.0, 0.0)
+	var down := RoomCamera.target(Vector2(3940, 400), 1, cellar, "follow", 400.0, RoomCamera.LOOK_DOWN_PX)
+	near(down.y - plain.y, RoomCamera.LOOK_DOWN_PX, "房間頂端看下方移 180")
+	var floor_down := RoomCamera.target(Vector2(3940, 1200), 1, cellar, "follow", 1200.0, RoomCamera.LOOK_DOWN_PX)
+	near(floor_down.y, cellar.end.y - RoomCamera.VIEW.y / 2.0, "房間底看下方不超出房間")
 	near(RoomCamera.slide(0.0, Vector2.ZERO, Vector2(100, 0)).x, 0.0, "滑動從起點開始")
 	near(RoomCamera.slide(RoomCamera.SLIDE_MS, Vector2.ZERO, Vector2(100, 0)).x, 100.0, "滑動停在終點")
 	check(RoomCamera.SLIDE_MS <= 400.0 and RoomCamera.FADE_MS <= 500.0, "換房過渡很短")

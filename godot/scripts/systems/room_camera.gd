@@ -57,8 +57,9 @@ static func look_offset(held_ms: float, dir: int) -> float:
 static func target(foot: Vector2, facing: int, bounds: Rect2, mode: String, anchor_y: float, look_y: float) -> Vector2:
 	if mode == "lock":
 		return clamp_center(bounds.get_center(), bounds)
-	var c := Vector2(foot.x + facing * LOOK_AHEAD, follow_y(foot.y, anchor_y) + look_y)
-	return clamp_center(c, bounds)
+	# 看上看下加在夾好邊界的位置上（先加再夾的話，靠近房間頂端時看下方會被邊界吃掉）
+	var c := clamp_center(Vector2(foot.x + facing * LOOK_AHEAD, follow_y(foot.y, anchor_y)), bounds)
+	return clamp_center(c + Vector2(0.0, look_y), bounds)
 
 
 ## 平滑追上（和 Camera2D 的 position_smoothing_speed 7 一樣的指數趨近），追完再夾一次邊界
