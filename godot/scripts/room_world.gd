@@ -56,10 +56,13 @@ var look_held := false
 var route_done_at := -1
 ## 這一格是不是按了往下穿（印 DROP_TRY 診斷用）
 var drop_press_frame := -1
+var dash_hold_until := -1
+## 自動試玩按鍵按住幾格
+const HOLD_FRAMES := 3
 var shots_due := {}
 var shots_taken := {}
 var trace := {"skips": 0, "slides": 0, "fades": 0, "drops": 0, "entries": {}, "cam_out": 0, "bright": 0,
-	"map_opened": 0, "map_closed": 0, "wall_frames": 0, "look_px": 0.0, "max_fall_follow": 0.0, "retries": 0}
+	"map_opened": 0, "map_closed": 0, "wall_frames": 0, "look_px": 0.0, "retries": 0, "dash_frames": 0, "double_frames": 0}
 
 
 func _ready() -> void:
@@ -195,6 +198,10 @@ func _physics_process(delta: float) -> void:
 	player.physics_step(now, delta)
 	if player.drop_until != drop_before:
 		trace.drops += 1
+	if player.is_dashing(now):
+		trace.dash_frames += 1
+	if player.jump_count >= 2:
+		trace.double_frames += 1
 	if try_now:
 		print("DROP_TRY f%d %s → dropping %s vy %d" % [frame, try_state, player.drop_until > now, player.velocity.y])
 	_track_room()
@@ -343,7 +350,10 @@ func _next_wp() -> void:
 
 
 func _autopilot() -> void:
-	Input.action_release("dash")
+	if frame <= dash_hold_until:
+		Input.action_press("dash")
+	else:
+		Input.action_release("dash")
 	if route_done_at >= 0:
 		_release_moves()
 		Input.action_release("jump")
@@ -370,12 +380,14 @@ func _autopilot() -> void:
 			if frame - wp_start == 45 and shot_dir != "":
 				shots_due[frame + 1] = "room_look_down"
 		"drop":
+			# 下和跳一起按住幾格（Input.action_press 的「剛按下」下一格才讀得到，只按一格的話下已經放開，變成普通的跳）
 			if wp_phase == 0 and on_floor and player.on_one_way:
 				look_held = true
 				jump_held = true
 				wp_phase = 1
-				drop_press_frame = frame
-			elif wp_phase == 1:
+				wp_phase_frame = frame
+				drop_press_frame = frame + 1
+			elif wp_phase == 1 and frame - wp_phase_frame >= HOLD_FRAMES:
 				look_held = false
 				jump_held = false
 				wp_phase = 2
@@ -404,7 +416,7 @@ func _autopilot() -> void:
 					if act == "double":
 						second_at = frame + 1
 					elif act == "jump_dash":
-						Input.action_press("dash")
+						dash_hold_until = frame + HOLD_FRAMES
 				elif wp_phase == 2 and act == "double" and frame == second_at:
 					jump_held = true
 					wp_phase = 3
@@ -504,9 +516,9 @@ func _print_trace() -> void:
 	var ok: bool = data_errors.is_empty() and seen.size() == map.rooms.size() and int(trace.skips) == 0 \
 		and route_done_at >= 0 and revisit and int(trace.drops) >= 4 and int(trace.fades) >= 1 and int(trace.slides) >= 4 \
 		and int(trace.cam_out) == 0 and int(trace.bright) == 0 and int(trace.map_opened) >= 1 and int(trace.map_closed) >= 1 \
-		and float(trace.look_px) >= RoomCamera.LOOK_DOWN_PX - 0.5
-	print("ROUTE_TRACE %s rooms %d/%d skips %d slides %d fades %d drops %d retries %d revisit %s cam_out %d bright %d map %d/%d look %d walls %d done %s" % [
+		and float(trace.look_px) >= RoomCamera.LOOK_DOWN_PX - 0.5 and int(trace.dash_frames) > 0 and int(trace.double_frames) > 0
+	print("ROUTE_TRACE %s rooms %d/%d skips %d slides %d fades %d drops %d retries %d revisit %s cam_out %d bright %d map %d/%d look %d walls %d dash %d double %d done %s" % [
 		"ok" if ok else "bad", seen.size(), map.rooms.size(), int(trace.skips), int(trace.slides), int(trace.fades),
 		int(trace.drops), int(trace.retries), revisit, int(trace.cam_out), int(trace.bright), int(trace.map_opened), int(trace.map_closed),
-		int(trace.look_px), int(trace.wall_frames), route_done_at >= 0])
+		int(trace.look_px), int(trace.wall_frames), int(trace.dash_frames), int(trace.double_frames), route_done_at >= 0])
 	print("ROUTE_SEEN ", seen, " entries ", trace.entries, " player ", player.global_position)
