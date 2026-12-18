@@ -3316,10 +3316,12 @@ func _test_menu_mouse() -> void:
 	_mouse_move(m, _hit_center(m, other))
 	check(int(m.page().tab) == tab0 and m.is_hovered(other), "滑過別的分頁只亮起、不切換")
 	# 點畫面列（不是箭頭）：和選中後按 Enter 一樣往下一個值
+	# 沒有全螢幕的環境（headless、部分網頁）全螢幕那一列不顯示，畫面震動的列號要現算
+	var shake_row: int = m._rows_of(MenuScreen.visible_tabs()[int(m.page().tab)]).find("shake")
 	var shake_before := int(GameSettings.value("shake"))
-	_mouse_click(m, Vector2(300, MenuScreen.setting_row_y(1)))
+	_mouse_click(m, Vector2(300, MenuScreen.setting_row_y(shake_row)))
 	var shake_after := int(GameSettings.value("shake"))
-	check(int(m.page().row) == 1 and shake_after != shake_before, "點「畫面震動」那一列：選中並換下一個值（%d → %d）" % [shake_before, shake_after])
+	check(int(m.page().row) == shake_row and shake_after != shake_before, "點「畫面震動」那一列：選中並換下一個值（%d → %d）" % [shake_before, shake_after])
 	_mouse_click(m, _hit_center(m, "arrow:shake:-1"))
 	check(int(GameSettings.value("shake")) == maxi(shake_after - 1, 0), "點左箭頭：往前一個值")
 	_mouse_move(m, _hit_center(m, "arrow:shake:1"))
