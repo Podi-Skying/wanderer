@@ -14,7 +14,8 @@ GitHub 只放「會進遊戲的東西和規格」，Google 雲端硬碟（400GB�
 | 挑圖、審 CI 截圖 | Gemini 初審 → Kai 否決權 | — | Claude 檢查硬性規定 |
 | Godot 實作、切圖匯入、本地測試 | Summer | 在 Kai 的 Mac 上，免費 | Claude（只修小問題） |
 | 任務卡、派工包、審分支、CI、盲測、整合報告 | Claude | 讀得到 repo，能跑 CI | — |
-| 拍板、試玩、合併上線 | Kai | 只有總監能 | — |
+| 拍板、試玩 | Kai | 只有總監能 | — |
+| 合併 main（上線） | Claude | 檢查通過就合併，總監已授權 | — |
 
 **同一組素材只用一個生成器。** 例如白貓所有動作都由 ChatGPT 畫，就不要中途換 Gemini 畫某一格；要修就用 Gemini「改」那張圖，不是重畫。素材登記表記下每組用哪個生成器。
 
@@ -32,7 +33,7 @@ Kai 一句話想法
     放 art/incoming/，登記表改「已核准」
   → Summer 接素材、寫交接單
   → Claude 審分支、跑 CI、盲測 QA；CI 截圖交 Gemini 美術審核
-  → Kai 試玩、合併上線；回饋變新任務卡
+  → Claude 合併上線 → Kai 試玩；回饋變新任務卡
 ```
 
 ## 3. 派工包：讓 Kai 一次搬完
@@ -77,7 +78,7 @@ Google AI Plus 是一年學生方案：**到期前一個月**把整個資料夾�
 | 候選 → 核准 | Gemini＋Kai | [quality.md](quality.md) 美術硬性規定、和風格聖經同一畫風、灰底 #808080 可去背 |
 | 分支 → CI | Claude | 只改任務卡列出的檔案、交接單齊全、本地測試結果附上 |
 | CI → 試玩 | Claude 盲測＋Gemini 審截圖 | P0、P1 清零 |
-| 試玩 → 上線 | Kai | 只有 Kai |
+| QA → 上線 | Claude | CI 通過、P0／P1 清零才合併 main |
 
 ## 7. 額度與省力
 
