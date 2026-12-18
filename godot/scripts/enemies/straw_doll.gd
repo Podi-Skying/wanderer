@@ -71,7 +71,8 @@ var _pieces: Array = []
 func setup(spawn: Dictionary) -> void:
 	var arch: Dictionary = spawn.archetype if spawn.has("archetype") else Night.archetype(spawn.get("kind", "straw"))
 	brain = EnemyBrain.new(arch)
-	position = Vector2(spawn.x, Night.GROUND_TOP)
+	# 進城的夜晚每隻怪有自己那一層的 y（CityNight）；直線版都站在地面
+	position = Vector2(spawn.x, float(spawn.get("y", Night.GROUND_TOP)))
 	home_left = spawn.home_left
 	home_right = spawn.home_right
 	size_scale = float(spawn.scale)

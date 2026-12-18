@@ -81,6 +81,14 @@ jobs:
             grep -q "SMOKE_OK" "smoke$n.log"
           done
 
+      - name: 第三夜進城：自動試玩走完 13 個停靠點、走過 10 間以上、打倒頭目開頭目門
+        run: |
+          set -o pipefail
+          timeout 420 godot --headless --path godot --fixed-fps 60 -- --smoke-frames=9000 --night=3 --city 2>&1 | tee smoke_city3.log | grep -E "CITY_TRACE|ROOM_ENTER|SMOKE|SCRIPT ERROR|Parse Error" || true
+          if grep -E "SCRIPT ERROR|Parse Error|Failed to load script" smoke_city3.log; then exit 1; fi
+          grep -q "SMOKE_OK" smoke_city3.log
+          grep -q "CITY_TRACE ok" smoke_city3.log
+
       - name: 對話站位（Kai 12/18）：半空中按 E 要等落地、走到站位、面向 NPC 才開
         run: |
           set -o pipefail

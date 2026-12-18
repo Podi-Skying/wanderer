@@ -53,6 +53,8 @@ var autoroute: Array = []
 var routes := {}
 ## 劇情事件給的旗標（可達性用）：[{flag, room}]，走得到那間房就算拿得到
 var events: Array = []
+## 某一夜進城時放進房間的人、怪、燈、頭目（{夜的 index 字串: 資料}；CityNight 讀）
+var casts := {}
 ## 讀檔時發現的格式問題（validate 會一起回傳）
 var load_errors: Array = []
 var _bounds_cache := {}
@@ -124,6 +126,9 @@ static func from_dict(d: Dictionary) -> RoomMap:
 		for e in ev:
 			if e is Dictionary:
 				m.events.append({"flag": String(e.get("flag", "")), "room": String(e.get("room", ""))})
+	var cs: Variant = d.get("casts", {})
+	if cs is Dictionary:
+		m.casts = cs
 	return m
 
 

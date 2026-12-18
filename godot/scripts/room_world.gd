@@ -13,19 +13,15 @@ const SMOKE_FRAMES_ARG := "--smoke-frames="
 const SHOT_DIR_ARG := "--shot-dir="
 const ROOMS_ARG := "--rooms="
 const ROUTE_ARG := "--route="
-## 互動（鐵柵、活門）要站多近：主角身體中間到機關方塊的距離
-const INTERACT_RANGE := 180.0
-## 衝刺撞裂牆：身體往外 30 px 碰到就算
-const DASH_REACH := 30.0
-## 安全點：站在地上、身體往外 40 px 都碰不到危險區
-const SAFE_MARGIN := 40.0
+## 互動距離、衝刺撞牆、安全點的規則在 RoomView（第三夜進城的主遊戲也用）
 ## 每個路點最多走幾格，超過就送過去（記一次 skip；CI 要求 0）
 const WP_TIMEOUT := 420
 ## 進新房間後幾格拍一張（等滑動做完、鏡頭追上）
 const ROOM_SHOT_DELAY := 50
-const BG_FADE_MS := 400.0
 
 var map: RoomMap
+## 換房、鏡頭、背景、暗度、危險區、機關（RoomView）
+var view: RoomView
 var level: RoomLevel
 var player: Player
 var camera: Camera2D
@@ -33,27 +29,14 @@ var dark: CanvasModulate
 var lantern_light: PointLight2D
 var map_layer: CanvasLayer
 var map_screen: MapScreen
-## 每間房的背景層：{房間 id: [Parallax2D]}
-var bg_layers := {}
 var room_id := ""
-var prev_room := ""
-var entered_at := -100000.0
 var now := 0.0
-var cam_center := Vector2.ZERO
-var anchor_y := 600.0
-var raise_since := -1.0
-## 換房過渡：{kind: slide／fade, at, from, cut}
-var trans := {}
-var dark_from := Color.WHITE
-var dark_to := Color.WHITE
 var data_errors: Array = []
 ## 這次跑的路線（全城切片）：{start, abilities, flags, steps, checks, map_hover}；灰盒是空的
 var route_name := ""
 var route_def := {}
 ## 旗標（機關打開、劇情事件）
 var flags := {}
-var safe_pos := Vector2.ZERO
-var hazard_at := -100000.0
 var hazard_frame_at := -1000
 
 # ---- 自動試玩 ----
@@ -118,7 +101,8 @@ func _ready() -> void:
 	if not data_errors.is_empty():
 		print("ROOMS_DATA bad ", data_errors)
 	var world := map.world_rect()
-	_build_backgrounds()
+	view = RoomView.new(map)
+	view.build_backgrounds(self)
 	level = RoomLevel.new()
 	level.setup(map)
 	add_child(level)
@@ -127,7 +111,6 @@ func _ready() -> void:
 	if not route_def.is_empty():
 		start_pos = route_def.start.pos
 	player.position = start_pos + Vector2(0.0, -2.0)
-	safe_pos = start_pos
 	player.x_min = world.position.x + 20.0
 	player.x_max = world.end.x - 20.0
 	player.health = Tuning.ACTION.max_health
@@ -137,14 +120,12 @@ func _ready() -> void:
 	lantern_light.color = Color(1.0, 0.85, 0.6)
 	lantern_light.energy = LANTERN_ENERGY
 	add_child(lantern_light)
-	room_id = map.room_at(player.position + Vector2(0.0, -32.0))
-	Explore.see(map.area, room_id)
+	view.start(player.position, player.facing)
+	room_id = view.room_id
 	trace.entries[room_id] = 1
 	_due(40, "room_" + room_id)
 	dark = CanvasModulate.new()
-	dark_to = RoomCamera.dark_color(float(map.get_room(room_id).get("darkness", 0.58)))
-	dark_from = dark_to
-	dark.color = dark_to
+	dark.color = view.dark_to
 	add_child(dark)
 	camera = Camera2D.new()
 	camera.zoom = Vector2(CAMERA_ZOOM, CAMERA_ZOOM)
@@ -156,9 +137,7 @@ func _ready() -> void:
 	camera.position_smoothing_enabled = false
 	add_child(camera)
 	camera.make_current()
-	anchor_y = player.position.y
-	cam_center = RoomCamera.target(player.position, player.facing, map.camera_bounds(room_id), _room_mode(), anchor_y, 0.0)
-	camera.position = cam_center
+	camera.position = view.cam_center
 	map_layer = CanvasLayer.new()
 	map_layer.layer = 20
 	map_layer.process_mode = Node.PROCESS_MODE_ALWAYS
@@ -168,54 +147,7 @@ func _ready() -> void:
 	map_screen.closed.connect(_on_map_closed)
 	route = map.autoroute if route_def.is_empty() else route_def.steps
 	_update_mechs()
-	_update_backgrounds()
-
-
-func _room_mode() -> String:
-	return String(map.get_room(room_id).get("camera", "follow"))
-
-
-## 每間房自己的背景層（資料的 bg：圖、捲動比例、前後、顏色、透明度）；只有目前的房間看得到，換房時交叉淡入
-func _build_backgrounds() -> void:
-	for r in map.rooms:
-		var layers: Array = []
-		for layer_def in r.bg:
-			var path := "res://assets/environment/" + String(layer_def.art)
-			if not ResourceLoader.exists(path):
-				continue
-			var layer := Parallax2D.new()
-			var scroll: Vector2 = layer_def.scroll
-			layer.scroll_scale = scroll
-			layer.z_index = int(layer_def.z)
-			var texture: Texture2D = load(path)
-			var s := 720.0 / float(texture.get_height())
-			var sprite := Sprite2D.new()
-			sprite.texture = texture
-			sprite.centered = false
-			sprite.scale = Vector2(s, s)
-			sprite.position.y = float(layer_def.offset_y)
-			var tint: Color = layer_def.tint
-			sprite.modulate = Color(tint.r, tint.g, tint.b, float(layer_def.alpha))
-			layer.repeat_size = Vector2(texture.get_width() * s, 0.0)
-			layer.repeat_times = 3
-			layer.add_child(sprite)
-			layer.visible = false
-			add_child(layer)
-			layers.append(layer)
-		bg_layers[String(r.id)] = layers
-
-
-func _update_backgrounds() -> void:
-	var u := clampf((now - entered_at) / BG_FADE_MS, 0.0, 1.0)
-	for id in bg_layers:
-		var a := 0.0
-		if id == room_id:
-			a = u
-		elif id == prev_room:
-			a = 1.0 - u
-		for layer in bg_layers[id]:
-			(layer as Parallax2D).visible = a > 0.0
-			(layer as Parallax2D).modulate.a = a
+	view.update_backgrounds(now)
 
 
 func _physics_process(delta: float) -> void:
@@ -248,7 +180,7 @@ func _physics_process(delta: float) -> void:
 	_track_room()
 	_update_camera(delta)
 	_update_light()
-	_update_backgrounds()
+	view.update_backgrounds(now)
 	if player.wall_side != 0:
 		trace.wall_frames += 1
 
@@ -257,39 +189,26 @@ func _update_light() -> void:
 	var glow_at := player.lantern_glow_point()
 	lantern_light.position = glow_at
 	lantern_light.texture_scale = player.light_radius() / 128.0 * 1.25
-	var base := RoomCamera.dark_blend(now - entered_at, dark_from, dark_to)
-	var k := 1.0
-	if String(trans.get("kind", "")) == "fade":
-		k = RoomCamera.fade_k(now - float(trans.at))
-	dark.color = Color(base.r * k, base.g * k, base.b * k, 1.0)
+	dark.color = view.dark_color(now)
 	# 不過亮：世界顏色倍率不超過七夜的底色
 	if dark.color.r > RoomCamera.DARK_BASE.r * 1.1 + 0.001:
 		trace.bright += 1
 
 
-## 主角身體中間在哪一間：換了就記下（Explore）、開始過渡
+## 主角身體中間換到另一間：RoomView 記下、開始過渡；這裡記 trace、排截圖
 func _track_room() -> void:
-	var id := map.room_at(player.global_position + Vector2(0.0, -32.0), room_id)
-	if id == room_id or id == "":
+	var e := view.enter_if_moved(player.global_position, now, dark.color)
+	if e.is_empty():
 		return
-	var e := map.exit_between(room_id, id)
-	var kind := String(e.get("transition", "slide"))
-	if map.same_group(room_id, id):
-		kind = ""
+	var kind := String(e.kind)
 	if kind != "":
-		trans = {"kind": kind, "at": now, "from": cam_center, "cut": false}
 		trace[kind + "s"] = int(trace.get(kind + "s", 0)) + 1
-	prev_room = room_id
-	room_id = id
-	dark_from = dark.color
-	dark_to = RoomCamera.dark_color(float(map.get_room(id).get("darkness", 0.58)))
-	entered_at = now
-	var first := Explore.see(map.area, id)
-	trace.entries[id] = int(trace.entries.get(id, 0)) + 1
-	print("ROOM_ENTER %s %s f%d" % [id, kind if kind != "" else "same_group", frame])
+	room_id = view.room_id
+	trace.entries[room_id] = int(trace.entries.get(room_id, 0)) + 1
+	print("ROOM_ENTER %s %s f%d" % [room_id, kind if kind != "" else "same_group", frame])
 	if shot_dir != "":
-		if first:
-			shots_due[frame + ROOM_SHOT_DELAY] = "room_" + id
+		if bool(e.first):
+			shots_due[frame + ROOM_SHOT_DELAY] = "room_" + room_id
 		if kind == "slide" and not shots_taken.has("room_slide"):
 			shots_due[frame + 9] = "room_slide"
 		elif kind == "fade" and not shots_taken.has("room_fade"):
@@ -297,135 +216,34 @@ func _track_room() -> void:
 
 
 func _update_camera(delta: float) -> void:
-	var p := player.global_position
-	if player.is_on_floor():
-		anchor_y = p.y
-	var still := player.is_on_floor() and absf(player.velocity.x) < 1.0
-	if player.raised and raise_since < 0.0:
-		raise_since = now
-	elif not player.raised:
-		raise_since = -1.0
-	var look := 0.0
-	if still:
-		look = RoomCamera.look_offset(player.look_down_held_ms(now), 1)
-		if look == 0.0 and raise_since >= 0.0:
-			look = RoomCamera.look_offset(now - raise_since, -1)
-	var bounds := map.camera_bounds(room_id)
-	var want := RoomCamera.target(p, player.facing, bounds, _room_mode(), anchor_y, look)
-	var kind := String(trans.get("kind", ""))
-	if kind == "slide":
-		var t := now - float(trans.at)
-		if t < RoomCamera.SLIDE_MS:
-			cam_center = RoomCamera.slide(t, trans.from, want)
-		else:
-			trans = {}
-			cam_center = want
-	elif kind == "fade":
-		var t2 := now - float(trans.at)
-		if RoomCamera.fade_cut(t2) and not bool(trans.cut):
-			trans.cut = true
-			cam_center = want
-		elif bool(trans.cut):
-			cam_center = RoomCamera.smooth(cam_center, want, delta, bounds)
-		if t2 >= RoomCamera.FADE_MS:
-			trans = {}
-	else:
-		cam_center = RoomCamera.smooth(cam_center, want, delta, bounds)
-	camera.position = cam_center
-	# 檢查：不在過渡中時，畫面一定在房間（群組）範圍裡
-	if trans.is_empty():
-		var view := Rect2(cam_center - RoomCamera.VIEW / 2.0, RoomCamera.VIEW)
-		if not bounds.grow(1.0).encloses(view):
-			trace.cam_out += 1
-	if look != 0.0 and trans.is_empty():
-		# 鏡頭實際移了多少（不是要求的量）：和不看下方時的位置比
-		var base := RoomCamera.target(p, player.facing, bounds, _room_mode(), anchor_y, 0.0)
-		trace.look_px = maxf(float(trace.look_px), absf(cam_center.y - base.y))
+	camera.position = view.update_camera(player, now, delta, player.global_position)
+	trace.cam_out = view.cam_out
+	trace.look_px = view.look_px
 
 
-## ---- 危險區、機關（全城切片）----
+## ---- 危險區、機關（全城切片，規則在 RoomView）----
 
-func _body_rect() -> Rect2:
-	var p := player.global_position
-	return Rect2(p.x - Player.BODY_SIZE.x / 2.0, p.y - Player.BODY_SIZE.y, Player.BODY_SIZE.x, Player.BODY_SIZE.y)
-
-
-## 身體碰到（有效的）危險區：回到最後站穩的安全點、扣血；站在地上、離危險區夠遠就記成安全點
+## 身體碰到（有效的）危險區：回到最後站穩的安全點、扣血
 func _check_hazards() -> void:
-	var hazards := map.all_hazards()
-	if hazards.is_empty():
-		return
-	var body := _body_rect()
-	if now - hazard_at > 300.0:
-		for h in hazards:
-			if RoomMap.hazard_active(String(h.kind), Journey.abilities) and body.intersects(h.rect):
-				_hazard_reset(String(h.kind))
-				return
-	if player.is_on_floor():
-		var wide := body.grow(SAFE_MARGIN)
-		for h in hazards:
-			if RoomMap.hazard_active(String(h.kind), Journey.abilities) and wide.intersects(h.rect):
-				return
-		safe_pos = player.global_position
+	var kind := view.check_hazards(player, now)
+	if kind != "":
+		_hazard_reset(kind)
 
 
 func _hazard_reset(kind: String) -> void:
-	hazard_at = now
 	hazard_frame_at = frame
 	trace.hazard_resets += 1
+	var safe_pos := view.safe_pos
 	player.global_position = safe_pos + Vector2(0.0, -2.0)
 	player.velocity = Vector2.ZERO
 	player.hurt(RoomMap.HAZARD_DAMAGE, safe_pos.x, now, true, false)
 	print("HAZARD_RESET %s → %s f%d hp %d" % [kind, safe_pos, frame, player.health])
 
 
-## 機關：頭目門看旗標；裂牆要衝刺撞上（還要有要的能力）；鐵柵、活門要站在對的那一側、夠近，按互動
 func _update_mechs() -> void:
-	var body := _body_rect()
-	var center := body.get_center()
-	var interact := Input.is_action_just_pressed("interact")
-	for m in map.all_mechs():
-		if flags.has(String(m.flag)) or level.is_open(String(m.id)):
-			if not level.is_open(String(m.id)):
-				_open_mech(m)
-			continue
-		if not RoomMap.requirement_met(String(m.requires), Journey.abilities, flags):
-			continue
-		var r: Rect2 = m.rect
-		match String(m.kind):
-			"boss_door":
-				_open_mech(m)
-			"crack":
-				if player.is_dashing(now) and body.grow(DASH_REACH).intersects(r):
-					_open_mech(m)
-			"grate", "hatch":
-				if interact and _side_ok(String(m.side), center, r) and _dist_to_rect(center, r) <= INTERACT_RANGE:
-					_open_mech(m)
-
-
-static func _side_ok(side: String, c: Vector2, r: Rect2) -> bool:
-	match side:
-		"above":
-			return c.y < r.position.y
-		"below":
-			return c.y > r.end.y
-		"left":
-			return c.x < r.position.x
-		"right":
-			return c.x > r.end.x
-	return true
-
-
-static func _dist_to_rect(p: Vector2, r: Rect2) -> float:
-	var q := Vector2(clampf(p.x, r.position.x, r.end.x), clampf(p.y, r.position.y, r.end.y))
-	return p.distance_to(q)
-
-
-func _open_mech(m: Dictionary) -> void:
-	flags[String(m.flag)] = true
-	level.open_mech(String(m.id))
-	(trace.opened as Array).append(String(m.id))
-	print("MECH_OPEN %s %s f%d" % [m.id, m.kind, frame])
+	for m in view.update_mechs(level, player, now, flags, Input.is_action_just_pressed("interact")):
+		(trace.opened as Array).append(String(m.id))
+		print("MECH_OPEN %s %s f%d" % [m.id, m.kind, frame])
 
 
 ## ---- 地圖 ----

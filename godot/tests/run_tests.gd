@@ -117,6 +117,8 @@ func _init() -> void:
 	_run("危險區和機關：深流沙有沙行不算、水有星潛不算、扣 18；機關打開給旗標、條件 a+b、壞資料抓得到；鐵柵站對邊夠近才開；圖的擺法", _test_city_hazards_mechs)
 	_run("打擊感規格（Gemini WO-001）：8 種事件頓幀、主角停多久敵人多停多久、頓幀中按攻擊不丟、震動範圍和取最大值、閃白 ≤ 0.40、擊退距離和微浮空、音效各播一次、手把參數夾住、設定關掉歸零", _test_hit_feel_spec)
 	_run("打擊感接線：main 命中、受傷、格擋、頭目轉階段都走 HitFeel；鏡頭震動走同一個；暫停和倒下停手把；影偶單獨多停、微浮空、照時間擊退", _test_hit_feel_wiring)
+	_run("第三夜進城資料：6 隻影偶都站在房間的地上、頭目區在 G13 街上、三盞燈有名字、劇情換位置加房間條件、只有城裡的那一間觸發", _test_city_night_cast)
+	_run("第三夜進城接線：--city 才進城、地形換 CityNightLevel、危險區和機關走 RoomView、頭目倒下開頭目門、自動試玩走停靠點、CITY_TRACE 驗收", _test_city_night_wiring)
 	print("")
 	print("通過 %d 項，失敗 %d 項" % [passes, failures])
 	quit(1 if failures > 0 else 0)
@@ -4408,7 +4410,8 @@ func _test_rooms_ui() -> void:
 		check(ResourceLoader.exists(path), "地圖用現有的圖 %s" % path)
 	# 新檔不用程式畫的幾何圖形
 	var banned := ["draw_rect(", "draw_line(", "draw_circle(", "draw_polygon(", "draw_colored_polygon(", "draw_arc(", "draw_polyline(", "draw_multiline("]
-	for path in ["res://scripts/level/room_level.gd", "res://scripts/ui/map_screen.gd", "res://scripts/room_world.gd", "res://scripts/systems/room_camera.gd"]:
+	for path in ["res://scripts/level/room_level.gd", "res://scripts/ui/map_screen.gd", "res://scripts/room_world.gd", "res://scripts/systems/room_camera.gd",
+			"res://scripts/systems/room_view.gd", "res://scripts/level/city_night_level.gd", "res://scripts/data/city_night.gd"]:
 		var src := FileAccess.get_file_as_string(path)
 		check(src.length() > 0, "%s 在" % path)
 		for fn in banned:
@@ -4582,11 +4585,10 @@ func _test_city_hazards_mechs() -> void:
 	check(text.contains("燈臺 l 離危險區"), "燈臺貼著危險區抓得到")
 	check(text.contains("壓到地形"), "機關壓到地形抓得到")
 	# 鐵柵、活門：站在對的那一側、夠近
-	var W = load("res://scripts/room_world.gd")
-	var reach := float(W.get_script_constant_map().INTERACT_RANGE)
+	var reach := RoomView.INTERACT_RANGE
 	var grate := Rect2(2300, 600, 240, 20)
-	check(W.call("_side_ok", "below", Vector2(2500, 668), grate) and not W.call("_side_ok", "below", Vector2(2500, 568), grate), "S1 要在下面")
-	check(float(W.call("_dist_to_rect", Vector2(2500, 668), grate)) <= reach and float(W.call("_dist_to_rect", Vector2(2500, 900), grate)) > reach, "要站得夠近")
+	check(RoomView.side_ok("below", Vector2(2500, 668), grate) and not RoomView.side_ok("below", Vector2(2500, 568), grate), "S1 要在下面")
+	check(RoomView.dist_to_rect(Vector2(2500, 668), grate) <= reach and RoomView.dist_to_rect(Vector2(2500, 900), grate) > reach, "要站得夠近")
 	# 圖的擺法：深流沙的沙帶蓋過危險區、積水的水寬等於危險區、燈光在燈頭（地面上方）
 	var qm := NightLevel.read_mech_meta()
 	var sand := Rect2(3400, 590, 500, 10)
@@ -4758,3 +4760,67 @@ func _test_hit_feel_wiring() -> void:
 	check(main_src.contains("feel.due_cues(now)"), "每格取出到時間的音效")
 	check(doll_src.contains("freeze_until") and doll_src.contains("hop_vy") and doll_src.contains("HitFeel.knock_step("), "影偶會單獨多停、微浮空、照時間擊退")
 	check(doll_src.contains("HitFlash.amount(now, hit_flash_until, flash_peak, flash_ms)"), "影偶閃白用事件的峰值和長度")
+
+
+func _test_city_night_cast() -> void:
+	var m := CityNight.load_map()
+	var c := CityNight.cast_for(m, 2)
+	check(not c.is_empty(), "城市資料有第三夜（casts 2）")
+	check(CityNight.cast_for(m, 0).is_empty() and not CityNight.has_cast(6), "其他夜晚沒有城市資料（照舊一條直線）")
+	Night.load_night(2)
+	check(CityNight.apply(2) and CityNight.active, "第三夜進得了城")
+	var by_room := {}
+	for r in m.rooms:
+		by_room[String(r.id)] = r
+	check(Night.ENEMY_SPAWNS.size() == 6, "6 隻影偶（%d）" % Night.ENEMY_SPAWNS.size())
+	for e in Night.ENEMY_SPAWNS:
+		check([0.0, 600.0, 1200.0].has(float(e.y)), "影偶 %s 站在一層地上（y %s）" % [e.room, e.y])
+		check(by_room.has(String(e.room)), "影偶的房間 %s 存在" % e.room)
+		if by_room.has(String(e.room)):
+			var rect: Rect2 = by_room[String(e.room)].rect
+			check(rect.has_point(Vector2(float(e.x), float(e.y) - 10.0)), "影偶在自己的房間裡（%s x %s）" % [e.room, e.x])
+			check(float(e.home_left) < float(e.x) and float(e.x) < float(e.home_right), "影偶 %s 站在巡邏範圍裡" % e.room)
+	check(Night.MOTH_SPAWNS.size() == 3, "3 隻飛蛾")
+	var g13: Rect2 = by_room["G13"].rect
+	check(g13.has_point(Vector2(Night.ARENA_LEFT + 1.0, 590.0)) and Night.ARENA_RIGHT <= g13.end.x, "頭目區在 G13 裡")
+	check(Night.ARENA_LEFT < Night.ARENA_GATE_X and Night.ARENA_GATE_X < Night.BOSS_X and Night.BOSS_X < Night.STONE_GATE_X \
+		and Night.STONE_GATE_X < Night.ARENA_RIGHT, "頭目區左牆 < 鎖門 < 頭目 < 出口 < 右牆")
+	var ids := {}
+	for stand in Night.LAMP_STANDS:
+		ids[String(stand.id)] = String(stand.name)
+	for id in ["camp_fire", "gate-lamp-3", "stage-lamp"]:
+		check(ids.has(id) and String(ids.get(id, "")) != "", "燈 %s 在城裡、有名字" % id)
+	check(not Night.GROUND_SEGMENTS.is_empty(), "街上的地面段給對話站位用")
+	check(Night.LEDGES.is_empty() and Night.THORN_ROWS.is_empty() and Night.BLOCKS.is_empty(), "直線的地形清掉（地形由房間蓋）")
+	var story := CityNight.remap_story(Dialogue.story_for(2), c)
+	check(is_equal_approx(float(story.npcs.ross.x), 4750.0), "羅斯站到 G03（x 4750）")
+	check(String(story.talks.ross.get("room", "")) == "G03", "和羅斯的對話在 G03")
+	var left: Dictionary = {}
+	for t in story.triggers:
+		if String(t.get("id", "")) == "left_camp":
+			left = t
+	check(String(left.get("room", "")) == "G02" and not left.has("x_gt"), "離開營地：在 G02 觸發、不看直線的 x")
+	check(CityNight.in_room(left, "G02") and not CityNight.in_room(left, "G01") and CityNight.in_room({}, "G05"), "房間條件")
+	check(CityNight.same_floor({"y": 600.0}, Vector2(0, 640)) and not CityNight.same_floor({"y": 600.0}, Vector2(0, 1200)) \
+		and CityNight.same_floor({}, Vector2(0, 0)), "同一層樓判定")
+	check(Dialogue.story_for(2).npcs.ross.x != story.npcs.ross.x, "remap 不改原本的劇情")
+	Night.load_night(2)
+	CityNight.active = false
+
+
+func _test_city_night_wiring() -> void:
+	var main_src := FileAccess.get_file_as_string("res://scripts/main.gd")
+	var world_src := FileAccess.get_file_as_string("res://scripts/room_world.gd")
+	check(main_src.contains("CITY_ARG := \"--city\"") and main_src.contains("if city_arg and CityNight.apply(Night.index)"), "只有 --city 而且這一夜有城市資料才進城")
+	check(main_src.contains("CityNightLevel.new()"), "城市地形用 CityNightLevel")
+	check(main_src.contains("view.update_mechs(") and main_src.contains("view.check_hazards("), "危險區和機關走 RoomView")
+	check(world_src.contains("RoomView.new(map)"), "全城切片（rooms.tscn）也用同一個 RoomView")
+	check(main_src.contains("city_flags[\"boss_down\"] = true"), "頭目倒下開頭目門")
+	check(main_src.contains("_city_autopilot(frame)") and main_src.contains("CITY_TRACE"), "自動試玩走停靠點、印 CITY_TRACE")
+	# 驗收條件
+	var main_script: GDScript = load("res://scripts/main.gd")
+	var t := {"rooms": ["G01", "G02", "G03", "G04", "G05", "G06", "G07", "G08", "G09", "G12", "G13"], "opened": ["boss_door"]}
+	check(main_script.city_trace_ok(t, 13, 13, true), "停靠點走完、11 間、頭目門開了：過")
+	check(not main_script.city_trace_ok(t, 12, 13, true), "停靠點沒走完：不過")
+	check(not main_script.city_trace_ok(t, 13, 13, false), "頭目沒倒：不過")
+	check(not main_script.city_trace_ok({"rooms": ["G01"], "opened": ["boss_door"]}, 13, 13, true), "只走過一間：不過")
