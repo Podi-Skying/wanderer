@@ -124,6 +124,7 @@ func _init() -> void:
 	_run("打擊感接線：main 命中、受傷、格擋、頭目轉階段都走 HitFeel；鏡頭震動走同一個；暫停和倒下停手把；影偶單獨多停、微浮空、照時間擊退", _test_hit_feel_wiring)
 	_run("第三夜進城資料：6 隻影偶都站在房間的地上、頭目區在 G13 街上、三盞燈有名字、劇情換位置加房間條件、只有城裡的那一間觸發", _test_city_night_cast)
 	_run("滑鼠點技能欄：四格對應 attack／starfire／dash／raise_lantern，點擊區在畫面內、不碰齒輪", _test_mouse_skill_bar)
+	_run("網址參數：?city&night=3 換成 --city、--night=3，壞參數不理", _test_web_query_args)
 	_run("第三夜進城接線：--city 才進城、地形換 CityNightLevel、危險區和機關走 RoomView、頭目倒下開頭目門、自動試玩走停靠點、CITY_TRACE 驗收", _test_city_night_wiring)
 	print("")
 	print("通過 %d 項，失敗 %d 項" % [passes, failures])
@@ -5029,3 +5030,11 @@ func _test_mouse_skill_bar() -> void:
 		check(not r.intersects(MenuFlow.GEAR_HIT), "第 %d 格不碰齒輪" % i)
 		if i > 0:
 			check(not r.intersects(Hud.skill_frame_rect(i - 1)), "第 %d 格不跟前一格重疊" % i)
+
+
+func _test_web_query_args() -> void:
+	var MainScript: GDScript = load("res://scripts/main.gd")
+	check(MainScript.parse_web_query("?city&night=3") == ["--city", "--night=3"], "?city&night=3")
+	check(MainScript.parse_web_query("?night=3&city=1") == ["--night=3", "--city"], "?night=3&city=1")
+	check(MainScript.parse_web_query("") == [], "沒參數")
+	check(MainScript.parse_web_query("?night=9&night=x&smoke-frames=5&foo") == [], "壞參數、測試參數都不理")
