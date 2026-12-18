@@ -1,6 +1,6 @@
 # 美術與動畫部規章
 
-**負責人：** 美術總監（Claude 美術代理）。繪製：ChatGPT，由 Kai 生成後上傳。
+**負責人：** 美術總監（Gemini，Google AI Plus 網頁版）。量產繪製：ChatGPT Go；照參考圖修改：Gemini。切圖匯入：Summer；登記與審查：Claude。流程見 [ai-pipeline.md](../ai-pipeline.md)。
 
 ## 範圍
 視覺風格、素材清單、ChatGPT 提示詞、切圖與匯入（技術美術）、角色和敵人動畫、特效、UI 美術、光影審核。
@@ -15,7 +15,7 @@
 - 每個提示詞開頭放風格句，結尾一定寫 `Save the image as <檔名>.png`
 - 背景一律純灰 #808080（方便去背），物件之間留寬間隔、不重疊
 - 寫清楚幾格、排列方式、每格要的動作
-- 寫進 `qianye/chatgpt-queue.md`，編號、檔名、用途、狀態
+- 每個素材先在 `docs/studio/asset-registry.md` 登記素材編號，提示詞用 [生圖卡](../templates/chatgpt-image-card.md) 格式
 
 ## 技術美術規定
 - 原圖放 `art/incoming/`，切好的放 `godot/assets/...`，附 json（每格尺寸、錨點）
