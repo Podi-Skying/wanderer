@@ -4,7 +4,7 @@
 
 > 2026-12-18 Kai 改分工：ChatGPT 負責寫提示詞。同日試做後 Gemini 生的圖跟遊戲畫風（參考 ENDER LILIES）差太多，Kai 指示改由 ChatGPT 生圖。以下各節已照此更新。
 
-**畫風基準（2026-12-18 起）**：細而略帶素描感的墨線＋淡彩水洗（gouache／watercolor），整體去飽和（灰、骨白、炭黑、冷青綠），顏色只當小點綴（燈火暖黃、褪色暗紅），霧氣分層把遠景推淡，構圖不對稱。生圖時用 [chatgpt-image-card.md](templates/chatgpt-image-card.md) 裡的英文風格段。
+**畫風基準（2026-12-18 起）**：淡彩水洗（gouache／watercolor），**不描黑邊**（Kai 12/18 決定保留；輪廓靠明暗，最多極細深青灰線點綴），整體去飽和（灰、骨白、炭黑、冷青綠），顏色只當小點綴（燈火暖黃、褪色暗紅），霧氣分層把遠景推淡，構圖不對稱。生圖時用 [chatgpt-image-card.md](templates/chatgpt-image-card.md) 裡的英文風格段。
 GitHub 只放「會進遊戲的東西和規格」，Google 雲端硬碟（400GB）放「所有過程檔」。
 
 ## 1. 誰做什麼（按強項分）
