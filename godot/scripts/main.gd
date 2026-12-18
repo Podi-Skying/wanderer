@@ -118,6 +118,8 @@ var smoke_stats := {"max_x": 0.0, "downs": 0, "boss_hits": 0, "kills": 0}
 ## 這一夜的劇情（data/story/night<N>.json）：村民對話、選擇、結局分支
 var story: Dictionary = {}
 var dialogue_box: DialogueBox
+var sfx: Sfx
+var touch_controls: TouchControls
 var npcs := {}
 ## 對話 id → 站在那裡的 NPC id（第一夜兩者一樣；第三夜照劇本 npcs 表的 talk）
 var talk_npc := {}
@@ -222,6 +224,8 @@ func _ready() -> void:
 		elif arg == CITY_ARG:
 			city_arg = true
 	GameSettings.ensure_loaded()
+	sfx = Sfx.new()
+	add_child(sfx)
 	# 從標題選「繼續旅程」或「新的旅程」進來：標題已經讀好存檔（或清掉），這裡不再自動讀檔
 	from_title = MenuFlow.from_title
 	MenuFlow.from_title = false
@@ -277,6 +281,7 @@ func _ready() -> void:
 	boss.phase_changed.connect(_on_boss_phase)
 	boss.defeated.connect(_on_boss_defeated)
 	boss.fall_impact.connect(_on_boss_fall_impact)
+	boss.cue.connect(_on_sfx_cue)
 	player = Player.new()
 	player.position = Vector2(Night.HERO_START_X, G - 2.0)
 	if resumed and SaveGame.last_checkpoint > Night.HERO_START_X and SaveGame.last_checkpoint < Night.ARENA_LEFT \
@@ -306,9 +311,9 @@ func _ready() -> void:
 	ward_glow.visible = false
 	player.add_child(ward_glow)
 	player.hit_window.connect(_on_hit_window)
-	player.swing.connect(func(_step): _passive_fired(passive.action("attack", now)))
-	player.dashed.connect(func(): _passive_fired(passive.action("dash", now)))
-	player.jumped.connect(func(): _passive_fired(passive.action("jump", now)))
+	player.swing.connect(_on_player_swing)
+	player.dashed.connect(_on_player_dashed)
+	player.jumped.connect(_on_player_jumped)
 	passive.set_group(Personality.group())
 	lantern_light = PointLight2D.new()
 	lantern_light.texture = LightTexture.radial()
@@ -372,6 +377,10 @@ func _ready() -> void:
 	dialogue_box = DialogueBox.new()
 	add_child(dialogue_box)
 	dialogue_box.closed.connect(_on_dialogue_closed)
+	dialogue_box.sound_requested.connect(_on_sfx_cue)
+	touch_controls = TouchControls.new()
+	add_child(touch_controls)
+	touch_controls.confirm_requested.connect(dialogue_box.press_confirm)
 	_spawn_cast()
 	if plan.outro:
 		_resume_outro()
@@ -536,6 +545,7 @@ func _physics_process(delta: float) -> void:
 	# 對話框打開時 HUD 收起技能欄、提示、字幕（對話時本來就不能用技能）
 	hud.dialogue_open = dialogue_box.is_open()
 	hud.dialogue_top = dialogue_box.top
+	_update_touch_mode()
 	if smoke_frames >= 0:
 		smoke_frames -= 1
 		# 上一格遊戲世界裡（主角爪擊、星火、舉燈）夜殼有沒有長出來或碎掉
@@ -727,7 +737,53 @@ func _check_hints(p: Vector2) -> void:
 		# 城市的提示有房間、y：要在那一間、同一層樓
 		if not shown_hints.has(i) and p.x >= hint.x and CityNight.in_room(hint, room_id) and CityNight.same_floor(hint, p):
 			shown_hints[i] = true
-			hud.show_hint(hint.text, now)
+			var text := String(hint.text)
+			if _touch_enabled():
+				text = TouchControls.touch_hint_text(text)
+			hud.show_hint(text, now)
+
+
+func _touch_enabled() -> bool:
+	return touch_controls != null and touch_controls.is_enabled()
+
+
+## 依遊戲狀態切換觸控按鍵群：一般遊玩、對話選項、結局繼續；暫停、倒下與轉場時收起。
+func _update_touch_mode() -> void:
+	if touch_controls == null:
+		return
+	var touch := touch_controls.is_enabled()
+	hud.touch_mode = touch
+	dialogue_box.touch_prompt = touch
+	var wanted := "game"
+	if fade_from_ms >= 0.0 or get_tree().paused:
+		wanted = "hidden"
+	if dialogue_box.is_open():
+		wanted = "dialogue"
+	elif finished:
+		wanted = "ending"
+	elif player.dying:
+		wanted = "hidden"
+	touch_controls.set_mode(wanted)
+
+
+func _on_sfx_cue(id: String) -> void:
+	if sfx != null:
+		sfx.play(id)
+
+
+func _on_player_swing(step: int) -> void:
+	_passive_fired(passive.action("attack", now))
+	sfx.play("swing", 1.2 if Combo.is_finisher(step) else 1.0)
+
+
+func _on_player_dashed() -> void:
+	_passive_fired(passive.action("dash", now))
+	sfx.play("dash")
+
+
+func _on_player_jumped() -> void:
+	_passive_fired(passive.action("jump", now))
+	sfx.play("jump")
 
 
 ## 走到村民面前就開始對話（每段只說一次）
@@ -980,6 +1036,7 @@ func _open_pause() -> bool:
 		pause_menu.closed.connect(_on_pause_closed)
 		pause_menu.chosen.connect(_on_pause_chosen)
 		pause_menu.page_changed.connect(_on_pause_page)
+		pause_menu.sound_requested.connect(_on_sfx_cue)
 	pause_menu.setup_pause("%s・%s" % [Night.def.ordinal, Night.def.area], Night.index, checkpoint_x)
 	get_tree().paused = true
 	feel.stop_rumble()
@@ -990,6 +1047,8 @@ func _open_pause() -> bool:
 	# 對話框先收起來（面板和暫停的標題牌疊在一起很亂）；對話停在同一句、同一個選項，關掉暫停後原樣出現
 	dialogue_box.visible = false
 	hud.set_gear_shown(false)
+	touch_controls.set_mode("hidden")
+	sfx.play("menu")
 	return true
 
 
@@ -1006,6 +1065,7 @@ func _on_pause_closed() -> void:
 	hud.set_dim(1.0)
 	hud.set_texts_hidden(false)
 	dialogue_box.visible = true
+	_update_touch_mode()
 	for action in MenuFlow.RESUME_GUARD_ACTIONS:
 		Input.action_release(action)
 	dialogue_box.swallow_held()
@@ -1207,9 +1267,10 @@ func _check_lamps(p: Vector2, locked: bool = false) -> void:
 			lamp_pending = ""
 			want = true
 		if not level.lit_lamps.has(stand.id):
-			hud.show_hint("E 點亮燈臺", now, 300.0)
+			hud.show_hint("互動　・　點亮燈臺" if _touch_enabled() else "E 點亮燈臺", now, 300.0)
 			if want:
 				level.light_lamp(stand.id)
+				sfx.play("lamp")
 				if city:
 					(city_trace.lamps as Array).append(String(stand.id))
 				checkpoint_x = stand.x
@@ -1222,6 +1283,7 @@ func _check_lamps(p: Vector2, locked: bool = false) -> void:
 				hud.show_banner(stand.name, now)
 				hud.say(stand.lines + _sin_change_lines(changes) + _lamp_sin_hints(String(stand.id)), now)
 		elif want:
+			sfx.play("recover")
 			var rest := _lamp_rest(String(stand.id))
 			var changes := Sins.refresh_levels()
 			player.health = Sins.max_health()
@@ -1338,6 +1400,7 @@ func _on_hit_window(step: int) -> void:
 		_spark(box, boss.hurt_box(), "boss_shell")
 		hitstop.request(feel.hit("boss_shell", now).stop)
 	if landed:
+		sfx.play("finisher" if finisher else "hit")
 		player.energy = minf(Tuning.ACTION.max_energy, player.energy + 6.0)
 		if killed:
 			ev = "kill"
@@ -1400,6 +1463,7 @@ func _try_starfire() -> void:
 		return
 	player.energy -= cost
 	next_starfire_at = now + Tuning.FEEL.starfire_cooldown_ms * Sins.starfire_cooldown_mult() * passive.cooldown_mult(now)
+	sfx.play("shard", 0.7)
 	_passive_fired(passive.action("starfire", now))
 	starfires_fired += 1
 	var shot := Starfire.new()
@@ -1470,6 +1534,7 @@ func _hurt_player(amount: int, from_x: float, ignore_invulnerable: bool = false,
 		return false
 	if not player.hurt(int(taken.amount), from_x, now, ignore_invulnerable, taken.knockback):
 		return false
+	sfx.play("fall" if is_nan(from_x) else "hurt")
 	_passive_fired(passive.feed("hurt", now))
 	var heavy := amount >= int(Tuning.FEEL.heavy_hurt_damage)
 	hitstop.request(Tuning.FEEL.heavy_hurt_hit_stop_ms if heavy else Tuning.FEEL.hurt_hit_stop_ms)
@@ -1607,6 +1672,7 @@ func _on_boss_phase(phase: int) -> void:
 
 func _on_boss_defeated() -> void:
 	# 倒下當下就存勝利：崩落動畫和結尾對話途中關掉遊戲也不會丟掉（任務 #14）
+	sfx.play("bossDown")
 	BossOutro.save_victory(Night.index, Night.count())
 	# 城市：頭目倒下，頭目門的旗標打開（RoomView 下一格開門，往 G14 的出口能走）
 	if city:
@@ -1647,14 +1713,17 @@ func _finish_night() -> void:
 	var reward := BossOutro.reward_of(Night.index)
 	if reward != "":
 		ending.append("獲得能力　" + Journey.ABILITIES[reward].hint)
+		sfx.play("ability")
 	hud.say(ending, now)
 	# 結尾走完：記下本夜完成、存成下一夜（含剛剛的選擇旗標、人格分數）
 	BossOutro.save_finished(Night.index, Night.count())
 	if Night.index < Night.count() - 1:
 		var next: Dictionary = Night.all[Night.index + 1]
-		hud.show_center("%s　完\n\n按 Space 前往%s「%s」" % [Night.def.ordinal, next.ordinal, next.area])
+		var next_prompt := "點右下「繼續」" if _touch_enabled() else "按 Space"
+		hud.show_center("%s　完\n\n%s前往%s「%s」" % [Night.def.ordinal, next_prompt, next.ordinal, next.area])
 	else:
-		hud.show_center("%s　完\n\n千夜旅人走完了七夜　・　按 Space 回到標題" % Night.def.ordinal)
+		var title_prompt := "點右下「繼續」回到標題" if _touch_enabled() else "按 Space 回到標題"
+		hud.show_center("%s　完\n\n千夜旅人走完了七夜　・　%s" % [Night.def.ordinal, title_prompt])
 
 
 func _on_player_down() -> void:
@@ -1737,6 +1806,7 @@ func _rebuild_boss() -> void:
 	boss.phase_changed.connect(_on_boss_phase)
 	boss.defeated.connect(_on_boss_defeated)
 	boss.fall_impact.connect(_on_boss_fall_impact)
+	boss.cue.connect(_on_sfx_cue)
 	_shell_was = false
 	death_trace.rebuilt = boss.brain.mode
 	camera.limit_left = 0
@@ -2402,6 +2472,7 @@ func _update_traversal(delta_ms: float) -> void:
 		var front := p.x + player.facing * 15.0
 		if Traversal.puppet_breaks_wall(player.is_dashing(now), Journey.has("puppetThrust"), front, face, player.facing):
 			level.break_block(i)
+			sfx.play("wallBreak")
 			hitstop.request(70.0)
 			hud.show_banner("裂牆碎了", now, 1200.0)
 		elif absf(front - face) < 30.0 and not Journey.has("puppetThrust"):
@@ -2411,6 +2482,7 @@ func _update_traversal(delta_ms: float) -> void:
 		var hook = Traversal.nearest_ink_hook(Night.HOOKS, p.x, p.y - 40.0, Journey.has("inkLine"))
 		if hook != null:
 			player.velocity = Traversal.ink_line_launch(p + Vector2(0, -40), hook)
+			sfx.play("zip")
 			player.air_dash_used = false
 			player.fling_until = now + 380.0
 			level.flash_hook(Night.HOOKS.find(hook))

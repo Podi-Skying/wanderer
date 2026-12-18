@@ -12,6 +12,8 @@ signal phase_changed(phase: int)
 signal defeated
 ## 倒下落地那一下（#33 A1）：main 照這個頓幀、震鏡頭
 signal fall_impact(hitstop_ms: float, shake_px: float, shake_ms: float)
+## 音效提示：telegraph、slam、rock、mist、charge、volley、shellBreak
+signal cue(id: String)
 
 const TEXTURE_PATH := "res://assets/enemies/stone-gate-front.png"
 const LOOK_HEIGHT := 400.0
@@ -334,6 +336,7 @@ func expose(lit: bool, delta_ms: float, now: float) -> bool:
 	shell_progress = result.progress
 	if result.broke:
 		announce.emit("夜殼碎了　・　趁現在攻擊")
+		cue.emit("shellBreak")
 	return result.broke
 
 
@@ -345,6 +348,7 @@ func _handle(event: Dictionary, now: float, player) -> void:
 			telegraph_attack = event.attack
 			telegraph_start = now
 			telegraph_until = now + float(event.duration_ms)
+			cue.emit("telegraph")
 			if event.attack == "rockfall" and player != null:
 				_spawn_rocks(int(event.count), player.global_position.x)
 			elif event.attack == "charge" and player != null:
@@ -356,6 +360,10 @@ func _handle(event: Dictionary, now: float, player) -> void:
 			telegraph_attack = ""
 			strike_at = now
 			strike_attack = String(event.attack)
+			var strike_cue: String = {"slam": "slam", "rockfall": "rock", "mist_wave": "mist",
+				"charge": "charge", "volley": "volley"}.get(strike_attack, "")
+			if strike_cue != "":
+				cue.emit(strike_cue)
 			match event.attack:
 				"slam":
 					if player != null and BossBrain.ground_slam_hits(position.x, player.global_position.x, player.is_on_floor(), float(event.reach)):

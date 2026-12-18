@@ -21,6 +21,7 @@ static var skip_intro_once := false
 
 var layer: CanvasLayer
 var menu: MenuScreen
+var sfx: Sfx
 var via_title := false
 var menu_shot := ""
 var shot_dir := ""
@@ -49,12 +50,15 @@ func _ready() -> void:
 	layer = CanvasLayer.new()
 	layer.layer = 20
 	add_child(layer)
+	sfx = Sfx.new()
+	add_child(sfx)
 	menu = MenuScreen.new()
 	layer.add_child(menu)
 	menu.instant = menu_shot != ""
 	menu.setup_title(SaveGame.peek(), not skip_intro_once and menu_shot == "" and not via_title)
 	skip_intro_once = false
 	menu.chosen.connect(_on_chosen)
+	menu.sound_requested.connect(func(id: String): sfx.play(id))
 	print("TITLE_READY options ", menu.items)
 
 
