@@ -11,7 +11,8 @@ description: 新美術素材要接進 Godot 時使用（美術交給程式、或
 
 ## 美術交給程式前要有
 
-- [ ] 生圖分工（Kai 2026-12-18）：Gemini 定規格 → ChatGPT 寫英文提示詞 → Gemini 生圖。登記表的生成器欄預設寫 Gemini；12/18 前已由 ChatGPT 畫的素材組維持 ChatGPT。
+- [ ] 生圖分工（Kai 2026-12-18）：Gemini 定規格 → ChatGPT 寫英文提示詞並生圖 → Gemini 審圖。登記表生成器欄寫 ChatGPT。
+- [ ] 畫風先對照參考：Kai 的參考是 ENDER LILIES 和現有遊戲畫面（細墨線＋淡彩、去飽和）。新一批素材先生一張定調、跟遊戲截圖並排比過再量產；「柔和厚塗、不描邊」這類描述會讓生成器畫成塊面風，不要用。
 
 - [ ] 檔案放在 `art/incoming/`
 - [ ] 每個檔案寫明：檔名、用途、切法（幾格、每格尺寸、錨點）。缺任何一項就退回美術部。
@@ -32,6 +33,7 @@ description: 新美術素材要接進 Godot 時使用（美術交給程式、或
 - 半透明的底板疊在亮背景上會透出後面的東西。Sprint 3 標題牌透出月亮，原因是 `MenuArt.draw_plaque` 只有確認框傳 `opaque=true`。暫代牌一律傳 `opaque=true`。
 
 ## 變更紀錄
+- 2026-12-18 Claude：Gemini 試生 13 張畫風不符，改由 ChatGPT 生圖；加入「先定調再量產」與畫風描述注意事項。
 - 2026-12-18 Claude：生圖分工改為 ChatGPT 寫提示詞、Gemini 生圖。
 - 2026-12-18 Claude：加入大地圖明暗階層與平鋪零件留白，來自 Gemini WO-001 回報（docs/studio/outbox/gemini-WO-001-report.md，在 claude/sprint4 線上）。
 - 2026-12-18 Claude：建立，整理自 sprint-01 回顧與 sprint3-art-review-qafix。
