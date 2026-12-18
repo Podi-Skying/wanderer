@@ -93,13 +93,13 @@ Open Generative AI 可能把模型下載到自己的應用程式資料目錄，�
 | Batch size | 1 |
 | API Key | 不使用 |
 
-3. 提示詞（照專案畫風基準改寫，見 [ai-pipeline.md](ai-pipeline.md) 與 [templates/chatgpt-image-card.md](templates/chatgpt-image-card.md)）：
+3. 提示詞（照專案畫風基準改寫：淡彩水洗、不描黑邊，見 [ai-pipeline.md](ai-pipeline.md) 與 [templates/chatgpt-image-card.md](templates/chatgpt-image-card.md)）：
 
 ```
 dark gothic fantasy 2D side-scrolling game background, an ancient stone gate
-at the edge of a misty forest, hand-drawn with fine thin slightly sketchy dark
-ink linework and light cross-hatching over muted gouache and watercolor
-washes, heavily desaturated ash grey, bone white, charcoal, cold slate teal,
+at the edge of a misty forest, hand-painted with muted gouache and watercolor
+washes, no black outlines, edges from value and colour, at most very thin dark
+slate line accents, heavily desaturated ash grey, bone white, charcoal, cold slate teal,
 green-black shadows, layered fog pushing the distance pale, tiny dim amber
 lantern glow as the only warm accent, asymmetrical composition, no characters
 ```
@@ -107,7 +107,7 @@ lantern glow as the only warm accent, asymmetrical composition, no characters
 Negative prompt：
 
 ```
-pixel art, 3d render, glossy, cartoon, anime cel shading, thick black outlines,
+pixel art, 3d render, glossy, cartoon, anime cel shading, black outlines, thick ink lines, lineart,
 saturated colors, text, ui, watermark, signature
 ```
 
@@ -124,8 +124,8 @@ DreamShaper 8 成功後再裝。Settings → Local Models → Anything v5 → �
 ```
 a small anthropomorphic white cat adventurer for a dark gothic fantasy 2D
 side-scrolling game, full body, side view, neutral standing pose, simple
-readable silhouette, holding a small lantern, hand-drawn with fine thin
-slightly sketchy dark ink linework over muted gouache and watercolor washes,
+readable silhouette, holding a small lantern, hand-painted with muted
+gouache and watercolor washes, no black outlines, edges from value and colour,
 heavily desaturated ash grey, bone white, charcoal, cold slate teal, dim amber
 lantern glow as the only warm accent, consistent proportions, flat solid gray
 #808080 background, no floor shadow
@@ -133,7 +133,7 @@ lantern glow as the only warm accent, consistent proportions, flat solid gray
 
 Negative prompt 同第 4 節。存成 `~/AI-Game-Art/reference/white_cat_concept.png`。
 
-**注意**：Anything v5 偏動漫賽璐珞風，很可能不符合本專案的墨線淡彩方向。這一步只用來測模型、探索造型，不直接取代正式角色素材。
+**注意**：Anything v5 偏動漫賽璐珞風，很可能不符合本專案不描黑邊的淡彩水洗方向。這一步只用來測模型、探索造型，不直接取代正式角色素材。
 
 ## 6. ComfyUI Desktop：獨立的影片實驗環境
 
@@ -192,8 +192,8 @@ AI 影片只當動畫參考，不直接當遊戲角色。
 
 ```
 a small anthropomorphic white cat adventurer running in place, side view,
-full body visible, consistent character design, fixed camera, fine ink
-linework with muted gouache and watercolor washes, desaturated ash grey and
+full body visible, consistent character design, fixed camera, muted gouache
+and watercolor washes, no black outlines, desaturated ash grey and
 cold slate teal, clear readable leg movement, stable silhouette, flat gray
 background, no camera movement, no scene transition
 ```
