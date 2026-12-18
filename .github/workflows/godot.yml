@@ -112,7 +112,7 @@ jobs:
       - name: 房間灰盒（sprint4 整座城地圖的底層）：自動走過入口、大廳、豎井、屋頂、地窖再走回來，開關地圖
         run: |
           set -o pipefail
-          timeout 180 godot --headless --path godot --fixed-fps 60 res://rooms.tscn -- --smoke-frames=7200 2>&1 | tee rooms.log | grep -E "ROUTE|ROOM|ROOMS_DATA|SCRIPT ERROR|Parse Error" || true
+          timeout 180 godot --headless --path godot --fixed-fps 60 res://rooms.tscn -- --smoke-frames=7200 2>&1 | tee rooms.log | grep -E "ROUTE|ROOM|ROOMS_DATA|DROP|SCRIPT ERROR|Parse Error" || true
           if grep -E "SCRIPT ERROR|Parse Error|Failed to load script" rooms.log; then exit 1; fi
           grep -q "ROUTE_TRACE ok" rooms.log
 

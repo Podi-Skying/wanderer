@@ -54,6 +54,8 @@ var second_at := -1
 var jump_held := false
 var look_held := false
 var route_done_at := -1
+## 這一格是不是按了往下穿（印 DROP_TRY 診斷用）
+var drop_press_frame := -1
 var shots_due := {}
 var shots_taken := {}
 var trace := {"skips": 0, "slides": 0, "fades": 0, "drops": 0, "entries": {}, "cam_out": 0, "bright": 0,
@@ -89,7 +91,6 @@ func _ready() -> void:
 	player.x_max = world.end.x - 20.0
 	player.health = Tuning.ACTION.max_health
 	add_child(player)
-	player.dropped.connect(func(): trace.drops += 1)
 	lantern_light = PointLight2D.new()
 	lantern_light.texture = LightTexture.radial()
 	lantern_light.color = Color(1.0, 0.85, 0.6)
@@ -185,7 +186,17 @@ func _physics_process(delta: float) -> void:
 			_print_trace()
 			get_tree().quit(0)
 			return
+	var drop_before := player.drop_until
+	var try_now := drop_press_frame == frame and smoke_frames >= 0
+	var try_state := ""
+	if try_now:
+		try_state = "floor %s one_way %s down %s jump %s" % [player.is_on_floor(), player.on_one_way,
+			Input.is_action_pressed("look_down"), Input.is_action_just_pressed("jump")]
 	player.physics_step(now, delta)
+	if player.drop_until != drop_before:
+		trace.drops += 1
+	if try_now:
+		print("DROP_TRY f%d %s → dropping %s vy %d" % [frame, try_state, player.drop_until > now, player.velocity.y])
 	_track_room()
 	_update_camera(delta)
 	_update_light()
@@ -363,6 +374,7 @@ func _autopilot() -> void:
 				look_held = true
 				jump_held = true
 				wp_phase = 1
+				drop_press_frame = frame
 			elif wp_phase == 1:
 				look_held = false
 				jump_held = false
