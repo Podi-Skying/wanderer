@@ -61,7 +61,7 @@ static func apply_preset(spec: String) -> void:
 				pairs[sk] = 100
 	else:
 		for part in spec.split(",", false):
-			var kv := part.split(":")
+			var kv: PackedStringArray = String(part).split(":")
 			if kv.size() == 2 and state.has(kv[0].strip_edges()):
 				pairs[kv[0].strip_edges()] = clampi(int(kv[1]), 0, int(rules.get("max_value", 100)))
 	for sk in pairs:

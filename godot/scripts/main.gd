@@ -2297,7 +2297,7 @@ func _print_npc_trace() -> void:
 		if String(e.get("target", "")) == "xiaohe":
 			child_events += 1
 	var wrath := Sins.night_gain("wrath", Night.index)
-	var ok := warns == 2 and harms == 1 and npc_trace.blocked_hits >= 1 and child_events == 0 \
+	var ok: bool = warns == 2 and harms == 1 and npc_trace.blocked_hits >= 1 and child_events == 0 \
 		and String(g.get("state", "")) == "fled" and int(g.get("left_night", -1)) == Night.index and wrath > 0
 	print("NPC_TRACE ", "ok" if ok else "bad", " warns=%d harms=%d blocked=%d child_events=%d gesan=%s/%s wrath_tonight=%d" % [
 		warns, harms, npc_trace.blocked_hits, child_events, String(g.get("state", "?")), String(g.get("condition", "?")), wrath])

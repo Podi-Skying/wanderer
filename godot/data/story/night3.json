@@ -70,9 +70,9 @@
    "name": "艾德倫",
    "role": "key",
    "attackable": false,
-   "x": 4330,
+   "x": 4321,
    "art": "badger",
-   "h": 120,
+   "h": 100,
    "talk": "desk"
   }
  },
