@@ -365,12 +365,25 @@ func _key(code: int) -> bool:
 
 func _portrait(key: String) -> Texture2D:
 	if not _portraits.has(key):
-		# 表情版（cat_surprised）沒有圖就用同一個角色的平常頭像
-		var path := PORTRAIT_DIR + key + ".png"
-		if not ResourceLoader.exists(path):
-			path = PORTRAIT_DIR + key.get_slice("_", 0) + ".png"
-		_portraits[key] = load(path) if ResourceLoader.exists(path) else null
+		var path := portrait_path(key)
+		_portraits[key] = load(path) if path != "" else null
 	return _portraits[key]
+
+
+## 頭像暫代（七罪 v1 第三夜）：角色還沒有自己的頭像時用哪一張（main 照劇本 npcs 表設定，例 {"hesao": "fox"}）
+static var portrait_aliases := {}
+
+
+## 頭像圖的路徑：先找自己的圖；表情版（cat_surprised）沒有圖就用同一個角色的平常頭像；都沒有再用暫代；找不到回傳 ""
+static func portrait_path(key: String) -> String:
+	var base := key.get_slice("_", 0)
+	for k in [key, base, String(portrait_aliases.get(key, "")), String(portrait_aliases.get(base, ""))]:
+		if k == "":
+			continue
+		var path: String = PORTRAIT_DIR + String(k) + ".png"
+		if ResourceLoader.exists(path):
+			return path
+	return ""
 
 
 func _font() -> Font:

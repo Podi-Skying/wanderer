@@ -99,6 +99,9 @@ func _init() -> void:
 	_run("七罪 v1 等級與效果：安全點才換級、規則檔寫錯也有下限、平靜一夜、補救（E4、E5）", _test_sins_effects)
 	_run("七罪 v1 第一夜：12 個選項都有事件 key、各記一筆、答應阿絨又什麼都不改變補懶惰 14（E3）", _test_night1_events)
 	_run("存檔第 2 版：第 1 版讀得進來（繼續旅程還在、旗標人格不變、懶惰 14、事件 key 對得上、備份、再存是第 2 版）；較新的版本不讀不改（E2）", _test_save_v2_migration)
+	_run("七罪 v1 NPC：第三夜 npcs 表檢查、孩子和關鍵角色寫 attackable 會被擋、對話選項不能對不可攻擊的人寫 attack（E6）", _test_npc_cast)
+	_run("七罪 v1 打 NPC：連按＝1 下、三下受傷離開、憤怒加分、附近有敵人時打不到、孩子和關鍵角色沒有受擊判定（E7）", _test_npc_hits)
+	_run("七罪 v1 第三夜劇本：照最壞的玩家走一遍，罪的數字和規格 6.3 一樣（憤怒 50、傲慢 35、懶惰 51）；藥袋、期限點、遲來兌現、補救（E10）", _test_night3_story)
 	_run("七罪 v1 懲罰不卡關：三罪 3 級時七夜每個缺口跳得過、荊棘收回時走得過、空中速度和閃避不變（E5）", _test_sins_traversal)
 	print("")
 	print("通過 %d 項，失敗 %d 項" % [passes, failures])
@@ -880,15 +883,28 @@ func _test_seven_nights_layout() -> void:
 		var talks: Dictionary = story.get("talks", {})
 		for id in talks:
 			var talk: Dictionary = talks[id]
-			if not talk.has("x"):
+			if talk.has("x"):
+				check(Traversal.segment_at(float(talk.x), Night.GROUND_SEGMENTS) >= 0, "第 %d 夜對話點 %s 在地面上" % [n, id])
+		# 劇本裡站在關卡上的人（第一夜：每段對話一位；第三夜起：npcs 表）。還沒有自己的圖時量暫代的那張
+		var cast_spans: Array = []
+		for spot in Dialogue.cast_spots(story):
+			var own := "res://assets/npc/%s.png" % String(spot.id)
+			var path := own if ResourceLoader.exists(own) else "res://assets/npc/%s.png" % String(spot.art)
+			check(ResourceLoader.exists(path), "第 %d 夜 %s 有站姿圖（或暫代）" % [n, spot.id])
+			if not ResourceLoader.exists(path):
 				continue
-			check(Traversal.segment_at(float(talk.x), Night.GROUND_SEGMENTS) >= 0, "第 %d 夜對話點 %s 在地面上" % [n, id])
-			var key := String(talk.get("portrait", ""))
-			var tex: Texture2D = load("res://assets/npc/%s.png" % key)
-			var h := float(Npc.HEIGHTS.get(key, 120.0))
+			var tex: Texture2D = load(path)
+			var h := float(spot.h)
 			var w := float(tex.get_width()) * h / float(tex.get_height())
-			var cx := float(talk.x) + Village.NPC_OFFSET
-			props.append(["村民 " + key, Vector2(cx - w / 2.0, cx + w / 2.0), Night.GROUND_TOP - h])
+			var cx := float(spot.x)
+			props.append(["村民 " + String(spot.id), Vector2(cx - w / 2.0, cx + w / 2.0), Night.GROUND_TOP - h])
+			cast_spans.append(["村民 " + String(spot.id), cx])
+		# 七罪 v1 6.2：npcs 表的人（站位）離敵人巡邏範圍（home_left–home_right）至少 150（打 NPC 的防誤打要分得開）
+		if story.get("npcs", {}) is Dictionary and not story.get("npcs", {}).is_empty():
+			for e in Night.ENEMY_SPAWNS:
+				for cs in cast_spans:
+					var hd := _dist(float(cs[1]), Vector2(float(e.home_left), float(e.home_right)))
+					check(hd >= 150.0, "第 %d 夜 %s 離敵人 %d 的巡邏至少 150（%.1f）" % [n, cs[0], int(e.x), hd])
 		var lamps: Array = []
 		for stand in Night.LAMP_STANDS:
 			var x := float(stand.x)
@@ -3763,3 +3779,191 @@ func _test_sins_traversal() -> void:
 			check(span / ground3 < Night.THORN_CYCLE.in_ms / 1000.0, "第 %d 夜荊棘 %d 懲罰下收回時走得過（%.2f 秒）" % [n, int(row.x), span / ground3])
 	Night.load_night(0)
 	SaveGame.clear_progress()
+
+
+func _test_npc_cast() -> void:
+	var story := Dialogue.story_for(2)
+	var cast: Dictionary = story.get("npcs", {})
+	check(cast.size() == 7, "第三夜七位 NPC（%d）" % cast.size())
+	check(NpcState.validate_cast(cast).is_empty(), "第三夜 npcs 表沒有錯（%s）" % [NpcState.validate_cast(cast)])
+	check(NpcState.attack_choice_errors(story).is_empty(), "第三夜對話沒有對不可攻擊的人寫 attack")
+	for bad_role in ["child", "injured", "caretaker", "key"]:
+		var errs := NpcState.validate_cast({"x": {"role": bad_role, "attackable": true}})
+		check(errs.size() == 1, "%s 寫 attackable 要被擋下" % bad_role)
+	check(NpcState.validate_cast({"x": {"role": "monk"}}).size() == 1, "不認得的 role 要被擋下")
+	var bad_story := {"npcs": {"xiaohe": {"role": "child"}}, "talks": {"t": {"nodes": {"a": {"choices": [{"event": {"key": "k", "action": "attack", "target": "xiaohe"}}]}}}}}
+	check(NpcState.attack_choice_errors(bad_story).size() == 1, "對孩子寫 attack 的選項要被擋下")
+	# 頭像 key 不能有底線（找不到圖時會退回底線前的字）
+	for id in cast:
+		check(not String(id).contains("_"), "NPC id %s 沒有底線" % id)
+	# 每段有 x 的對話都有人站著；可攻擊的人都有三句警告
+	var spots := Dialogue.cast_spots(story)
+	for tid in story.talks:
+		if story.talks[tid].has("x"):
+			check(spots.any(func(sp): return String(sp.talk) == tid), "對話 %s 有人站著" % tid)
+	for id in cast:
+		if bool(cast[id].get("attackable", false)):
+			check((cast[id].get("warn_lines", []) as Array).size() == NpcState.harm_stage(), "%s 有 %d 句警告" % [id, NpcState.harm_stage()])
+
+
+## 照 main 的做法打一下：算不算新的一下 → 事件 → 分派
+func _npc_hit_at(id: String, at: float, cast: Dictionary) -> Dictionary:
+	var hit := NpcState.register_hit(id, at)
+	if not bool(hit.get("counted", false)):
+		return {}
+	var entry: Dictionary = cast.get(id, {})
+	var ev := NpcState.hit_event(id, hit, 2, "n3_%s_%s" % [String(entry.get("scene", "field")), id], entry)
+	return EventLog.dispatch(ev, {}, 2)
+
+
+func _test_npc_hits() -> void:
+	SaveGame.clear_progress()
+	var story := Dialogue.story_for(2)
+	var cast: Dictionary = story.npcs
+	NpcState.define_cast(cast)
+	for id in ["hesao", "xiaohe", "asuo", "ross", "aedren"]:
+		check(not NpcState.can_take_hit(id) and not NpcState.has_hurtbox(id), "%s 沒有受擊判定" % id)
+	check(NpcState.can_take_hit("gesan") and NpcState.can_take_hit("laocheng"), "葛三、老秤可以被打")
+	# 防誤打
+	check(NpcState.hits_blocked(599.0, false, false, 5000.0), "600 px 內有敵人：打不到")
+	check(not NpcState.hits_blocked(601.0, false, false, 5000.0), "敵人在 600 px 外：打得到")
+	check(NpcState.hits_blocked(INF, true, false, 5000.0), "競技場鎖住：打不到")
+	check(NpcState.hits_blocked(INF, false, true, 5000.0), "對話中：打不到")
+	check(NpcState.hits_blocked(INF, false, false, 200.0), "重生後 350 ms 內：打不到")
+	# 三段連擊（0、250、500 ms）只算 1 下
+	Story.set_flag("night_03_gesan_returned_water")
+	var first := _npc_hit_at("gesan", 10000.0, cast)
+	check(bool(first.get("recorded", false)), "第 1 下記一筆")
+	check(_npc_hit_at("gesan", 10250.0, cast).is_empty() and _npc_hit_at("gesan", 10500.0, cast).is_empty(), "連按三段攻擊＝1 下")
+	check(String(NpcState.get_npc("gesan").state) == "wary" and int(NpcState.get_npc("gesan").warn_stage) == 1, "第 1 下：警戒")
+	check(Sins.value("wrath") == 0, "警告的兩下不加罪")
+	_npc_hit_at("gesan", 11300.0, cast)
+	check(int(NpcState.get_npc("gesan").warn_stage) == 2 and String(NpcState.get_npc("gesan").state) == "afraid", "第 2 下：害怕")
+	var third := _npc_hit_at("gesan", 12600.0, cast)
+	var g := NpcState.get_npc("gesan")
+	check(String(g.state) == "fled" and String(g.condition) == "hurt" and int(g.left_night) == 2, "第 3 下：受傷、這一夜離開（不會死）")
+	check(bool(g.alive), "v1 沒有 NPC 死亡")
+	check(int(third.get("sins", {}).get("wrath", 0)) == 18, "打葛三第 3 下（他已經投降）憤怒 18（得到 %s）" % [third.get("sins", {})])
+	check(not NpcState.present("gesan", 2) and NpcState.present("gesan", 3), "被打跑的人這一夜不出現，下一夜照劇本出現")
+	# 逃走中又被打：憤怒（輕），最多 3 次
+	var flee_gain := 0
+	for i in 5:
+		var r := _npc_hit_at("gesan", 14000.0 + 1500.0 * i, cast)
+		flee_gain += int(r.get("sins", {}).get("wrath", 0)) if not r.is_empty() else 0
+	check(EventLog.count_tonight("npc_attack_fleeing") == 3, "攻擊逃走中的人最多記 3 次（%d）" % EventLog.count_tonight("npc_attack_fleeing"))
+	check(flee_gain > 0, "攻擊逃走中的人加憤怒（%d）" % flee_gain)
+	# 老秤第 3 下：旗標 night_03_camp_water_spilled
+	for i in 3:
+		_npc_hit_at("laocheng", 30000.0 + 1500.0 * i, cast)
+	check(Story.has("night_03_camp_water_spilled"), "打老秤第 3 下：水倒了")
+	check(EventLog.count_tonight("npc_harm") == 2 and EventLog.count_tonight("npc_attack") == 4, "兩位各 2 次警告、1 次受傷")
+	# 讀檔後同一下不再加分
+	var before := Sins.value("wrath")
+	var again := NpcState.hit_event("laocheng", {"stage": 3}, 2, "n3_camp_laocheng", cast.laocheng)
+	check(not bool(EventLog.dispatch(again, {}, 2).get("recorded", true)) and Sins.value("wrath") == before, "同一個打人事件不加兩次")
+	# 換夜：害怕減一、逃走的人回到警戒
+	NpcState.end_night()
+	check(String(NpcState.get_npc("gesan").state) == "wary" and int(NpcState.get_npc("gesan").warn_stage) == 0, "換夜：葛三回到警戒")
+	SaveGame.clear_progress()
+
+
+## 第三夜劇本裡找 event key 的選項，照 Dialogue.choose 的做法選它（設旗標、分派事件）。回傳罪的變化
+func _n3_choose(story: Dictionary, key: String) -> Dictionary:
+	for tid in story.talks:
+		var nodes: Dictionary = story.talks[tid].get("nodes", {})
+		for nid in nodes:
+			var list: Array = nodes[nid].get("choices", [])
+			for c in list:
+				if String(c.get("event", {}).get("key", "")) == key:
+					check(Dialogue.available(c), "選項 %s 選得到" % key)
+					Dialogue._apply_set(nodes[nid].get("set", {}))
+					Dialogue._apply_set(c.get("set", {}))
+					return Dialogue.dispatch_choice(c, list).get("sins", {})
+	check(false, "第三夜劇本有選項 %s" % key)
+	return {}
+
+
+func _test_night3_story() -> void:
+	SaveGame.clear_progress()
+	Night.load_night(2)
+	var story := Dialogue.story_for(2)
+	NpcState.define_cast(story.npcs)
+	# 第一夜違背對阿絨的承諾（懶惰 14），第二夜平靜（−10）：進第三夜時 4
+	EventLog.dispatch(SaveGame.promise_broken_n1(), {}, 0)
+	Sins.end_night(0)
+	Sins.end_night(1)
+	check(Sins.value("sloth") == 4, "進第三夜時懶惰 4（%d）" % Sins.value("sloth"))
+	# 營地
+	check(_n3_choose(story, "n3_camp_find_doctor").is_empty(), "我去找醫生：不加罪")
+	_n3_choose(story, "n3_camp_promise_med")
+	check(Story.has("night_03_promised_med"), "答應帶藥回來")
+	check(int(_n3_choose(story, "n3_camp_punish_gesan").get("wrath", 0)) == 11, "再教訓他一頓：憤怒 11")
+	var harm := {}
+	for i in 3:
+		harm = _npc_hit_at("gesan", 5000.0 + 1500.0 * i, story.npcs)
+	check(int(harm.get("sins", {}).get("wrath", 0)) == 9, "打葛三第 3 下（同場景）：憤怒 9")
+	for i in 3:
+		harm = _npc_hit_at("laocheng", 20000.0 + 1500.0 * i, story.npcs)
+	check(int(harm.get("sins", {}).get("wrath", 0)) == 20, "打老秤第 3 下：憤怒 20")
+	# 離開營地
+	check(StoryTriggers.check(story, 1400.0, 2).size() == 1 and Story.has("night_03_left_camp"), "走過 1300：離開營地")
+	# 哨站
+	_n3_choose(story, "n3_ross_ask_count")
+	Story.set_flag("night_03_ross_warned_drain")
+	check(int(_n3_choose(story, "n3_ross_send_asuo").get("pride", 0)) == 18, "叫阿梭爬排水道：傲慢 18")
+	check(int(_n3_choose(story, "n3_ross_deny_blame").get("pride", 0)) == 5, "是他自己要去的：傲慢 5")
+	check(int(_n3_choose(story, "n3_ross_pouch_asuo").get("sloth", 0)) == 24, "藥袋交給阿梭：懶惰 24")
+	check(Story.has("night_03_asuo_hurt_by_pouch") and not Story.has("night_03_has_pouch"), "阿梭帶著藥袋走了")
+	# 期限點：藥袋不在身上就不罰
+	StoryTriggers.check(story, 4200.0, 2)
+	check(not EventLog.is_done("n3_deadline_camp_promise_med"), "藥袋給了阿梭：期限點不罰")
+	# 登記桌
+	_n3_choose(story, "n3_desk_promise_city")
+	check(Dialogue.next_of(story.talks.desk.nodes.d3) == "d4", "打傷過人：艾德倫提起")
+	check(int(_n3_choose(story, "n3_desk_deny_harm").get("pride", 0)) == 12, "他擋了我的路：傲慢 12")
+	# 結局
+	var strike := _n3_choose(story, "n3_finale_strike")
+	check(int(strike.get("wrath", 0)) == 10, "再打一次：18 但只剩單夜上限的 10（%s）" % [strike])
+	check(int(_n3_choose(story, "n3_finale_leave_xiaohe").get("sloth", 0)) == 23, "天快亮了，先走吧：懶惰 23")
+	check(Sins.value("wrath") == 50 and Sins.value("pride") == 35 and Sins.value("sloth") == 51,
+		"最壞的玩家：憤怒 50、傲慢 35、懶惰 51（%d、%d、%d）" % [Sins.value("wrath"), Sins.value("pride"), Sins.value("sloth")])
+	var changes := Sins.refresh_levels()
+	check(Sins.level("wrath") == 2 and Sins.level("pride") == 1 and Sins.level("sloth") == 2 and changes.size() == 3, "等級：憤怒 2、傲慢 1、懶惰 2")
+	check(EventLog.count_tonight("promise") == 2 and EventLog.count_tonight("promise_kept") == 0, "答應 2 次、做到 0 次")
+	# 回營地：遲來兌現（登記桌之後）＋補救
+	Story.set_flag("night_03_talked_desk")
+	var fired := StoryTriggers.check(story, 400.0, 2)
+	check(fired.size() == 2, "回營地：遲來兌現和補救都發生（%d）" % fired.size())
+	check(Sins.value("sloth") == 31 and Sins.value("wrath") == 30, "懶惰 −20、憤怒 −20（%d、%d）" % [Sins.value("sloth"), Sins.value("wrath")])
+	check(StoryTriggers.check(story, 400.0, 2).is_empty(), "每個觸發一夜一次")
+	var lines := Dialogue.summary_lines(story)
+	check(lines.has("老秤的水倒進了沙裡。那一晚，營地沒有人喝到水。") and lines.size() == 3, "結算句：水倒了、阿梭擦傷、小禾上藥（%s）" % [lines])
+
+	# 另一條路：答應帶藥、先放著、走過戲台燈 → 懶惰 18；答應過時藥袋送回去是兌現
+	SaveGame.clear_progress()
+	NpcState.define_cast(story.npcs)
+	EventLog.dispatch(SaveGame.promise_broken_n1(), {}, 0)
+	Sins.end_night(0)
+	_n3_choose(story, "n3_camp_look_foot")
+	var lent := StoryTriggers.check(story, 300.0, 2)
+	check(lent.size() == 1 and float(lent[0].get("energy", 0)) == -40.0, "先讓我看看他的腳：燈火 −40")
+	_n3_choose(story, "n3_camp_find_doctor")
+	_n3_choose(story, "n3_camp_promise_med")
+	_n3_choose(story, "n3_ross_pouch_hold")
+	check(Story.has("night_03_has_pouch"), "藥袋在身上")
+	StoryTriggers.check(story, 4190.0, 2)
+	check(EventLog.is_done("n3_deadline_camp_promise_med") and Sins.night_gain("sloth", 2) == 18, "帶著藥袋走過戲台燈：懶惰 18（%d）" % Sins.night_gain("sloth", 2))
+	SaveGame.clear_progress()
+	_n3_choose(story, "n3_camp_find_doctor")
+	_n3_choose(story, "n3_camp_promise_med")
+	_n3_choose(story, "n3_ross_pouch_self")
+	StoryTriggers.check(story, 1400.0, 2)
+	check(StoryTriggers.check(story, 2400.0, 2).is_empty(), "還沒回營地：沒有交")
+	StoryTriggers.check(story, 420.0, 2)
+	check(EventLog.is_done("n3_camp_pouch_kept") and EventLog.count_tonight("promise_kept") == 1 and Story.has("night_03_med_delivered"), "走回營地：藥交給禾嫂（兌現）")
+	StoryTriggers.check(story, 4300.0, 2)
+	check(not EventLog.is_done("n3_deadline_camp_promise_med") and Sins.value("sloth") == 0, "交了藥：期限點不罰")
+	# 一般玩家：三罪都 0
+	check(Sins.value("wrath") == 0 and Sins.value("pride") == 0, "沒打人、沒推責任：憤怒、傲慢 0")
+	SaveGame.clear_progress()
+	Night.load_night(0)

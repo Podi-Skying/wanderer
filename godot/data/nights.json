@@ -873,8 +873,8 @@
      "height": 170,
      "tint": 9206422
     },
-    "x": 800,
-    "home_left": 580,
+    "x": 945,
+    "home_left": 870,
     "home_right": 1020,
     "scale": 1
    },
@@ -903,8 +903,8 @@
      "height": 170,
      "tint": 9206422
     },
-    "x": 2200,
-    "home_left": 2040,
+    "x": 2240,
+    "home_left": 2190,
     "home_right": 2320,
     "scale": 1
    },
@@ -963,8 +963,8 @@
      "height": 160,
      "tint": 10127016
     },
-    "x": 4520,
-    "home_left": 4420,
+    "x": 4555,
+    "home_left": 4500,
     "home_right": 4610,
     "scale": 1.25
    }

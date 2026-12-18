@@ -52,6 +52,23 @@ static func enabled(sk: String) -> bool:
 	return bool(rules.get("enabled", {}).get(sk, false))
 
 
+## 開發用預設（命令列 --sins=）："max" 三種有懲罰的罪都 100；或 "pride:60,wrath:80,sloth:55"
+static func apply_preset(spec: String) -> void:
+	var pairs := {}
+	if spec == "max":
+		for sk in ALL:
+			if enabled(sk):
+				pairs[sk] = 100
+	else:
+		for part in spec.split(",", false):
+			var kv := part.split(":")
+			if kv.size() == 2 and state.has(kv[0].strip_edges()):
+				pairs[kv[0].strip_edges()] = clampi(int(kv[1]), 0, int(rules.get("max_value", 100)))
+	for sk in pairs:
+		state[sk]["value"] = int(pairs[sk])
+	refresh_levels()
+
+
 ## 數值換算的等級（0–3）
 static func level_of_value(v: float) -> int:
 	var lv := 0

@@ -79,6 +79,23 @@ jobs:
             grep -q "SMOKE_OK" "smoke$n.log"
           done
 
+      - name: 七罪 v1：第三夜打 NPC 檢查、三罪最重懲罰七夜各跑一次
+        run: |
+          set -o pipefail
+          # 第三夜營地：附近有敵人時打不到、葛三警告兩次後受傷離開、憤怒加分、打小禾沒有事件（規格 E7）
+          timeout 180 godot --headless --path godot --fixed-fps 60 -- --smoke-frames=360 --night=3 --npc-check 2>&1 | tee smoke_npc.log | grep -E "NPC_TRACE|SINS_STATE|SMOKE|SCRIPT ERROR|Parse Error" || true
+          if grep -E "SCRIPT ERROR|Parse Error|Failed to load script" smoke_npc.log; then exit 1; fi
+          grep -q "NPC_TRACE ok" smoke_npc.log
+          grep -q "SMOKE_OK" smoke_npc.log
+          # 傲慢、憤怒、懶惰都 100（生命上限 60、地面走速 ×0.75、星火 33）：七夜自動試玩照樣走完（規格 E5）
+          for n in 1 2 3 4 5 6 7; do
+            echo "== 三罪最重　第 $n 夜 =="
+            timeout 180 godot --headless --path godot --fixed-fps 60 -- --smoke-frames=4200 "--night=$n" --sins=max 2>&1 | tee "smoke_s$n.log" | grep -E "SMOKE|SINS_STATE|SCRIPT ERROR|Parse Error" || true
+            if grep -E "SCRIPT ERROR|Parse Error|Failed to load script" "smoke_s$n.log"; then exit 1; fi
+            grep -q "SINS_STATE pride 100 wrath 100 sloth 100 max_health 60" "smoke_s$n.log"
+            grep -q "SMOKE_OK" "smoke_s$n.log"
+          done
+
       - name: 畫面截圖（虛擬螢幕、軟體算圖，失敗不擋建置）
         continue-on-error: true
         run: |
@@ -115,6 +132,13 @@ jobs:
           timeout 300 xvfb-run -a -s "-screen 0 1280x720x24" godot --path godot --rendering-driver opengl3 --fixed-fps 60 -- --smoke-frames=1500 --force-death "--shot-dir=$PWD/shots_d" 2>&1 | grep -E "SMOKE|DEATH_TRACE|SCRIPT ERROR|Parse Error" || true
           ls shots_d
           python3 .github/scripts/shots_montage.py shots_d d- hud
+
+          # 七罪 v1：第三夜打 NPC（警告、受傷離開的字幕）、三罪最重的第三夜（HUD：生命上限 60、星火 33）
+          mkdir -p "$PWD/shots_npc" "$PWD/shots_s3"
+          timeout 300 xvfb-run -a -s "-screen 0 1280x720x24" godot --path godot --rendering-driver opengl3 --fixed-fps 60 -- --smoke-frames=360 --night=3 --npc-check "--shot-dir=$PWD/shots_npc" 2>&1 | grep -E "NPC_TRACE|SMOKE|SCRIPT ERROR|Parse Error" || true
+          python3 .github/scripts/shots_montage.py shots_npc npc-
+          timeout 300 xvfb-run -a -s "-screen 0 1280x720x24" godot --path godot --rendering-driver opengl3 --fixed-fps 60 -- --smoke-frames=900 --night=3 --sins=max "--shot-dir=$PWD/shots_s3" 2>&1 | grep -E "SINS_STATE|SMOKE|SCRIPT ERROR|Parse Error" || true
+          python3 .github/scripts/shots_montage.py shots_s3 s3- hud
 
           # 選單（sprint3）：標題、確認框、設定三個分頁、製作名單；暫停、暫停中的設定和操作說明、回主選單確認、對話中和頭目戰中的暫停
           mkdir -p "$PWD/menus"

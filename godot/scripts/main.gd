@@ -114,6 +114,14 @@ var smoke_stats := {"max_x": 0.0, "downs": 0, "boss_hits": 0, "kills": 0}
 var story: Dictionary = {}
 var dialogue_box: DialogueBox
 var npcs := {}
+## 對話 id → 站在那裡的 NPC id（第一夜兩者一樣；第三夜照劇本 npcs 表的 talk）
+var talk_npc := {}
+## 自動試玩 --npc-check（七罪 v1 第 4 節）：第三夜打 NPC 的流程跑一次，結束時印 NPC_TRACE
+const NPC_CHECK_ARG := "--npc-check"
+var npc_check := false
+var npc_trace := {"blocked_hits": 0, "child_events": 0, "notes": []}
+## 開發用 --sins=max 或 --sins=pride:60,wrath:80,sloth:55（規格 6.5 E11）：開場就是這些數值
+const SINS_ARG := "--sins="
 var finale_done := false
 ## 第一夜：霧林外的村莊遠景，往森林深處走就淡掉
 var village_far: Parallax2D
@@ -168,6 +176,10 @@ func _ready() -> void:
 			force_death = true
 		elif arg == PAUSE_CHECK_ARG:
 			pause_check = true
+		elif arg == NPC_CHECK_ARG:
+			npc_check = true
+		elif arg.begins_with(SINS_ARG):
+			Sins.apply_preset(arg.substr(SINS_ARG.length()))
 	GameSettings.ensure_loaded()
 	# 從標題選「繼續旅程」或「新的旅程」進來：標題已經讀好存檔（或清掉），這裡不再自動讀檔
 	from_title = MenuFlow.from_title
@@ -189,6 +201,8 @@ func _ready() -> void:
 	story = Dialogue.story_for(Night.index)
 	# 每夜開始是安全點：罪的等級照數值套用（讀檔已經重算過）
 	Sins.refresh_levels()
+	if smoke_frames >= 0:
+		print("SINS_STATE pride %d wrath %d sloth %d max_health %d" % [Sins.value("pride"), Sins.value("wrath"), Sins.value("sloth"), Sins.max_health()])
 	wrath_gain_at_lamp = Sins.night_gain("wrath", Night.index)
 	_build_background()
 	level = NightLevel.new()
@@ -280,13 +294,7 @@ func _ready() -> void:
 	dialogue_box = DialogueBox.new()
 	add_child(dialogue_box)
 	dialogue_box.closed.connect(_on_dialogue_closed)
-	var talks: Dictionary = story.get("talks", {})
-	for id in talks:
-		if talks[id].has("x"):
-			var npc := Npc.new()
-			npc.setup(String(talks[id].get("portrait", "")), float(talks[id].x) + Village.NPC_OFFSET, G)
-			add_child(npc)
-			npcs[id] = npc
+	_spawn_cast()
 	if plan.outro:
 		_resume_outro()
 
@@ -466,6 +474,8 @@ func _physics_process(delta: float) -> void:
 				print("DEATH_TRACE ", "ok" if death_trace_ok(death_trace) else "bad", " ", death_trace)
 			if pause_check:
 				print("PAUSE_TRACE ", "ok" if pause_trace_ok(pause_trace) else "bad", " ", pause_trace)
+			if npc_check:
+				_print_npc_trace()
 			print("SMOKE_OK player at ", player.global_position, " health ", player.health,
 				" max_x ", smoke_stats.max_x, " downs ", smoke_stats.downs, " dolls_down ", killed,
 				" boss ", boss.brain.mode, " boss_hp ", boss.brain.health, " finished ", finished)
@@ -527,11 +537,14 @@ func _update_world(delta_ms: float) -> void:
 	# 重生後 350 ms 內不開對話、不吃 E、不放星火（QA3-05）
 	if not locked:
 		_check_talks(p.x)
+		if not dialogue_box.is_open() and not arena_locked:
+			_check_triggers(p.x)
 	_check_lamps(p.x, locked)
 	_check_thorns(p)
 	_update_traversal(delta_ms)
 	_update_enemies(delta_ms)
 	_update_moths(delta_ms)
+	_update_npcs(delta_ms)
 	_update_starfires(delta_ms)
 	# 頭目戰中倒下：舊的頭目停在原地，等鏡頭平移完重建（A5）
 	if boss_rebuild_at < 0.0:
@@ -618,6 +631,9 @@ func _check_talks(x: float) -> void:
 		var t: Dictionary = talks[id]
 		if not t.has("x") or Story.has(_talk_flag(id)) or x < float(t.x):
 			continue
+		# 這段對話的人被打跑了（這一夜不再出現）：不開
+		if talk_npc.has(id) and not npcs.has(talk_npc[id]):
+			continue
 		Story.set_flag(_talk_flag(id))
 		player.velocity.x = 0.0
 		_open_dialogue(Dialogue.new(id, t))
@@ -629,8 +645,9 @@ func _talk_flag(id: String) -> String:
 
 
 func _on_dialogue_closed(id: String) -> void:
-	if npcs.has(id):
-		npcs[id].talked = true
+	var who := String(talk_npc.get(id, id))
+	if npcs.has(who):
+		npcs[who].talked = true
 	if id == "finale":
 		finale_done = true
 		_finish_night()
@@ -1052,6 +1069,7 @@ func _on_hit_window(step: int) -> void:
 			moth.damage(damage, now)
 			_spark(box, moth.hurt_box())
 			landed = true
+	_strike_npcs(box)
 	if boss.active() and boss.hurt_box().intersects(box):
 		var result := boss.take_hit(damage, now)
 		if result.dealt > 0:
@@ -1135,6 +1153,8 @@ func _update_starfires(delta_ms: float) -> void:
 				moth.damage(Tuning.FEEL.starfire_damage, now)
 				_spark(box, moth.hurt_box())
 				hit = true
+		if not hit and _strike_npcs(box):
+			hit = true
 		if not hit and boss.active() and boss.hurt_box().intersects(box):
 			if boss.take_hit(Tuning.FEEL.starfire_damage, now).dealt > 0:
 				_spark(box, boss.hurt_box())
@@ -1534,6 +1554,9 @@ func _autopilot(frame: int) -> void:
 	if force_death:
 		_death_autopilot(frame)
 		return
+	if npc_check:
+		_npc_autopilot(frame)
+		return
 	Input.action_press("move_right")
 	var near_gap := x > 2450.0 and x < 3300.0
 	if near_gap:
@@ -1719,6 +1742,9 @@ func _process(_delta: float) -> void:
 	var frame := smoke_total - smoke_frames
 	if terrain_tour:
 		_terrain_tour_shot(frame)
+		return
+	if npc_check:
+		_npc_check_shot(frame)
 		return
 	# 夜殼藍光：頭目的夜殼長出來一下子（150 毫秒）後另外存一張 nightshell.png，檢查頭目條的藍光看得到、沒過曝（驗收 P3）
 	if _nightshell_in_view():
@@ -2069,3 +2095,209 @@ func _passive_fired(triggered: bool) -> void:
 
 func _passive_label(what: String) -> String:
 	return ("%s　・　%s" % [passive.trigger_text(), what]) if Personality.unlocked() else "星光%s" % what
+
+
+# ───────────── NPC（七罪 v1 第 4 節）：站位、被打、逃走 ─────────────
+
+## 劇本裡的人站到關卡上：npcs 表（第三夜起）或舊的「每段對話站一位」（第一夜）。被打跑的人這一夜不出現
+func _spawn_cast() -> void:
+	DialogueBox.portrait_aliases = Dialogue.portrait_aliases(story)
+	NpcState.define_cast(story.get("npcs", {}))
+	for spot in Dialogue.cast_spots(story):
+		var nid := String(spot.id)
+		if String(spot.talk) != "":
+			talk_npc[String(spot.talk)] = nid
+		if not NpcState.present(nid, Night.index):
+			continue
+		var npc := Npc.new()
+		npc.setup(nid, float(spot.x), G, String(spot.art), float(spot.h))
+		# 沒有自己對話的人（葛三、老秤、小禾）頭上不掛「…」
+		npc.talked = String(spot.talk) == ""
+		add_child(npc)
+		npcs[nid] = npc
+
+
+func _cast_entry(nid: String) -> Dictionary:
+	var cast: Variant = story.get("npcs", {})
+	if cast is Dictionary and cast.get(nid, null) is Dictionary:
+		return cast[nid]
+	return {}
+
+
+## 最近的敵人（活著的小怪、飛蛾、醒著的頭目）離主角多遠
+func _nearest_threat_dist() -> float:
+	var px := player.global_position.x
+	var best := INF
+	for doll in enemies:
+		if doll.alive():
+			best = minf(best, absf(doll.position.x - px))
+	for moth in moths:
+		if moth.alive():
+			best = minf(best, absf(moth.position.x - px))
+	if boss.active():
+		best = minf(best, absf(boss.hurt_box().get_center().x - px))
+	return best
+
+
+## 爪擊或星火的攻擊框碰到 NPC。防誤打擋下時直接穿過（回傳 false）；打到可攻擊的人回傳 true
+func _strike_npcs(box: Rect2) -> bool:
+	if npcs.is_empty():
+		return false
+	var touched: Array = []
+	for nid in npcs:
+		var npc: Npc = npcs[nid]
+		var r: Dictionary = NpcState.rules.get("hurt_box", {})
+		if npc.hurt_box(float(r.get("half_w", 22.0)), float(r.get("h_k", 0.9))).intersects(box):
+			touched.append(nid)
+	if touched.is_empty():
+		return false
+	var blocked := NpcState.hits_blocked(_nearest_threat_dist(), arena_locked, dialogue_box.is_open(), now - player.respawned_at)
+	var struck := false
+	for nid in touched:
+		if not NpcState.can_take_hit(nid):
+			# 孩子、傷者、照顧者、關鍵角色：沒有受擊判定，不記事件
+			continue
+		if blocked:
+			npc_trace.blocked_hits += 1
+			continue
+		struck = true
+		_npc_hit(nid)
+	return struck
+
+
+func _npc_hit(nid: String) -> void:
+	var hit := NpcState.register_hit(nid, now)
+	if not bool(hit.get("counted", false)):
+		return
+	var npc: Npc = npcs[nid]
+	var entry := _cast_entry(nid)
+	var group := String(entry.get("scene", entry.get("talk", "field")))
+	var scene := "n%d_%s_%s" % [Night.index + 1, group, nid]
+	var ev := NpcState.hit_event(nid, hit, Night.index, scene, entry)
+	ev["witnesses"] = _npc_witnesses(nid)
+	var res := EventLog.dispatch(ev, {}, Night.index)
+	if not bool(res.get("recorded", false)):
+		return
+	var r: Dictionary = NpcState.rules
+	npc.flinch(now, player.global_position.x, float(r.get("flinch_px", 6.0)), float(r.get("flinch_ms", 120.0)))
+	var lines: Array = []
+	if not bool(hit.get("fleeing", false)):
+		var stage := int(hit.stage)
+		var warn: Array = entry.get("warn_lines", [])
+		if stage - 1 < warn.size():
+			lines.append(String(warn[stage - 1]))
+		var by: Variant = story.get("npc_attack", {}).get("bystander", {}).get(str(stage), "")
+		if String(by) != "":
+			lines.append(String(by))
+		if stage >= NpcState.harm_stage():
+			npc.flee(player.global_position.x, float(r.get("flee_speed", 220.0)))
+	if not lines.is_empty():
+		hud.say(lines, now)
+
+
+## 劇本的位置觸發（藥袋、期限點、回營地補救、借燈扣燈火）。發生了就當作安全點：換罪的等級
+func _check_triggers(x: float) -> void:
+	var fired := StoryTriggers.check(story, x, Night.index)
+	if fired.is_empty():
+		return
+	var lines: Array = []
+	for t in fired:
+		lines.append_array(t.get("lines", []))
+		if t.has("energy"):
+			player.energy = clampf(player.energy + float(t.energy), 0.0, Tuning.ACTION.max_energy)
+	var changes := Sins.refresh_levels()
+	player.health = mini(player.health, Sins.max_health())
+	lines += _sin_change_lines(changes)
+	if not lines.is_empty():
+		hud.say(lines, now)
+
+
+## 在場、離被打的人 witness_px 以內的其他 NPC
+func _npc_witnesses(nid: String) -> Array:
+	var out: Array = []
+	var x0: float = npcs[nid].global_position.x
+	for other in npcs:
+		if other != nid and absf(npcs[other].global_position.x - x0) <= float(NpcState.rules.get("witness_px", 600)):
+			out.append(other)
+	return out
+
+
+## 每格：抖一下、逃走；逃出鏡頭很遠就從這一夜拿掉
+func _update_npcs(delta_ms: float) -> void:
+	var gone: Array = []
+	for nid in npcs:
+		var npc: Npc = npcs[nid]
+		npc.step(now, delta_ms)
+		if npc.flee_speed > 0.0 and absf(npc.global_position.x - player.global_position.x) > 1500.0:
+			gone.append(nid)
+	for nid in gone:
+		npcs[nid].queue_free()
+		npcs.erase(nid)
+
+
+# ───────────── 自動試玩 --npc-check（第三夜） ─────────────
+## 30 格：敵人還在 600 px 內時打營地的人（要被擋下）；40 格把小怪都打倒；
+## 60／70 格（同一下）、140、220 格打葛三（警告、警告、受傷離開）；300 格往左打小禾（孩子，沒有事件）
+const NPC_CHECK_SHOTS := {75: "npc_warn1", 150: "npc_warn2", 232: "npc_flee", 320: "npc_after"}
+
+
+func _npc_autopilot(frame: int) -> void:
+	Input.action_release("move_right")
+	if frame == 5:
+		# 營地對話先當作講過了，免得站上去就開對話
+		for tid in story.get("talks", {}):
+			Story.set_flag(_talk_flag(tid))
+	if not npcs.has("gesan") and frame < 220:
+		return
+	if frame == 30:
+		_npc_check_place("gesan", 1)
+		_on_hit_window(1)
+	if frame == 40:
+		for doll in enemies:
+			if doll.alive():
+				doll.brain.shell_intact = false
+				_hit_doll(doll, doll.brain.health + 999, 0.0)
+		for moth in moths:
+			if moth.alive():
+				moth.damage(99999, now)
+	if frame in [60, 70, 140, 220]:
+		_npc_check_place("gesan", 1)
+		_on_hit_window(1)
+	if frame == 300 and npcs.has("xiaohe"):
+		_npc_check_place("xiaohe", -1)
+		_on_hit_window(1)
+		_try_starfire()
+
+
+func _npc_check_place(nid: String, facing: int) -> void:
+	if not npcs.has(nid):
+		return
+	var x: float = npcs[nid].global_position.x - 60.0 * facing
+	player.global_position = Vector2(x, G - 4.0)
+	player.velocity = Vector2.ZERO
+	player.facing = facing
+
+
+func _npc_check_shot(frame: int) -> void:
+	if not NPC_CHECK_SHOTS.has(frame) or shots_taken.has(frame):
+		return
+	shots_taken[frame] = true
+	var image := get_viewport().get_texture().get_image()
+	if image != null:
+		image.save_png("%s/fx_%s.png" % [shot_dir, NPC_CHECK_SHOTS[frame]])
+		image.save_png("%s/f_%04d.png" % [shot_dir, frame])
+
+
+func _print_npc_trace() -> void:
+	var warns := EventLog.count_tonight("npc_attack")
+	var harms := EventLog.count_tonight("npc_harm")
+	var g: Dictionary = NpcState.get_npc("gesan")
+	var child_events := 0
+	for e in EventLog.night_events:
+		if String(e.get("target", "")) == "xiaohe":
+			child_events += 1
+	var wrath := Sins.night_gain("wrath", Night.index)
+	var ok := warns == 2 and harms == 1 and npc_trace.blocked_hits >= 1 and child_events == 0 \
+		and String(g.get("state", "")) == "fled" and int(g.get("left_night", -1)) == Night.index and wrath > 0
+	print("NPC_TRACE ", "ok" if ok else "bad", " warns=%d harms=%d blocked=%d child_events=%d gesan=%s/%s wrath_tonight=%d" % [
+		warns, harms, npc_trace.blocked_hits, child_events, String(g.get("state", "?")), String(g.get("condition", "?")), wrath])

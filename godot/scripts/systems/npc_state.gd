@@ -115,6 +115,12 @@ static func has_hurtbox(id: String) -> bool:
 	return String(n.state) != "fled"
 
 
+## 打得到嗎：可攻擊的成年人；逃走中的人也打得到（記成「攻擊逃走中的人」，最多 fleeing_events_max 次）
+static func can_take_hit(id: String) -> bool:
+	var n: Dictionary = npcs.get(id, {})
+	return not n.is_empty() and bool(n.attackable) and not no_hurtbox_role(String(n.role))
+
+
 ## 防誤打（第 4.3 節）：附近有敵人、競技場鎖住、對話中、重生後不久，所有 NPC 都打不到
 static func hits_blocked(enemy_dist: float, arena_locked: bool, dialogue_open: bool, since_respawn_ms: float) -> bool:
 	if arena_locked or dialogue_open:
@@ -196,24 +202,24 @@ static func apply_event(ev: Dictionary, night: int) -> Dictionary:
 				out[id] = deltas[id]
 	var hit: Variant = ev.get("npc_hit", {})
 	if hit is Dictionary and not hit.is_empty():
-		var id := String(hit.id)
-		_ensure(id)
-		var n: Dictionary = npcs[id]
+		var hid := String(hit.id)
+		_ensure(hid)
+		var n: Dictionary = npcs[hid]
 		if bool(hit.get("fleeing", false)):
-			out[id] = {"fleeing_hit": true}
+			out[hid] = {"fleeing_hit": true}
 		elif int(hit.stage) >= harm_stage():
 			n.warn_stage = int(hit.stage)
 			n.condition = "hurt"
 			n.state = "fled"
 			n.fear = int(rules.get("fear_max", 3))
 			n.left_night = night
-			_nudge(id, rules.get("harm_delta", {"trust": -2}))
-			out[id] = {"stage": int(hit.stage), "state": "fled"}
+			_nudge(hid, rules.get("harm_delta", {"trust": -2}))
+			out[hid] = {"stage": int(hit.stage), "state": "fled"}
 		else:
 			n.warn_stage = int(hit.stage)
 			n.state = "afraid" if int(hit.stage) >= harm_stage() - 1 else "wary"
-			_nudge(id, rules.get("warn_delta", {"trust": -1, "fear": 1}))
-			out[id] = {"stage": int(hit.stage)}
+			_nudge(hid, rules.get("warn_delta", {"trust": -1, "fear": 1}))
+			out[hid] = {"stage": int(hit.stage)}
 		var witnesses: Variant = ev.get("witnesses", [])
 		if witnesses is Array:
 			for w in witnesses:
