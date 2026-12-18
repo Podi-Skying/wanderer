@@ -227,7 +227,8 @@ static func parse_web_query(query: String) -> Array:
 
 
 func _ready() -> void:
-	for arg in OS.get_cmdline_user_args() + OS.get_cmdline_args() + web_query_args():
+	var all_args: Array = Array(OS.get_cmdline_user_args() + OS.get_cmdline_args()) + web_query_args()
+	for arg in all_args:
 		if arg.begins_with(SMOKE_FRAMES_ARG):
 			smoke_frames = int(arg.substr(SMOKE_FRAMES_ARG.length()))
 			smoke_total = smoke_frames
