@@ -9,7 +9,13 @@ description: 交接給 QA 或開 PR 前，在本機用和 CI 相同的指令跑 
 
 ## 步驟
 
-在 repo 根目錄執行（需要已安裝 Godot 4，`godot` 在 PATH 上）：
+在 repo 根目錄執行。先設定 Godot 執行檔與逾時指令：
+
+- Godot 不在 PATH 時用絕對路徑，macOS 通常是 `/Applications/Godot.app/Contents/MacOS/Godot`。下面的 `godot` 換成 `"$GODOT"`。
+- macOS 沒有 `timeout`：`brew install coreutils` 後用 `gtimeout`，或拿掉 `timeout 180` 自己盯著。
+- 想避免動到自己的存檔，可暫時把 `HOME` 指到暫存資料夾，隔離 `user://`。
+- 每段輸出存成 log 並記下結束碼，交接單要附。
+
 
 ```bash
 godot --headless --path godot --import
@@ -27,6 +33,10 @@ for n in 2 3 4 5 6 7; do timeout 180 godot --headless --path godot --fixed-fps 6
 - 沒有 `SCRIPT ERROR`、`Parse Error`、`Failed to load script`。
 - 試玩段有 `SMOKE_OK`。
 
+- 記下本機 Godot 版本（`"$GODOT" --version`）。CI 用 4.5.1，版本不同時以 CI 結果為準。
+
+已知不影響結果的訊息：邏輯測試刻意觸發的 `ConfigFile parse error`，以及 headless 結束時的 `ObjectDB instances leaked at exit`。
+
 ## 常見錯誤
 
 - 只跑第一夜就交接：第二到第七夜各自有不同地形和頭目，常常只在某一夜壞。
@@ -35,3 +45,4 @@ for n in 2 3 4 5 6 7; do timeout 180 godot --headless --path godot --fixed-fps 6
 
 ## 變更紀錄
 - 2026-12-18 Claude：建立，指令抄自 godot.yml。
+- 2026-12-18 Claude：依 Summer 在 Kai 的 Mac 上第一次照做的回饋，補 macOS 路徑、gtimeout、HOME 隔離、版本與已知訊息。
