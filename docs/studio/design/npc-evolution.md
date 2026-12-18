@@ -1,6 +1,6 @@
 # NPC 自進化設計規格（規則式，v1 草案）
 
-版本 0.1（2026-12-18）。總監決定：Hermes 式自進化**只用在 NPC**，採**規則式**做法（不連任何 AI 模型）；開發用技能庫（`.claude/skills/`）保留。
+版本 0.2（2026-12-18，納入 Gemini 審查 `handoffs/sprint4-npc-evolution-review.md`）。總監決定：Hermes 式自進化**只用在 NPC**，採**規則式**做法（不連任何 AI 模型）；開發用技能庫（`.claude/skills/`）保留。
 
 依據：遊戲企劃書《Astra 遊戲設計總規範 V1.0》第 3、7、12、13、14 節；程式基礎在 `claude/sprint4` 分支的 `EventLog`（`scripts/systems/event_log.gd`）與 `NpcState`（`scripts/systems/npc_state.gd`）。
 
@@ -25,6 +25,9 @@
 4. **可解釋**：每個學到的行為都記下「因為哪些事件」，章節回顧要能顯示。
 5. **不卡主線**：學到「不給情報」的 NPC，主線必要的情報一律另有來源（企劃書 7.4、14.4）。劇本裡標 `critical: true` 的對話節點不受學到的行為阻擋。
 6. **可補救但不抹除**：道歉、歸還、守承諾能讓行為減弱，但記憶本身不刪（企劃書 6.4）。
+7. **NPC 不移動自己的座標**：「保持距離」一律用 TalkSpot 對話站位與姿勢貼圖表現，不改 NPC 世界座標（不重疊 ≥ 40 px、不掉進陷阱）。
+8. **傳聞不帶資源懲罰**：`rumor` 只能影響台詞與態度，不能單獨鎖商店、拒借物資。經濟與信任懲罰需要 NPC 親身經歷，或事件標明玩家有替代方案（`had_alternative: true`）。
+9. **不可抗力不算背信**：資源耗盡、沒有可行方案而沒履約，不算 `promise_broken`（企劃書 5.2、6.2）。
 
 ## 3. 資料
 
@@ -41,7 +44,10 @@ learned: {
 }
 ```
 
-- `source`：自己遇到 = 權重照事件；親眼看到 = 權重 −1（最低 1）；聽說（傳聞）= 固定 1。
+- `source`：自己遇到 = 權重照事件；親眼看到 = 固定 1；聽說（傳聞）= 固定 1。
+- 被打的權重：第 1 下警告 = 1，第 2 下明確警告 = 2，受傷逃離 = 3。
+- 目擊：只有距離 ≤ 480 px 且視線沒被擋的 NPC 才記 `saw_harm`，不是同場景全部。
+- 每筆記憶另有 `valence`：`good` / `bad`，供傳聞與台詞分辨好壞名聲。
 - 每位 NPC 最多 40 筆記憶，超過時刪最舊的 `rumor`，再刪最舊的 `witness`；`self` 不刪。
 
 ### 3.2 記憶種類（由事件轉換）
@@ -51,8 +57,8 @@ learned: {
 | `harmed` | 打 NPC 的 warn / harm 階段 | 被玩家打 |
 | `saw_harm` | 事件的 `witnesses` | 看到玩家打瑪菈 |
 | `helped` | 劇本選項 `"npc": {id: {"trust": +N}}` 且標 `help` | 玩家幫忙修東西 |
-| `promise_kept` / `promise_broken` | 承諾事件的結算 | 答應送藥，有送／沒送 |
-| `took_from` | 拿走 NPC 需要的物資（企劃書 5.5.5） | 拿走麵包店存糧 |
+| `promise_kept` / `promise_broken` | 承諾事件的結算；`promise_broken` 只算事件標 `avoidable: true` 的 | 答應送藥，有能力卻沒送 |
+| `took_from` | 拿走 NPC 明確需要的物資，且 `had_alternative: true`（企劃書 5.5.5） | 有其他選擇仍拿走麵包店存糧 |
 | `repaired` | 補救事件（道歉、歸還） | 歸還物資 |
 | `lied_to` | 劇本標 `lie` 的選項，後來被揭穿 | 說謊被拆穿 |
 
@@ -87,14 +93,14 @@ learned: {
 
 ### 4.1 第一批行為（MVP，6 個）
 
-| id | 學會條件（預設） | 效果 | 怎麼變弱 |
+| id | 學會條件（預設） | 分級效果 | 怎麼變弱 |
 |---|---|---|---|
-| `wary` 戒心 | `harmed`+`saw_harm` 權重 ≥ 3 | 站遠一點、對話變短、用 `wary` 台詞 | `repaired`、`helped` |
-| `distrust_promises` 不信承諾 | `promise_broken` ≥ 2 次 | 不再接受「之後再還」類選項 | `promise_kept` ×2 |
-| `grateful` 感激 | `helped` + `promise_kept` 權重 ≥ 3 | 多給一條線索或折扣 | `harmed`、`took_from` |
-| `guarded_stock` 藏貨 | `took_from` ≥ 1 次（自己或傳聞） | 商店少一格貨，物資借用被拒 | `repaired`（歸還） |
-| `relies_on_you` 託付 | `promise_kept` ≥ 3 次 | 解鎖這位 NPC 的託付支線 | `promise_broken` |
-| `heard_of_you` 聽說過你 | 任一 `rumor` 權重 ≥ 2 | 見面時第一句提到傳聞內容 | 不會變弱，新傳聞覆蓋舊的 |
+| `wary` 戒心 | `harmed`+`saw_harm` 權重 ≥ 3 | Lv1 換戒備姿勢與 `wary` 台詞；Lv2 TalkSpot 多留 40–60 px（空間不夠就不加）；Lv3 對話只剩必要選項 | `repaired`、`helped` 權重每滿 3 降一級 |
+| `distrust_promises` 不信承諾 | 可避免的 `promise_broken` ≥ 2 次 | Lv1 不信口頭承諾；Lv2–3 關閉純口頭賒帳，改開「先押物資／當場先做一半」的替代選項 | `promise_kept`+`repaired` 權重每滿 2 降一級 |
+| `grateful` 感激 | `helped`+`promise_kept` 權重 ≥ 3 | Lv1 友善閒聊；Lv2 小折扣或借用優先；Lv3 交出隱藏文件、秘密路線或額外證詞（只限背景佐證，必要證據另有來源） | `harmed`、`took_from` |
+| `guarded_stock` 藏貨 | 親身 `took_from` ≥ 2 次，或一次權重 3 的重大搶奪；傳聞不算 | 只減少額外消耗品或優惠格；關鍵任務物資保留高價交換或替代取得 | `repaired`（歸還） |
+| `relies_on_you` 託付 | `promise_kept` ≥ 2 次（或 `helped`+`promise_kept` 權重 ≥ 4 且至少一次守諾） | Lv1 小託付支線；Lv2–3 更私密的委託、把信物交給玩家保管。全部是可選支線 | 可避免的 `promise_broken` |
+| `heard_of_you` 聽說過你 | 任一極性的 `rumor` 權重 ≥ 2 | 分 `good` / `bad` 兩個引用槽，開場引用對應的傳聞；等級代表傳聞擴散度（1 耳聞、2 多方流傳、3 群組共識）。這位 NPC 有 2 筆以上親身記憶後，改引用親身記憶 | 不降級；親身記憶優先 |
 
 效果全部透過**台詞標籤、對話選項的條件、商店與支線的開關**實現；不改戰鬥數值，不讓 NPC 自動攻擊玩家。
 
@@ -107,6 +113,9 @@ learned: {
 ## 6. 玩家看得到的回饋（企劃書 13.3）
 
 - NPC 學會或忘掉行為時，畫面角落一行字，例如「瑪菈記住了：你答應的事沒有做到」。不顯示數字。
+- 每夜結算最多彈 1 條，其餘進章節回顧；位置避開左上血條和左下技能欄。
+- 底襯與圖示一律用美術圖（`memory_toast_bg.png`、六個行為徽記 96×96），不准用 `draw_rect` 暫代。
+- 設定頁加「NPC 記憶提示：開／關」。
 - 章節回顧列出每位 NPC 本章學會、加強、忘掉了什麼，以及引用的事件。
 
 ## 7. 存檔
@@ -124,17 +133,21 @@ learned: {
 6. 學會 `guarded_stock` 的 NPC 若是主線情報來源，`critical` 節點仍然可以拿到情報。
 7. NPC 學習不改 `Sins` 任何數值、不改 `Personality` 證據。
 8. 記憶超過 40 筆時先刪 `rumor`，`self` 永遠保留。
+9. 只跑主線、不接支線、不承諾也不幫忙，NPC 不會學會 `wary`、`distrust_promises`、`guarded_stock`。
+10. 在場景東側打 NPC，西側超過 480 px 的 NPC 不記 `saw_harm`；學會 `guarded_stock` 的商人，關鍵物資仍有替代取得方式。
+11. 只有傳聞（沒有親身經歷）的 NPC 不會學會 `guarded_stock` 或 `distrust_promises`。
+12. 學會 `wary` 後 NPC 世界座標不變。
 
 ## 9. 任務單（給 Summer，待本規格經總監同意後開）
 
 - **標題**：實作 NPC 規則式自進化 v1
 - **負責**：程式（Summer）；協作：設計（調規則與台詞）、QA（Claude）
 - **依賴**：`claude/sprint4` 合併（EventLog、NpcState、存檔版本）
+- **美術**：台詞範例、表情頭像、姿勢、徽記與 ChatGPT 提示詞見 `handoffs/sprint4-npc-evolution-review.md` 第二、三節
 - **交付物**：`npc_learning.json`、`NpcState` 的記憶與學習、對話條件、角落提示、章節回顧列表、第 8 節測試
-- **驗收**：第 8 節八條測試通過；七夜試玩 `SMOKE_OK`；交接單附「技能更新」一節
+- **驗收**：第 8 節十二條測試通過；七夜試玩 `SMOKE_OK`；交接單附「技能更新」一節
 - **優先級**：P2（核心體驗，但不阻擋現有七夜）
 
 ## 10. 待總監決定
 
-- 第一批 6 個行為要不要增減。
-- 角落提示要不要在設定裡可關閉（有些玩家不想被提醒）。
+- 瑪菈、Sain、Ross 的造型：沿用現有 NPC 的「擬人化動物寓言」路線，還是另定人類角色基準（Gemini 的提示詞先用動物版）。
