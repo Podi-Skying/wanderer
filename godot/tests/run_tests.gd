@@ -123,6 +123,7 @@ func _init() -> void:
 	_run("打擊感規格（Gemini WO-001）：8 種事件頓幀、主角停多久敵人多停多久、頓幀中按攻擊不丟、震動範圍和取最大值、閃白 ≤ 0.40、擊退距離和微浮空、音效各播一次、手把參數夾住、設定關掉歸零", _test_hit_feel_spec)
 	_run("打擊感接線：main 命中、受傷、格擋、頭目轉階段都走 HitFeel；鏡頭震動走同一個；暫停和倒下停手把；影偶單獨多停、微浮空、照時間擊退", _test_hit_feel_wiring)
 	_run("第三夜進城資料：6 隻影偶都站在房間的地上、頭目區在 G13 街上、三盞燈有名字、劇情換位置加房間條件、只有城裡的那一間觸發", _test_city_night_cast)
+	_run("滑鼠點技能欄：四格對應 attack／starfire／dash／raise_lantern，點擊區在畫面內、不碰齒輪", _test_mouse_skill_bar)
 	_run("第三夜進城接線：--city 才進城、地形換 CityNightLevel、危險區和機關走 RoomView、頭目倒下開頭目門、自動試玩走停靠點、CITY_TRACE 驗收", _test_city_night_wiring)
 	print("")
 	print("通過 %d 項，失敗 %d 項" % [passes, failures])
@@ -5014,3 +5015,17 @@ func _test_city_night_wiring() -> void:
 	check(not main_script.city_trace_ok(t, 12, 13, true), "停靠點沒走完：不過")
 	check(not main_script.city_trace_ok(t, 13, 13, false), "頭目沒倒：不過")
 	check(not main_script.city_trace_ok({"rooms": ["G01"], "opened": ["boss_door"]}, 13, 13, true), "只走過一間：不過")
+
+
+func _test_mouse_skill_bar() -> void:
+	check(Hud.skill_action_for("claw") == "attack" and Hud.skill_action_for("star") == "starfire", "爪擊、星火")
+	check(Hud.skill_action_for("dash") == "dash" and Hud.skill_action_for("lantern") == "raise_lantern", "閃避、舉燈")
+	check(Hud.skill_action_for("nope") == "", "不認得的回傳空字串")
+	for icon in Hud.SKILL_ACTIONS:
+		check(InputMap.has_action(Hud.skill_action_for(icon)), "動作 %s 存在" % Hud.skill_action_for(icon))
+	for i in Hud.SKILL_ACTIONS.size():
+		var r := Hud.skill_frame_rect(i)
+		check(Rect2(0, 0, 1280, 720).encloses(r), "第 %d 格點擊區在畫面內" % i)
+		check(not r.intersects(MenuFlow.GEAR_HIT), "第 %d 格不碰齒輪" % i)
+		if i > 0:
+			check(not r.intersects(Hud.skill_frame_rect(i - 1)), "第 %d 格不跟前一格重疊" % i)
