@@ -31,6 +31,8 @@ var last_ground_x := 0.0
 var combo := Combo.new()
 var rig: CatRigView
 var input_locked := false
+## 走去對話站位的目標 x（NAN = 沒有）：main.gd 開對話前設，走到或放棄時清掉
+var auto_walk_x := NAN
 ## 打擊停頓時按下的攻擊，停頓結束後補上
 var pending_attack := false
 ## 探索能力相關：空中閃避用過沒、流沙的減速和下陷（由 main 每格設定）
@@ -128,6 +130,14 @@ func is_invulnerable(now: float) -> bool:
 	return now < invulnerable_until or now < dash_until - (Tuning.FEEL.dash_duration_ms - Tuning.FEEL.dash_invulnerable_ms)
 
 
+## 自動走路這一格往哪邊（-1、0、1）：離目標 arrive 以內就停
+static func auto_walk_axis(x: float, target: float, arrive: float) -> float:
+	var dx := target - x
+	if absf(dx) <= arrive:
+		return 0.0
+	return signf(dx)
+
+
 func physics_step(now: float, delta: float) -> void:
 	var delta_ms := delta * 1000.0
 	var grounded := is_on_floor()
@@ -144,7 +154,11 @@ func physics_step(now: float, delta: float) -> void:
 
 	var axis := 0.0
 	var wants_raise := false
-	if not locked:
+	# 走去對話站位（main 設 auto_walk_x）：不讀玩家輸入，自己往站位走，到了就停
+	var walking := not is_nan(auto_walk_x)
+	if walking:
+		axis = auto_walk_axis(global_position.x, auto_walk_x, float(Tuning.TALK.arrive_px))
+	if not locked and not walking:
 		axis = Input.get_axis("move_left", "move_right")
 		if absf(axis) < 0.3:
 			axis = 0.0

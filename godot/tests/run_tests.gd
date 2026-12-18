@@ -88,6 +88,10 @@ func _init() -> void:
 	_run("設定：存在 user://、讀回來一樣、壞檔和超出範圍用預設、震動閃爍字幕係數（menus.md 3）", _test_settings_store)
 	_run("主選單：選項、預設選中、存檔摘要、確認框文字、游標與按住連續移動（menus.md 1）", _test_menu_flow)
 	_run("暫停：一般遊玩、對話中、頭目戰中、倒下中都能叫出；自動試玩、轉場、已暫停時不行（menus.md 2.1）", _test_pause_rules)
+	_run("選單滑鼠／觸控：滑過亮起、點了執行、和鍵盤一樣（Kai 12/18）", _test_menu_mouse)
+	_run("對話站位：七夜每段有人的對話都有站位，不壓到 NPC 和道具，「…」不碰物件（Kai 12/18）", _test_talk_spots)
+	_run("地面岩體鋪到畫面底、坑邊參差（Kai 12/18）", _test_ground_fill)
+	_run("自動試玩：爬不可破的石台、倒下後再送一次（第六夜三罪沒走完，Kai 12/18）", _test_smoke_climb)
 	_run("回到主選單再繼續：沒存到的旗標不帶回去，從存檔的燈臺接著走；新的旅程清掉存檔（menus.md 2.4、1.4）", _test_menu_resume_point)
 	_run("HUD 設定按鈕：七夜、六個能力都拿到時不和生命燈火框、星護符、能力徽章、技能欄、頭目條、角落小字、對話框重疊（menus.md 4）", _test_gear_layout)
 	_run("選單入口與按鍵：主場景是標題、pause 動作、操作說明表寫的鍵都真的綁上（menus.md 2.1、3.4）", _test_menu_entry_keys)
@@ -471,7 +475,7 @@ func _test_nights_data() -> void:
 	check(Night.ENEMY_SPAWNS[0].archetype.max_health is int, "整數欄位轉回 int")
 	check(Night.STONE_GATE_BOSS.id == "stone-gate-sentinel" and Night.STONE_GATE_BOSS.attacks.has("mist_wave"), "第一夜頭目是石門守像")
 	check(Night.BOSS_LINES.has("phase_two") and Night.BOSS_LINES.ending.size() == 3, "頭目台詞")
-	check(Night.MOTH_SPAWNS[0] == Vector2(3520, 380), "提燈蛾位置")
+	check(Night.MOTH_SPAWNS[0] == Vector2(3610, 380), "提燈蛾位置（12/18 隨莫倫的燈臺右移）")
 	for i in Night.count():
 		Night.load_night(i)
 		check(Night.GROUND_SEGMENTS.size() > 0 and Night.ARENA_LEFT < Night.BOSS_X and Night.BOSS_X < Night.ARENA_RIGHT, "第 %d 夜場地" % (i + 1))
@@ -2120,7 +2124,7 @@ func _test_respawn_guard() -> void:
 	check(PlayerDeath.actions_locked(true, false, 5000.0) and PlayerDeath.actions_locked(false, true, 5000.0), "倒下中、主角被鎖住時也不能用")
 	var main_src := FileAccess.get_file_as_string("res://scripts/main.gd")
 	check(main_src.contains("Input.is_action_just_pressed(\"starfire\") and not locked"), "星火的按鍵判斷有接重生鎖")
-	check(main_src.count("Input.is_action_just_pressed(\"interact\") and not locked") == 2, "燈臺的兩個 E 判斷都有接重生鎖")
+	check(main_src.count("Input.is_action_just_pressed(\"interact\") and not locked") == 1, "燈臺的 E 判斷（點亮、休息共用一個）有接重生鎖")
 	check(main_src.contains("Input.is_action_just_pressed(\"interact\") and not _actions_locked()"), "墨線的 E 有接重生鎖")
 	check(main_src.contains("if not locked:\n\t\t_check_talks("), "鎖住時不開村民對話")
 	# QA3-11：「燈火熄了……」在重生（DEATH_MS）前淡完
@@ -2554,20 +2558,27 @@ func _test_dialogue_choice_input() -> void:
 	r = DialogueBox.choice_input(0, 3, false, false, false, 2, 100.0)
 	check(int(r.choose) == -1, "選項剛出現按數字鍵：不選")
 	r = DialogueBox.choice_input(0, 3, false, false, false, 2, 300.0)
-	check(int(r.choose) == 2 and int(r.selected) == 2, "之後按 3：選第三個")
+	check(int(r.choose) == -1 and int(r.selected) == 2, "按 3：游標移到第三個，但不選定（只有 Enter 或點擊才選，Kai 12/18）")
+	# 滑鼠點選項：和 Enter 一樣受 0.25 秒防連按保護
+	r = DialogueBox.choice_input(0, 3, false, false, false, -1, 100.0, 1)
+	check(int(r.choose) == -1 and int(r.selected) == 1, "選項剛出現就點：只移過去、不選")
+	r = DialogueBox.choice_input(0, 3, false, false, false, -1, 300.0, 1)
+	check(int(r.choose) == 1, "0.25 秒後點第二個：選第二個")
+	r = DialogueBox.choice_input(0, 3, false, false, false, -1, 300.0, 5)
+	check(int(r.choose) == -1, "點到不存在的選項：不選")
+	var lay := DialogueBox.layout(3)
+	for i in 3:
+		var at := Vector2(DialogueBox.TEXT_X + 40.0, float(lay.rows[i]))
+		check(DialogueBox.choice_at(lay, at) == i, "點第 %d 個選項的字：對到第 %d 個" % [i + 1, i + 1])
+	check(DialogueBox.choice_at(lay, Vector2(DialogueBox.TEXT_X + 40.0, float(lay.rows[0]) - 40.0)) == -1, "點選項上面的台詞：不算選項")
 	near(DialogueBox.CHOICE_GUARD_MS, 250.0, "防連按 0.25 秒")
-	# 抓原本的 bug：確認鍵不能和選項上下移動是同一顆鍵（之前跳躍＝W、↑ 也算確認，按 ↑ 就直接選了）
-	check(not DialogueBox.CONFIRM_ACTIONS.has("jump"), "跳躍不當確認鍵")
-	var move_keys := [KEY_UP, KEY_DOWN, KEY_W, KEY_S]
-	for action in DialogueBox.CONFIRM_ACTIONS:
-		if not InputMap.has_action(action):
-			continue
-		for ev in InputMap.action_get_events(action):
-			if ev is InputEventKey:
-				var code: int = ev.physical_keycode if ev.physical_keycode != 0 else ev.keycode
-				check(not move_keys.has(code), "確認鍵 %s 不含上下移動的鍵（%s）" % [action, OS.get_keycode_string(code)])
-	for code in DialogueBox.CONFIRM_KEYS:
-		check(not move_keys.has(code), "確認實體鍵不含上下移動的鍵")
+	# 確認鍵只有 Enter（和手把 A）：E 是開始對話、Space 是跳躍、X/J 是攻擊，都不推進台詞（Kai 12/18）
+	check(DialogueBox.CONFIRM_KEYS == [KEY_ENTER, KEY_KP_ENTER] and DialogueBox.CONFIRM_PAD_BUTTON == JOY_BUTTON_A, "對話確認：Enter、數字鍵盤 Enter、手把 A")
+	for code in [KEY_E, KEY_SPACE, KEY_X, KEY_J, KEY_UP, KEY_DOWN, KEY_W, KEY_S]:
+		check(not DialogueBox.CONFIRM_KEYS.has(code), "%s 不推進對話" % OS.get_keycode_string(code))
+	check(DialogueBox.CONTINUE_HINT.begins_with("Enter 繼續"), "提示寫「Enter 繼續」")
+	var src := FileAccess.get_file_as_string("res://scripts/ui/dialogue_box.gd")
+	check(not src.contains("\"E 繼續") and not src.contains("is_action_just_pressed(\"interact"), "對話框不再用 E 推進")
 	# 整段走一次（不放進場景，只走邏輯）：第一句 → 三個選項 → 結尾
 	var talk := {"start": "a", "nodes": {
 		"a": {"speaker": "白貓", "text": "第一句", "next": "b"},
@@ -3211,9 +3222,12 @@ func _test_settings_store() -> void:
 
 
 func _test_menu_flow() -> void:
-	check(MenuFlow.title_options("none") == ["new", "settings", "credits"], "沒存檔：新的旅程／設定／製作名單")
-	check(MenuFlow.title_options("bad") == ["new", "settings", "credits"], "存檔讀不出來：不顯示繼續")
-	check(MenuFlow.title_options("ok") == ["continue", "new", "settings", "credits"], "有存檔：繼續旅程在最上面")
+	check(MenuFlow.title_options("none") == ["new", "settings"], "沒存檔：新的旅程／設定（製作名單已拿掉）")
+	check(MenuFlow.title_options("bad") == ["new", "settings"], "存檔讀不出來：不顯示繼續")
+	check(MenuFlow.title_options("ok") == ["continue", "new", "settings"], "有存檔：繼續旅程在最上面")
+	var bare := MenuScreen.new()
+	check(not MenuFlow.TITLE_LABELS.has("credits") and not bare.has_method("open_credits"), "遊戲裡沒有製作名單的入口")
+	bare.free()
 	check(MenuFlow.title_default(MenuFlow.title_options("ok")) == 0, "有存檔預設選繼續旅程")
 	check(MenuFlow.title_default(MenuFlow.title_options("none")) == 0, "沒存檔預設選新的旅程")
 	check(not MenuFlow.new_needs_confirm("none") and MenuFlow.new_needs_confirm("ok") and MenuFlow.new_needs_confirm("bad"), "有存檔（或壞檔）時新的旅程要先確認")
@@ -3262,6 +3276,78 @@ func _test_menu_flow() -> void:
 	m.handle("accept")
 	check(picked[0] == "title", "選「回到主選單」才回去")
 	m.free()
+
+
+func _mouse_move(m: MenuScreen, at: Vector2) -> void:
+	var ev := InputEventMouseMotion.new()
+	ev.position = at
+	m._gui_input(ev)
+
+
+func _mouse_click(m: MenuScreen, at: Vector2) -> void:
+	for pressed in [true, false]:
+		var ev := InputEventMouseButton.new()
+		ev.button_index = MOUSE_BUTTON_LEFT
+		ev.pressed = pressed
+		ev.position = at
+		m._gui_input(ev)
+
+
+func _hit_center(m: MenuScreen, id: String) -> Vector2:
+	for hit in m.hit_areas():
+		if String(hit.id) == id:
+			return (hit.rect as Rect2).get_center()
+	return Vector2(-1000, -1000)
+
+
+func _test_menu_mouse() -> void:
+	GameSettings.reset()
+	var m := MenuScreen.new()
+	m.instant = true
+	m.setup_pause("第一夜・霧林", 0, -1.0)
+	var settings_i := MenuFlow.PAUSE_ITEMS.find("settings")
+	_mouse_move(m, MenuScreen.root_row_center("pause", settings_i))
+	check(m.sel == settings_i, "滑過暫停選單的「設定」：和按↓一樣選中")
+	_mouse_click(m, MenuScreen.root_row_center("pause", settings_i))
+	check(m.kind() == "settings", "點「設定」進設定頁（和 Enter 一樣）")
+	m.select_tab("video")
+	var tab0 := int(m.page().tab)
+	var other := "tab:%d" % (tab0 + 1)
+	_mouse_move(m, _hit_center(m, other))
+	check(int(m.page().tab) == tab0 and m.is_hovered(other), "滑過別的分頁只亮起、不切換")
+	# 點畫面列（不是箭頭）：和選中後按 Enter 一樣往下一個值
+	var shake_before := int(GameSettings.value("shake"))
+	_mouse_click(m, Vector2(300, MenuScreen.setting_row_y(1)))
+	var shake_after := int(GameSettings.value("shake"))
+	check(int(m.page().row) == 1 and shake_after != shake_before, "點「畫面震動」那一列：選中並換下一個值（%d → %d）" % [shake_before, shake_after])
+	_mouse_click(m, _hit_center(m, "arrow:shake:-1"))
+	check(int(GameSettings.value("shake")) == maxi(shake_after - 1, 0), "點左箭頭：往前一個值")
+	_mouse_move(m, _hit_center(m, "arrow:shake:1"))
+	check(m.is_hovered("arrow:shake:1"), "箭頭滑過會亮")
+	_mouse_click(m, _hit_center(m, other))
+	check(int(m.page().tab) == tab0 + 1, "點分頁就切過去")
+	_mouse_move(m, _hit_center(m, "btn:0"))
+	check(int(m.page().row) == m._rows_of(MenuScreen.visible_tabs()[int(m.page().tab)]).size() and int(m.page().btn) == 0, "滑過「返回」：焦點移到返回")
+	_mouse_click(m, _hit_center(m, "btn:0"))
+	check(m.kind() == "root", "點「返回」回暫停選單")
+	m.sel = MenuFlow.PAUSE_ITEMS.find("title")
+	m.handle("accept")
+	_mouse_move(m, _hit_center(m, "ok"))
+	check(int(m.page().sel) == 1, "確認框：滑過確定就選中確定")
+	var picked := [""]
+	m.chosen.connect(func(id): picked[0] = id)
+	_mouse_move(m, _hit_center(m, "cancel"))
+	_mouse_click(m, _hit_center(m, "cancel"))
+	check(m.kind() == "root" and picked[0] == "", "點取消：關掉確認框")
+	m.handle("accept")
+	_mouse_click(m, _hit_center(m, "ok"))
+	check(picked[0] == "title", "點確定：和選確定按 Enter 一樣")
+	# 選中和沒選中的字外框一致（選中有亮條，所以不加外框）；設定列、操作表共用左邊界
+	check(MenuScreen.TABLE_COLS[0] == MenuScreen.LEFT_X, "操作表第一欄和設定列名同一條左邊界")
+	var src := FileAccess.get_file_as_string("res://scripts/ui/menu_screen.gd")
+	check(not src.contains("0 if on else 5") and not src.contains("credits"), "選單字外框用常數、沒有製作名單")
+	m.free()
+	GameSettings.reset()
 
 
 func _test_pause_rules() -> void:
@@ -3403,8 +3489,6 @@ func _test_menu_font() -> void:
 		strings.append(MenuFlow.save_summary({"state": "ok", "night": n, "checkpoint_x": -1.0, "flags": {}}))
 		for lamp in Night.all[n].get("lamps", []):
 			strings.append(MenuFlow.confirm_text("title", n, float(lamp.x)).body)
-	for line in MenuScreen.credits_lines():
-		strings.append(String(line[1]))
 	strings += MenuScreen.UI_STRINGS
 	var missing := {}
 	for text in strings:
@@ -3420,7 +3504,6 @@ func _test_menu_backing() -> void:
 	var no_m4 := not MenuArt.has("settings_panel")
 	check(MenuScreen.needs_pause_backdrop("root") == no_m3 and MenuScreen.needs_pause_backdrop("confirm") == no_m3, "暫停根頁、確認框：M3 沒到才鋪暫代底")
 	check(MenuScreen.needs_pause_backdrop("settings") == no_m4 and MenuScreen.needs_pause_backdrop("controls") == no_m4, "設定、操作說明：M4 沒到才鋪暫代底")
-	check(not MenuScreen.needs_pause_backdrop("credits"), "製作名單（只在標題）不鋪")
 	# 暗：暫代底的亮度倍率比標題畫面暗，也不超過 0.4（低飽和的夜景再壓暗）
 	var tint := MenuArt.pause_backdrop_tint()
 	check(maxf(tint.r, maxf(tint.g, tint.b)) <= 0.4, "暫停暫代底夠暗（%s）" % tint)
@@ -3773,6 +3856,14 @@ func _test_sins_traversal() -> void:
 					check(float(v.x) - edge < single, "第 %d 夜沙文平台間距 %.0f 跳得過" % [n, float(v.x) - edge])
 					edge = float(v.x) + float(v.width)
 				check(b - edge < single, "第 %d 夜最後一塊沙文平台到對岸跳得過" % n)
+		# 不可破的石台（第五到七夜的蓮花石台 220–230 高）：三罪最重時也跳得上去（Kai 12/18：第六夜沒走完是自動試玩的走法，不是懲罰）
+		var g := Tuning.GRAVITY
+		var rise := pow(Tuning.ACTION.jump_velocity, 2) / (2.0 * g)
+		if abil.has("paperKite"):
+			rise += pow(Tuning.ACTION.double_jump_velocity, 2) / (2.0 * g)
+		for b in Night.BLOCKS:
+			if not bool(b.get("breakable", false)):
+				check(rise > float(b.height) + 10.0, "第 %d 夜石台 %d（%d 高）懲罰下跳得上去（最高 %.0f）" % [n, int(b.x), int(b.height), rise])
 		# 荊棘收回的 700 ms 內走過整個傷害範圍（寬＋20）
 		for row in Night.THORN_ROWS:
 			var span := float(row.width) + 20.0
@@ -3967,3 +4058,115 @@ func _test_night3_story() -> void:
 	check(Sins.value("wrath") == 0 and Sins.value("pride") == 0, "沒打人、沒推責任：憤怒、傲慢 0")
 	SaveGame.clear_progress()
 	Night.load_night(0)
+
+
+## Kai 12/18：開始對話時白貓停在 NPC 前方固定距離，不重疊 NPC 或道具；落地才開；頭上「…」不和其他物件重疊
+func _test_talk_spots() -> void:
+	var t: Dictionary = Tuning.TALK
+	var half := float(t.cat_half_w)
+	for i in Night.count():
+		Night.load_night(i)
+		var n := i + 1
+		var story := Dialogue.story_for(i)
+		var obs := TalkSpot.obstacles(story, i)
+		var spots := TalkSpot.spots(story, i)
+		var cast := TalkSpot.cast(story)
+		for c in cast:
+			var tid := String(c.talk)
+			if tid == "":
+				continue
+			check(spots.has(tid), "第 %d 夜 %s（%s）有站位" % [n, tid, c.id])
+			if not spots.has(tid):
+				continue
+			var sp: Dictionary = spots[tid]
+			var x := float(sp.x)
+			var l := float(c.x) - float(c.half_w)
+			var r := float(c.x) + float(c.half_w)
+			var gap := maxf(l - (x + half), (x - half) - r)
+			check(gap >= float(t.npc_gap) - 0.01, "第 %d 夜 %s：白貓離 NPC 圖邊 %.1f（≥ %d）" % [n, tid, gap, int(t.npc_gap)])
+			check(int(sp.face) == (1 if x < float(c.x) else -1), "第 %d 夜 %s：白貓面向 NPC" % [n, tid])
+			check(TalkSpot.blocked_by(x, obs, String(c.id), false) == "", "第 %d 夜 %s：站位在地面上、不碰 NPC、燈臺、荊棘、石台、流沙" % [n, tid])
+			# 只有第一夜的阿絨（晾衣繩、神龕和荊棘之間太擠）准許壓在村莊背景道具前面；其他都要完全不壓
+			if not (i == 0 and tid == "arong"):
+				check(bool(sp.strict), "第 %d 夜 %s：站位不壓背景道具（%s）" % [n, tid, TalkSpot.blocked_by(x, obs, String(c.id), true)])
+			check(int(sp.face) == 1, "第 %d 夜 %s：從 NPC 面朝的那一邊（左邊）走過去" % [n, tid])
+			var talk: Dictionary = story.talks[tid]
+			check(TalkSpot.trigger_x(float(talk.x), sp) <= x, "第 %d 夜 %s：走到站位以前就會開始（劇本 x %d）" % [n, tid, int(talk.x)])
+		# 「…」置中在頭上，不和燈臺、道具、其他 NPC、棧板重疊
+		for c in cast:
+			if String(c.talk) == "":
+				continue
+			var mark := TalkSpot.mark_rect(float(c.x), float(c.h), Night.GROUND_TOP)
+			for o in obs:
+				if o.kind == "npc" and String(o.id) == String(c.id):
+					continue
+				var span: Vector2 = o.span
+				var box := Rect2(span.x, float(o.top), span.y - span.x, float(o.bottom) - float(o.top))
+				check(not mark.intersects(box), "第 %d 夜 %s 頭上的「…」不碰 %s" % [n, c.id, o.name])
+	Night.load_night(0)
+	# 抓原本的 bug：第一夜莫倫原本站在坑邊和燈臺之間，白貓走到對話點就開、和莫倫的手杖疊在一起
+	Night.load_night(0)
+	var moren: Dictionary = TalkSpot.spots(Dialogue.story_for(0), 0).get("moren", {})
+	check(not moren.is_empty() and float(moren.x) > 3220.0 + float(t.body_half_w) + float(t.edge), "莫倫的站位在坑邊右邊、站得住（%s）" % [moren])
+	# 純邏輯：沒有空間就找不到（不硬開）
+	var crowd := [{"name": "牆", "kind": "lamp", "id": "", "span": Vector2(0, 10000), "top": 0.0, "bottom": 600.0}]
+	check(TalkSpot.find(3500.0, 40.0, "x", crowd).is_empty(), "四周都被擋住：沒有站位，不開始")
+	check(TalkSpot.in_reach(float(moren.x) - 100.0, moren) and not TalkSpot.in_reach(float(moren.x) - 400.0, moren), "站位左邊 160 以內按 E 才算")
+	# 自動走去站位：到了就停
+	check(Player.auto_walk_axis(100.0, 200.0, 4.0) == 1.0 and Player.auto_walk_axis(300.0, 200.0, 4.0) == -1.0 and Player.auto_walk_axis(198.0, 200.0, 4.0) == 0.0, "自動走路往站位走、到了就停")
+	# 主程式：空中不開對話（等落地）、對話紀錄的判斷
+	var main_src := FileAccess.get_file_as_string("res://scripts/main.gd")
+	check(main_src.contains("if not player.is_on_floor():\n\t\tplayer.auto_walk_x = NAN\n\t\treturn"), "在空中：等落地才走去站位、才開對話")
+	check(main_src.contains("now >= boss_fall_done_at and player.is_on_floor()"), "結尾對話也等落地")
+	var main_script: GDScript = load("res://scripts/main.gd")
+	var good := {"id": "a", "floor": true, "dx": 0.0, "face": 1, "want_face": 1, "gap": 40.0, "air_press": true, "strict": true}
+	check(main_script.talk_trace_ok([good], 1, 40.0), "站位紀錄齊全時算過")
+	for bad_case in [["floor", false], ["dx", 30.0], ["face", -1], ["gap", 10.0]]:
+		var bad := good.duplicate()
+		bad[bad_case[0]] = bad_case[1]
+		check(not main_script.talk_trace_ok([bad], 1, 40.0), "站位紀錄 %s = %s 時不算過" % bad_case)
+	check(not main_script.talk_trace_ok([good, "b 沒有開始"], 2, 40.0), "有一段沒開始就不算過")
+
+
+## Kai 12/18：地面下半像被切掉（坑邊下面是筆直的邊和方形暗磚）。岩體要鋪到畫面底，坑邊每列錯開
+func _test_ground_fill() -> void:
+	var src := FileAccess.get_file_as_string("res://scripts/level/night_level.gd")
+	for i in Night.count():
+		Night.load_night(i)
+		var meta := TalkSpot.art_meta(i)
+		var mid: Dictionary = meta.stone_mid
+		var k := NightLevel.GROUND_ART_SCALE
+		var rows := NightLevel.fill_rows(float(mid.h), k)
+		var tile_h := float(mid.h) * (1.0 - NightLevel.FILL_SKIP) * k
+		check(rows.size() >= 3, "第 %d 夜岩體至少三列（%d）" % [i + 1, rows.size()])
+		# 第一列從頂排石塊裡面開始（頂排底下不留縫）
+		check(float(rows[0]) < Night.GROUND_TOP + float(mid.h - mid.surface_y) * k, "第 %d 夜第一列岩體塞在頂排石塊底下" % (i + 1))
+		# 最後一列的下緣蓋過鏡頭下限 720
+		check(float(rows[-1]) + tile_h >= 720.0 + 10.0, "第 %d 夜岩體一路鋪到畫面底（到 %.0f）" % [i + 1, float(rows[-1]) + tile_h])
+		# 相鄰兩列有重疊（上一列蓋住下一列的上緣）
+		for r in range(1, rows.size()):
+			check(float(rows[r]) - float(rows[r - 1]) < tile_h * 0.6, "第 %d 夜第 %d 列和上一列疊起來" % [i + 1, r])
+		for key in ["stone_left", "stone_right", "stone_mid"]:
+			check(meta.has(key), "第 %d 夜有 %s（坑邊用它的下半段，不另外畫）" % [i + 1, key])
+	Night.load_night(0)
+	check(NightLevel.fill_shade(0) <= 0.58 and NightLevel.fill_shade(20) >= 0.4, "岩體壓暗，不過亮")
+	var jag: Array = NightLevel.FILL_JAG
+	check(jag.size() >= 3 and jag.min() != jag.max(), "坑邊每列錯開，不是一條直線")
+	check(not src.contains("draw_rect(") and not src.contains("draw_colored_polygon("), "地面不用程式畫的幾何圖形")
+	check(not src.contains("var y := G + h * 0.55 + row * (h - 14.0)"), "舊的兩排整片填充拿掉了")
+
+
+## Kai 12/18：上一輪三罪最重的第六夜 finished false——送到 4920 正好在小怪巡邏裡被打倒，重生回 1300 的燈臺，
+## 自動試玩走到 2800 的蓮花石台前跳不上去（每格放開跳躍鍵，跳一半就被削減）。懲罰本身不影響跳躍
+func _test_smoke_climb() -> void:
+	var main_script: GDScript = load("res://scripts/main.gd")
+	Night.load_night(5)
+	near(main_script.smoke_reskip_x(Night.LAMP_STANDS, Night.ARENA_LEFT), 4590.0 - 40.0, "第六夜再送一次：送到頭目區前的燈臺旁（4550）")
+	var b: int = main_script.block_ahead(Night.BLOCKS, {}, 2750.0, 90.0)
+	check(b >= 0 and int(Night.BLOCKS[b].x) == 2800, "第六夜 2750：前面是 2800 的蓮花石台")
+	check(main_script.block_ahead(Night.BLOCKS, {}, 2600.0, 90.0) == -1, "離石台還遠：不爬")
+	check(main_script.block_ahead(Night.BLOCKS, {}, 4380.0, 90.0) == -1, "裂牆不爬（照舊撞碎）")
+	Night.load_night(0)
+	check(main_script.smoke_reskip_x([], 5120.0) == 4920.0, "沒有燈臺：照舊送到頭目區前 200")
+	var main_src := FileAccess.get_file_as_string("res://scripts/main.gd")
+	check(main_src.contains("if action == \"jump\" and (climb_stage == 1 or climb_stage == 3):"), "爬石台時跳躍鍵按住，不被每格放開削減")

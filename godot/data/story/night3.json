@@ -61,7 +61,7 @@
    "name": "羅斯",
    "role": "key",
    "attackable": false,
-   "x": 2020,
+   "x": 2045,
    "art": "owl",
    "h": 125,
    "talk": "ross"
@@ -70,7 +70,7 @@
    "name": "艾德倫",
    "role": "key",
    "attackable": false,
-   "x": 4321,
+   "x": 4417,
    "art": "badger",
    "h": 100,
    "talk": "desk"
@@ -603,7 +603,7 @@
    }
   },
   "desk": {
-   "x": 4255,
+   "x": 4300,
    "portrait": "aedren",
    "start": "d0",
    "nodes": {

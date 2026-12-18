@@ -8,7 +8,8 @@ static var resume_requested := false
 ## 從標題畫面進來的（main.gd 不再自己讀存檔）
 static var from_title := false
 
-const TITLE_LABELS := {"continue": "繼續旅程", "new": "新的旅程", "settings": "設定", "credits": "製作名單"}
+## 製作名單已拿掉（Kai 12/18）：標題只剩繼續旅程／新的旅程／設定
+const TITLE_LABELS := {"continue": "繼續旅程", "new": "新的旅程", "settings": "設定"}
 const PAUSE_ITEMS := ["resume", "settings", "controls", "title"]
 const PAUSE_LABELS := {"resume": "繼續旅程", "settings": "設定", "controls": "操作說明", "title": "回到主選單"}
 
@@ -37,8 +38,8 @@ const CORNER_TOP_RECT := Rect2(876, 20, 300, 24)
 ## 標題畫面的選項（由上到下）。save_state："none" 沒存檔、"bad" 有檔讀不出來、"ok"
 static func title_options(save_state: String) -> Array:
 	if save_state == "ok":
-		return ["continue", "new", "settings", "credits"]
-	return ["new", "settings", "credits"]
+		return ["continue", "new", "settings"]
+	return ["new", "settings"]
 
 
 ## 預設選中：有「繼續旅程」就是它，不然第一個
@@ -189,9 +190,9 @@ const CONTROLS := [
 	["星火", "C、K", "Y", "starfire"],
 	["閃避", "Shift", "LB", "dash"],
 	["舉燈", "按住 V、L", "按住 RT", "raise_lantern"],
-	["點亮燈臺、互動、墨線", "E", "B", "interact"],
-	["對話下一句", "E、Space、Enter、X", "A、B、X", ""],
-	["對話選項", "W／S、↑／↓、1–4", "十字鍵上下", ""],
+	["開始對話、點亮燈臺、墨線", "E", "B", "interact"],
+	["對話下一句", "Enter、點一下對話框", "A", ""],
+	["對話選項", "↑／↓ 選，Enter 確定", "十字鍵、A", ""],
 	["暫停", "Esc、P", "Start", "pause"],
 ]
 ## 按鍵表裡寫的鍵盤鍵，對到 input_map 的實體鍵碼（測試：表格寫的鍵都真的綁在那個動作上）

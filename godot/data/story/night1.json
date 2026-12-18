@@ -3,7 +3,7 @@
  "title": "被偷走的夢",
  "talks": {
   "village": {
-   "x": 330,
+   "x": 408,
    "portrait": "badger",
    "start": "a0",
    "nodes": {
@@ -172,7 +172,7 @@
    }
   },
   "moren": {
-   "x": 3227,
+   "x": 3312,
    "portrait": "moren",
    "start": "c0",
    "nodes": {

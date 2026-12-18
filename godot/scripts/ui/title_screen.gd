@@ -103,7 +103,7 @@ func _auto_new() -> void:
 		menu.handle("accept")
 
 
-## --menu-shot=title：依序拍標題、確認框（有存檔才有）、設定三個分頁、製作名單
+## --menu-shot=title：依序拍標題、確認框（有存檔才有）、設定三個分頁、滑鼠滑過的標題
 func _shots() -> void:
 	match frame:
 		30:
@@ -127,10 +127,12 @@ func _shots() -> void:
 			_save("menu_settings_controls")
 			menu.handle("cancel")
 		100:
-			menu.open_credits()
-			menu.page().scroll = 560.0
+			# 滑鼠滑到「設定」那一列：和鍵盤選中一樣亮起來（Kai 12/18：選單都要能用滑鼠）
+			var ev := InputEventMouseMotion.new()
+			ev.position = MenuScreen.root_row_center("title", menu.items.find("settings"))
+			menu._gui_input(ev)
 		112:
-			_save("menu_credits")
+			_save("menu_title_mouse")
 		120:
 			print("MENU_SHOTS ok title")
 			get_tree().quit(0)

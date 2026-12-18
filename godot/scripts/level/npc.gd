@@ -13,6 +13,8 @@ var key := ""
 var id := ""
 var height := 120.0
 var talked := false
+## 對話開著時 main 設成 true：頭上的「…」先收起來
+var hide_mark := false
 var tint := Color(0.62, 0.6, 0.56)
 var _t := 0.0
 var sprite: Sprite2D
@@ -98,6 +100,10 @@ func _draw() -> void:
 		draw_colored_polygon(PackedVector2Array([Vector2(-h * 0.1, -h * 0.88), Vector2(-h * 0.06, -h * 1.02), Vector2(-h * 0.02, -h * 0.9)]), col)
 		draw_colored_polygon(PackedVector2Array([Vector2(h * 0.02, -h * 0.9), Vector2(h * 0.06, -h * 1.02), Vector2(h * 0.1, -h * 0.88)]), col)
 		draw_circle(Vector2(-h * 0.05, -h * 0.8), 2.5, Color(1.0, 0.85, 0.55))
-	if not talked:
+	if not talked and not hide_mark:
+		# 「…」置中在頭頂上方（Kai 12/18：放在 NPC 頭上，不和其他物件重疊；位置和 TalkSpot.mark_rect 一致），對話中不顯示
 		var bob := sin(_t * 3.0) * 4.0
-		draw_string(ThemeDB.fallback_font, Vector2(-8, -h - 22 + bob), "…", HORIZONTAL_ALIGNMENT_LEFT, -1, 26, Color(1.0, 0.85, 0.55))
+		var font := ThemeDB.fallback_font
+		var size := int(Tuning.TALK.mark_size)
+		var w := font.get_string_size("…", HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
+		draw_string(font, Vector2(-w / 2.0, -h - float(Tuning.TALK.mark_gap) + bob), "…", HORIZONTAL_ALIGNMENT_LEFT, -1, size, Color(1.0, 0.85, 0.55))

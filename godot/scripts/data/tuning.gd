@@ -23,6 +23,22 @@ const ACTION := {
 	"shell_break_light_ms": 1200.0,
 }
 
+## 對話站位（Kai 12/18，scripts/systems/talk_spot.gd）：白貓站在 NPC 前方，不壓到 NPC 或道具
+const TALK := {
+	"cat_half_w": 40.0,       # 白貓在世界裡的半寬（對話框用的畫面半寬 50 ÷ 鏡頭 1.2，取整）
+	"npc_gap": 40.0,          # 白貓圖邊離 NPC 圖邊至少多遠
+	"body_half_w": 15.0,      # 碰撞框半寬（站位要整個在地面上、不在流沙上）
+	"edge": 8.0,              # 碰撞框離坑邊至少多遠
+	"max_back": 200.0,        # 最多往後退多遠找站位
+	"step": 2.0,              # 找站位每次退幾 px
+	"arrive_px": 4.0,         # 離站位這麼近就算走到
+	"walk_timeout_ms": 3000.0, # 走這麼久還沒到就不開始（走不到就不開始）
+	"retry_ms": 1500.0,       # 沒走到之後多久才再試
+	"e_reach": 160.0,         # 站位左邊這麼遠以內按 E 也會開始
+	"mark_size": 26,          # 頭上「…」字級
+	"mark_gap": 22.0,         # 「…」基線在 NPC 圖頂上方多遠
+}
+
 const FEEL := {
 	"combo_damage": [10, 10, 16],
 	"combo_windup_ms": 70.0,

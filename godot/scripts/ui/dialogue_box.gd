@@ -1,8 +1,9 @@
 class_name DialogueBox
 extends CanvasLayer
 ## 對話框：畫面下方的頭像、名字、台詞和選項。打開時世界暫停（main.gd 不更新關卡）。
-## 操作：E / Space / Enter / X 下一句或確認，↑↓ 或 W/S 選選項，也可以直接按 1–4。
-## 有選項時（#31）：只有確認鍵（或數字鍵）才選定；↑↓ 只在選項間移動、到頭到底就停住，絕不自動前進；
+## 操作（Kai 12/18）：Enter（或手把 A）下一句、確認選項；也可以用滑鼠／觸控點對話框（點選項就選那一個）。
+## E、Space、攻擊鍵都不再推進對話（E 只負責開始對話和互動）。↑↓ 或 W/S 選選項，數字鍵 1–4 只移動到那一個、不選定。
+## 有選項時（#31）：只有 Enter 或點擊才選定；↑↓ 只在選項間移動、到頭到底就停住，絕不自動前進；
 ## 選項剛出現的 CHOICE_GUARD_MS 內確認鍵不生效，連按「下一句」的人不會一路按進第一個選項。
 ## 跳躍鍵不當確認鍵：跳躍綁了 W 和 ↑，和選項往上移是同一顆鍵（之前按 ↑ 會同時移動並選定）。
 ## 台詞換行（#32）：自己以字為單位換行（wrap_text），不靠字型引擎的斷詞——網頁版的文字引擎不會在中文字之間斷行，
@@ -48,7 +49,7 @@ const CHOICE_TEXT_W := 500.0
 ## 台詞字級和行高（draw_multiline_string 用字型高度當行距；實際值在畫的時候用 font.get_height 量）
 const LINE_SIZE := 23
 const LINE_H := 30.0
-## 最多幾行：沒有選項時面板原本放得下 BASE_LINES 行（第三行會碰到右下的「E 繼續」），多的每行面板長高一行、「繼續」往下讓（測試保證劇本台詞都在這之內）
+## 最多幾行：沒有選項時面板原本放得下 BASE_LINES 行（第三行會碰到右下的「Enter 繼續」），多的每行面板長高一行、「繼續」往下讓（測試保證劇本台詞都在這之內）
 const MAX_LINES := 4
 const BASE_LINES := 2
 ## 行首不能放的標點（跟著前一個字）、行尾不能放的開括號（跟著後一個字）
@@ -62,10 +63,15 @@ const CONTINUE_DY := 213.0
 ## 選中的選項：亮金色條上用深墨色字（交接單第 4 節）；沒選中的照舊淺色
 const CHOICE_ON_COLOR := Color(0.16, 0.1, 0.05)
 const CHOICE_OFF_COLOR := Color(0.85, 0.82, 0.76)
-## 確認鍵（#31）：E、攻擊（X/J）、ui_accept（Enter、Space），另外直接看 Space 和 Enter 實體鍵。
-## 不含 jump（W、↑、Space）：W 和 ↑ 是選項往上移的鍵
-const CONFIRM_ACTIONS := ["interact", "attack", "ui_accept"]
-const CONFIRM_KEYS := [KEY_SPACE, KEY_ENTER, KEY_KP_ENTER]
+## 確認鍵（Kai 12/18）：只有 Enter、數字鍵盤 Enter（實體鍵）和手把 A。不用 InputMap 的動作：
+## interact（E）要留給「開始對話」，attack、ui_accept（含 Space＝跳躍）會讓連按攻擊或跳躍的人跳過台詞
+const CONFIRM_KEYS := [KEY_ENTER, KEY_KP_ENTER]
+const CONFIRM_PAD_BUTTON := JOY_BUTTON_A
+## 畫面右下的提示
+const CONTINUE_HINT := "Enter 繼續 ▶"
+## 滑鼠點擊：-2 沒點；-1 點在面板上（沒點到選項）；≥0 點第幾個選項
+const CLICK_NONE := -2
+const CLICK_PANEL := -1
 ## 選項剛出現的這段時間確認鍵、數字鍵不生效（#31，毫秒）
 const CHOICE_GUARD_MS := 250.0
 
@@ -97,6 +103,12 @@ var _front: Control
 var _portraits := {}
 var _art := {}
 var _meta := {}
+## 接滑鼠／觸控的透明 Control，大小和看得到的面板框一樣（只接事件，不畫東西）
+var _hit: Control
+var _press_target := CLICK_NONE
+var _pending_click := CLICK_NONE
+## 自動試玩用：下一格當成按了 Enter
+var _forced_confirm := false
 
 
 func _ready() -> void:
@@ -116,6 +128,11 @@ func _ready() -> void:
 	_portrait_rect.visible = false
 	add_child(_portrait_rect)
 	_front = _make_layer(_draw_front)
+	_hit = Control.new()
+	_hit.mouse_filter = Control.MOUSE_FILTER_STOP
+	_hit.gui_input.connect(_on_hit_input)
+	_hit.visible = false
+	add_child(_hit)
 	visible = false
 
 
@@ -229,16 +246,30 @@ func step(now: float) -> bool:
 	var input := {
 		"up": _pressed(["ui_up"]) or _key(KEY_W),
 		"down": _pressed(["ui_down"]) or _key(KEY_S),
-		"confirm": _confirm_pressed(),
+		"confirm": _confirm_pressed() or _forced_confirm,
 		"number": -1,
+		"click": -1,
 	}
+	_forced_confirm = false
 	for i in 4:
 		if _key(KEY_1 + i) and input.number < 0:
 			input.number = i
+	# 滑鼠點擊：沒有選項時點面板任何地方 = 下一句；有選項時點到哪個選那個（點空白不算）
+	if _pending_click != CLICK_NONE:
+		if dialogue.choices().is_empty():
+			input.confirm = true
+		elif _pending_click >= 0:
+			input.click = _pending_click
+		_pending_click = CLICK_NONE
 	return step_with(now, input)
 
 
-## 一格的對話邏輯（按鍵已經讀好：up、down、confirm、number＝按了第幾個數字鍵，-1 沒按）。測試直接呼叫這個
+## 自動試玩、截圖：下一格當成按了 Enter（E 已經不推進對話）
+func press_confirm() -> void:
+	_forced_confirm = true
+
+
+## 一格的對話邏輯（按鍵已經讀好：up、down、confirm、number＝按了第幾個數字鍵，-1 沒按；click＝點了第幾個選項，-1 沒點）。測試直接呼叫這個
 func step_with(now: float, input: Dictionary) -> bool:
 	if not is_open():
 		return false
@@ -252,7 +283,7 @@ func step_with(now: float, input: Dictionary) -> bool:
 		return _after(now)
 	_mark_choices(now)
 	var r := choice_input(selected, list.size(), input.get("up", false), input.get("down", false),
-		input.get("confirm", false), int(input.get("number", -1)), now - choices_at)
+		input.get("confirm", false), int(input.get("number", -1)), now - choices_at, int(input.get("click", -1)))
 	selected = int(r.selected)
 	if int(r.choose) >= 0:
 		_confirm(now)
@@ -260,8 +291,9 @@ func step_with(now: float, input: Dictionary) -> bool:
 
 
 ## 有選項時這一格的按鍵怎麼處理（純邏輯，#31）。回傳 {"selected": 移動後選中第幾個, "choose": 選定第幾個（-1 不選）}
-## ↑↓ 到頭到底就停住（不循環）；選項出現未滿 CHOICE_GUARD_MS，確認鍵和數字鍵都不算
-static func choice_input(sel: int, count: int, up: bool, down: bool, confirm: bool, number: int, shown_ms: float) -> Dictionary:
+## ↑↓ 到頭到底就停住（不循環）；數字鍵只把游標移到那一個（Kai 12/18：只有 Enter 或點擊才選定）；
+## click＝滑鼠點了第幾個選項。選項出現未滿 CHOICE_GUARD_MS，Enter 和點擊都不算（游標照樣移動）
+static func choice_input(sel: int, count: int, up: bool, down: bool, confirm: bool, number: int, shown_ms: float, click: int = -1) -> Dictionary:
 	if count <= 0:
 		return {"selected": 0, "choose": -1}
 	var s := clampi(sel, 0, count - 1)
@@ -269,13 +301,51 @@ static func choice_input(sel: int, count: int, up: bool, down: bool, confirm: bo
 		s = maxi(0, s - 1)
 	elif down:
 		s = mini(count - 1, s + 1)
+	if number >= 0 and number < count:
+		s = number
+	if click >= 0 and click < count:
+		s = click
 	if shown_ms < CHOICE_GUARD_MS:
 		return {"selected": s, "choose": -1}
-	if number >= 0 and number < count:
-		return {"selected": number, "choose": number}
+	if click >= 0 and click < count:
+		return {"selected": click, "choose": click}
 	if confirm:
 		return {"selected": s, "choose": s}
 	return {"selected": s, "choose": -1}
+
+
+## 滑鼠在畫面上這一點對到第幾個選項（-1 沒有）：每列以選項中心上下各半列高為範圍、左右和高亮條一樣寬
+static func choice_at(lay: Dictionary, at: Vector2) -> int:
+	var rows: Array = lay.rows
+	for i in rows.size():
+		var center := float(rows[i])
+		if Rect2(TEXT_X - 88.0, center - ROW_H / 2.0, CHOICE_W, ROW_H).has_point(at):
+			return i
+	return -1
+
+
+func _on_hit_input(event: InputEvent) -> void:
+	if not is_open():
+		return
+	# _hit 的座標從面板框左上角算，換回畫面座標
+	var lay := _layout_now()
+	var frame: Rect2 = lay.frame
+	if event is InputEventMouseMotion:
+		var i := choice_at(lay, event.position + frame.position)
+		if i >= 0 and i != selected and not dialogue.choices().is_empty():
+			selected = i
+			_redraw()
+	elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
+		var target := choice_at(lay, event.position + frame.position) if not dialogue.choices().is_empty() else CLICK_PANEL
+		if event.pressed:
+			_press_target = target
+			if target >= 0:
+				selected = target
+				_redraw()
+		elif target == _press_target:
+			_pending_click = target
+			_press_target = CLICK_NONE
+		_hit.accept_event()
 
 
 ## 現在這個節點有選項、而且是新的一組：記下出現的時間
@@ -310,6 +380,7 @@ func _after(_now: float) -> bool:
 		dialogue = null
 		if _portrait_rect != null:
 			_portrait_rect.visible = false
+			_hit.visible = false
 		closed.emit(id)
 		return false
 	return true
@@ -324,14 +395,32 @@ func _redraw() -> void:
 	_panel.queue_redraw()
 	_front.queue_redraw()
 	_update_portrait()
+	_hit.visible = is_open() and visible
+	if _hit.visible:
+		var frame: Rect2 = _layout_now().frame
+		_hit.position = frame.position
+		_hit.size = frame.size
 
 
 func _confirm_pressed() -> bool:
-	var hit := _pressed(CONFIRM_ACTIONS)
+	var hit := false
 	for code in CONFIRM_KEYS:
 		# 每顆都要讀（記下按住狀態），不能短路
 		hit = _key(code) or hit
-	return hit
+	return _pad_a() or hit
+
+
+var _pad_down := false
+
+
+## 手把 A（任何一支手把），只算剛按下
+func _pad_a() -> bool:
+	var down := false
+	for id in Input.get_connected_joypads():
+		down = down or Input.is_joy_button_pressed(id, CONFIRM_PAD_BUTTON)
+	var fired := down and not _pad_down
+	_pad_down = down
+	return fired
 
 
 func _pressed(actions: Array) -> bool:
@@ -345,7 +434,7 @@ var _keys_down := {}
 
 
 ## 暫停關掉的那一刻（menus.md 2.5）：還按著的確認鍵、數字鍵、W／S 當成「早就按著」，放開再按才算，
-## 用 Space／E 選「繼續旅程」不會順便跳過一句對話。回傳記成按著的有幾顆（測試用）
+## 用 Enter 選「繼續旅程」不會順便跳過一句對話。回傳記成按著的有幾顆（測試用）
 func swallow_held() -> int:
 	var n := 0
 	for code in CONFIRM_KEYS + [KEY_W, KEY_S, KEY_1, KEY_2, KEY_3, KEY_4]:
@@ -353,6 +442,10 @@ func swallow_held() -> int:
 		_keys_down[code] = down
 		if down:
 			n += 1
+	_pad_a()
+	_forced_confirm = false
+	_pending_click = CLICK_NONE
+	_press_target = CLICK_NONE
 	return n
 
 
@@ -484,7 +577,7 @@ func _draw_front() -> void:
 	for i in mini(wrapped.size(), MAX_LINES):
 		c.draw_string(font, lay.line + Vector2(0.0, i * line_h), wrapped[i], HORIZONTAL_ALIGNMENT_LEFT, -1, LINE_SIZE, Color(1, 0.96, 0.88))
 	if list.is_empty():
-		c.draw_string(font, lay.more, "E 繼續 ▶", HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color(0.85, 0.8, 0.7, 0.8))
+		c.draw_string(font, lay.more, CONTINUE_HINT, HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color(0.85, 0.8, 0.7, 0.8))
 		return
 	for i in list.size():
 		var on := i == selected
