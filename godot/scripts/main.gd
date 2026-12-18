@@ -196,8 +196,39 @@ var lamp_rested := {}
 var lamp_hints_shown := {}
 
 
+## 網頁版沒有命令列：網址 ?city&night=3 換成 --city、--night=3（Kai 12/19 想在網頁玩到第三夜進城）
+## 夜數只在第一次進主場景時套用（之後重載不再跳回第三夜）；city 整段遊玩都保持
+static var _web_args_used := false
+static var _web_city := false
+
+
+static func web_query_args() -> Array:
+	if not OS.has_feature("web"):
+		return []
+	if _web_args_used:
+		return [CITY_ARG] if _web_city else []
+	_web_args_used = true
+	var args := parse_web_query(String(JavaScriptBridge.eval("window.location.search", true)))
+	_web_city = args.has(CITY_ARG)
+	return args
+
+
+## 純邏輯：只認 city 和 night=1..7，其他參數不理
+static func parse_web_query(query: String) -> Array:
+	var out: Array = []
+	for part in query.trim_prefix("?").split("&", false):
+		if part == "city" or part == "city=1":
+			out.append(CITY_ARG)
+		elif part.begins_with("night=") and part.substr(6).is_valid_int():
+			var n := int(part.substr(6))
+			if n >= 1 and n <= 7:
+				out.append(NIGHT_ARG + str(n))
+	return out
+
+
 func _ready() -> void:
-	for arg in OS.get_cmdline_user_args() + OS.get_cmdline_args():
+	var all_args: Array = Array(OS.get_cmdline_user_args() + OS.get_cmdline_args()) + web_query_args()
+	for arg in all_args:
 		if arg.begins_with(SMOKE_FRAMES_ARG):
 			smoke_frames = int(arg.substr(SMOKE_FRAMES_ARG.length()))
 			smoke_total = smoke_frames
