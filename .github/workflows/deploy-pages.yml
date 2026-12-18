@@ -1,5 +1,5 @@
 # 千夜旅人網頁版：PR 只檢查能不能建好；推上 main 時建好並用 GitHub Pages（GitHub Actions 來源）上線。
-# 網址根目錄是目前的 Phaser 版；Godot 版（正在轉移中）一起放在 /godot/ 當預覽。
+# 遊戲在 /godot/；根目錄只放一頁轉址到 /godot/，舊連結還能用。
 name: Web build
 
 on:
@@ -24,13 +24,6 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-      - run: npm ci
-      - run: npm test
-      - run: npx tsc --noEmit && npx vite build --sourcemap false
       - name: 安裝 Godot
         run: bash .github/scripts/install-godot.sh
       - name: 匯出 Godot 版到 /godot/
@@ -42,7 +35,8 @@ jobs:
           test -f godot/build/web/index.wasm
           mkdir -p dist/godot
           cp -r godot/build/web/. dist/godot/
-          ls -la dist/godot
+          cp .github/pages/index.html dist/index.html
+          ls -la dist dist/godot
       - if: github.event_name != 'pull_request'
         uses: actions/upload-pages-artifact@v3
         with:

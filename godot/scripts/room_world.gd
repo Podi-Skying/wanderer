@@ -9,7 +9,6 @@ const CAMERA_ZOOM := 1.2
 const LANTERN_ENERGY := 0.9
 const SMOKE_FRAMES_ARG := "--smoke-frames="
 const SHOT_DIR_ARG := "--shot-dir="
-const ROOMS_ARG := "--rooms="
 ## 每個路點最多走幾格，超過就送過去（記一次 skip；CI 要求 0）
 const WP_TIMEOUT := 420
 ## 進新房間後幾格拍一張（等滑動做完、鏡頭追上）
