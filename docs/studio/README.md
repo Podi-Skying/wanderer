@@ -7,7 +7,7 @@
 
 ## 一、組織與負責人
 
-2.0 版改成「五個成員、各用各的強項」：每個 AI 只做它最強、而且免費額度最多的那件事。工具怎麼用、檔案放哪、派工單怎麼寫，見 [ai-pipeline.md](ai-pipeline.md)；大家怎麼用 git 交接，見 [git-workflow.md](git-workflow.md)。
+2.0 版改成「五個成員、各用各的強項」：每個 AI 只做它最強、而且免費額度最多的那件事。工具怎麼用、檔案放哪、派工單怎麼寫，見 [ai-pipeline.md](ai-pipeline.md)；本機免費生圖（Open Generative AI、ComfyUI）見 [OPEN_GENERATIVE_AI_SETUP.md](OPEN_GENERATIVE_AI_SETUP.md)；大家怎麼用 git 交接，見 [git-workflow.md](git-workflow.md)。
 
 | 成員 | 用什麼 | 擔任 | 負責 | 不負責 |
 |---|---|---|---|---|
