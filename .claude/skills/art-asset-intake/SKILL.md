@@ -21,6 +21,8 @@ description: 新美術素材要接進 Godot 時使用（美術交給程式、或
 - [ ] 玩家看得到的東西沒有用 `draw_rect`、`draw_circle`、`draw_polygon`、`draw_line`。
 - [ ] 燈光總和沒有洗白角色或背景（`scripts/systems/lighting.gd` 負責減光）。
 - [ ] 素材四邊至少 16 px 透明；顯示尺寸不大於原圖。
+- [ ] 大地圖明暗階層：遠景亮度 0.20–0.36 < 牆面 0.34–0.50 < 可站面 0.68–0.88，玩家一眼分得出哪裡能站。垂直豎井背景用 `wall_mid` 配 `tile: "y"`，原圖寬度至少 1080。
+- [ ] 平鋪零件留白：獨立零件四邊 16 px；`tile: "x"` 只留上下（左右要能接縫）；`tile: "y"` 只留左右。
 - [ ] 畫風：手繪暗黑童話繪本、不描黑邊、霧灰青＋灰燼＋褪色赭黃，金色只當重點。
 
 ## 常見錯誤
@@ -28,4 +30,5 @@ description: 新美術素材要接進 Godot 時使用（美術交給程式、或
 - 半透明的底板疊在亮背景上會透出後面的東西。Sprint 3 標題牌透出月亮，原因是 `MenuArt.draw_plaque` 只有確認框傳 `opaque=true`。暫代牌一律傳 `opaque=true`。
 
 ## 變更紀錄
+- 2026-12-18 Claude：加入大地圖明暗階層與平鋪零件留白，來自 Gemini WO-001 回報（docs/studio/outbox/gemini-WO-001-report.md，在 claude/sprint4 線上）。
 - 2026-12-18 Claude：建立，整理自 sprint-01 回顧與 sprint3-art-review-qafix。
