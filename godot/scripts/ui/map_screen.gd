@@ -56,11 +56,28 @@ const BOSS_MARK := "頭目"
 
 
 func _ready() -> void:
-	set_anchors_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_STOP
+	_fit_viewport()
+	if not get_viewport().size_changed.is_connected(_fit_viewport):
+		get_viewport().size_changed.connect(_fit_viewport)
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	focus_mode = Control.FOCUS_NONE
 	visible = false
+
+
+## 掛在 CanvasLayer 底下（暫停選單、地圖）時沒有父 Control 可以撐滿，大小會是 0，滑鼠點不到任何東西
+## （Kai 12/19：暫停選單、設定頁、地圖都不能用滑鼠點）。明確設成整個畫面大小，畫面大小變了跟著變
+func _fit_viewport() -> void:
+	position = Vector2.ZERO
+	size = fit_size(get_viewport_rect().size)
+
+
+## 畫面大小；視窗還沒有大小（無畫面測試）時用專案設定的 1280×720
+static func fit_size(viewport: Vector2) -> Vector2:
+	if viewport.x > 0.0 and viewport.y > 0.0:
+		return viewport
+	return Vector2(float(ProjectSettings.get_setting("display/window/size/viewport_width", 1280)),
+		float(ProjectSettings.get_setting("display/window/size/viewport_height", 720)))
 
 
 ## 打開：哪一張地圖、主角在哪一間、主角的世界座標（seen 傳空的就讀 Explore）

@@ -90,7 +90,7 @@ func _init() -> void:
 	_run("觸控：76 px 命中區在畫面內、照安全區整組內縮、不蓋 HUD／對話面板、動作與字型齊全", _test_touch_controls)
 	_run("觸控確認：一次觸控只推進一句，不綁 ui_accept", _test_touch_confirm_once)
 	_run("音量試聽：聲音分頁已開放、音效滑桿 160 ms 內只響一次", _test_volume_preview)
-	_run("素材政策：保留原始 PNG、匯入預設不開有損、WebP 工具不刪原圖", _test_webp_policy)
+	_run("素材政策：原稿 PNG 留在 art/source、遊戲只用 WebP、匯入預設不開有損、WebP 工具不刪不搬原稿", _test_webp_policy)
 	_run("主選單：選項、預設選中、存檔摘要、確認框文字、游標與按住連續移動（menus.md 1）", _test_menu_flow)
 	_run("暫停：一般遊玩、對話中、頭目戰中、倒下中都能叫出；自動試玩、轉場、已暫停時不行（menus.md 2.1）", _test_pause_rules)
 	_run("選單滑鼠／觸控：滑過亮起、點了執行、和鍵盤一樣（Kai 12/18）", _test_menu_mouse)
@@ -126,6 +126,7 @@ func _init() -> void:
 	_run("滑鼠點技能欄：四格對應 attack／starfire／dash／raise_lantern，點擊區在畫面內、不碰齒輪", _test_mouse_skill_bar)
 	_run("網址參數：?city&night=3 換成 --city、--night=3，壞參數不理", _test_web_query_args)
 	_run("試玩回報修正（12/19）：夜殼教學、選項回顯、地圖記號與提示、E 先點燈、頭目開場白一次、第三夜頭目第一階段預備較長", _test_playtest_fixes)
+	_run("暫停選單、地圖掛在 CanvasLayer 底下也要有整個畫面的大小（不然滑鼠點不到）", _test_overlay_screens_fill_viewport)
 	_run("第三夜進城接線：--city 才進城、地形換 CityNightLevel、危險區和機關走 RoomView、頭目倒下開頭目門、自動試玩走停靠點、CITY_TRACE 驗收", _test_city_night_wiring)
 	print("")
 	print("通過 %d 項，失敗 %d 項" % [passes, failures])
@@ -4787,17 +4788,18 @@ func _test_volume_preview() -> void:
 
 
 func _test_webp_policy() -> void:
-	check(FileAccess.file_exists("res://assets/characters/cat/cat-parts.png"), "原始 PNG 還在（cat-parts）")
-	check(FileAccess.file_exists("res://assets/ui/slot.png"), "原始 PNG 還在（slot）")
-	check(FileAccess.file_exists("res://assets/environment/far.png"), "原始 PNG 還在（far）")
-	check(FileAccess.file_exists("res://assets/ui/slot.png.import"), "slot.png.import 存在且進版控")
+	# Kai 12/19（PR #51）：原稿搬到 repo 的 art/source/godot-assets（不打包進遊戲），遊戲只用 .webp
+	var source := ProjectSettings.globalize_path("res://").path_join("../art/source/godot-assets")
+	for rel in ["characters/cat/cat-parts.png", "ui/slot.png", "environment/far.png"]:
+		check(FileAccess.file_exists(source.path_join(rel)), "原稿還在 art/source（%s）" % rel)
+		check(not FileAccess.file_exists("res://assets/" + rel), "遊戲資料夾沒有原稿 PNG（%s）" % rel)
+		check(FileAccess.file_exists("res://assets/" + rel.get_basename() + ".webp"), "遊戲用的 WebP 在（%s）" % rel)
 	var tool := FileAccess.get_file_as_string("res://tools/convert_assets_webp.py")
 	check(tool != "", "讀得到 WebP 工具")
-	check(not tool.contains("src.unlink()"), "WebP 工具不刪原圖")
-	check(tool.contains("art") and tool.contains("source"), "WebP 工具把原圖保留在 art/source")
-	var cat_import := FileAccess.get_file_as_string("res://assets/characters/cat/cat-parts.png.import")
-	check(cat_import.contains("compress/mode=0"), "cat-parts 匯入維持無損（逐像素測試）")
-	check(FileAccess.file_exists("res://assets/ui/slot.png.import"), "貼圖 .import 可以讀")
+	check(not tool.contains("unlink()") and not tool.contains("shutil.move"), "WebP 工具不刪、不搬原稿")
+	check(tool.contains("godot-assets"), "WebP 工具從 art/source/godot-assets 讀原稿")
+	var touch := FileAccess.get_file_as_string("res://scripts/ui/touch_controls.gd")
+	check(not touch.contains(".png\""), "觸控按鈕用 .webp")
 	var project := FileAccess.get_file_as_string("res://project.godot")
 	check(project.contains("[importer_defaults]") and project.contains("\"mipmaps/generate\": true") and not project.contains("\"compress/mode\": 1"), "project.godot 匯入預設開 mipmaps、不預設有損（有損等 Kai 決定）")
 	check(project.contains("pointing/emulate_mouse_from_touch=true"), "觸控模擬滑鼠已開啟")
@@ -5089,3 +5091,20 @@ func _test_playtest_fixes() -> void:
 	for key in atk:
 		check(float(atk[key].windup_ms[0]) >= 780.0, "哈希姆 %s 第一階段預備 ≥ 780 ms" % key)
 	check(float(atk.volley.windup_ms[1]) == 560.0 and float(atk.volley.windup_ms[2]) == 500.0, "第二、三階段不變")
+
+
+## Kai 12/19：暫停選單、設定頁、地圖都不能用滑鼠點。原因：掛在 CanvasLayer 底下的 Control 沒有父 Control 可以撐滿，大小是 0。
+## 修正後 _ready 會呼叫 _fit_viewport 把大小設成整個畫面（本機用真的場景點過：暫停選單的列、設定頁分頁和返回、操作說明返回、地圖返回都點得到）
+func _test_overlay_screens_fill_viewport() -> void:
+	check(MenuScreen.fit_size(Vector2(1280, 720)) == Vector2(1280, 720), "有畫面大小就用畫面大小")
+	check(MenuScreen.fit_size(Vector2.ZERO) == Vector2(1280, 720), "沒有畫面大小（無畫面）用專案設定 1280×720")
+	check(MapScreen.fit_size(Vector2.ZERO) == Vector2(1280, 720), "地圖同樣")
+	for path in ["res://scripts/ui/menu_screen.gd", "res://scripts/ui/map_screen.gd"]:
+		var src := FileAccess.get_file_as_string(path)
+		var ready := src.substr(src.find("func _ready()"), 400)
+		check(ready.contains("_fit_viewport()") and not ready.contains("set_anchors_preset"), "%s 的 _ready 把大小設成整個畫面" % path.get_file())
+	var menu := MenuScreen.new()
+	menu.size = Vector2(1280, 720)
+	menu.setup_pause("第三夜・沉沙門", 2, -1.0)
+	check(Rect2(Vector2.ZERO, menu.size).has_point(MenuScreen.root_row_center("pause", 1)), "選單的列在可點範圍內")
+	menu.free()
