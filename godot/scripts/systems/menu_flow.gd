@@ -8,8 +8,8 @@ static var resume_requested := false
 ## 從標題畫面進來的（main.gd 不再自己讀存檔）
 static var from_title := false
 
-## 製作名單已拿掉（Kai 12/18）：標題只剩繼續旅程／新的旅程／設定
-const TITLE_LABELS := {"continue": "繼續旅程", "new": "新的旅程", "settings": "設定"}
+## 製作名單已拿掉（Kai 12/18）。角色圖庫排在新的旅程和設定中間，一定出現（character-gallery.md 第 1 節）
+const TITLE_LABELS := {"continue": "繼續旅程", "new": "新的旅程", "gallery": "角色圖庫", "settings": "設定"}
 const PAUSE_ITEMS := ["resume", "settings", "controls", "title"]
 const PAUSE_LABELS := {"resume": "繼續旅程", "settings": "設定", "controls": "操作說明", "title": "回到主選單"}
 
@@ -38,8 +38,8 @@ const CORNER_TOP_RECT := Rect2(876, 20, 300, 24)
 ## 標題畫面的選項（由上到下）。save_state："none" 沒存檔、"bad" 有檔讀不出來、"ok"
 static func title_options(save_state: String) -> Array:
 	if save_state == "ok":
-		return ["continue", "new", "settings"]
-	return ["new", "settings"]
+		return ["continue", "new", "gallery", "settings"]
+	return ["new", "gallery", "settings"]
 
 
 ## 預設選中：有「繼續旅程」就是它，不然第一個

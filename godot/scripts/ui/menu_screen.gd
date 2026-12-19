@@ -13,6 +13,8 @@ signal closed
 signal sound_requested(id: String)
 ## 換頁（根頁、設定、操作說明、確認框…）：暫停時 main.gd 用來在子頁把 HUD 收起來（暫代標題牌會蓋到左上的生命框）
 signal page_changed(kind: String)
+## 標題選了「角色圖庫」：TitleScreen 收起選單、開 GalleryScreen，關掉後呼叫 resume_title("gallery")
+signal gallery_requested
 
 const GOLD := Color(1.0, 0.85, 0.55)
 const PALE := Color(0.85, 0.82, 0.76)
@@ -123,6 +125,14 @@ func setup_title(peek: Dictionary, play_intro: bool) -> void:
 	pages = [{"kind": "root"}]
 	_start()
 	intro_ms = opened_ms if play_intro else -100000.0
+
+
+## 從圖庫回到標題：不重播開場，游標停在 id 那一列；回來那一刻按著的鍵（Esc）當成按住，不會再觸發一次
+func resume_title(id: String) -> void:
+	sel = maxi(0, items.find(id))
+	pages = [{"kind": "root"}]
+	_start()
+	intro_ms = -100000.0
 
 
 func setup_pause(night_label: String, night: int, checkpoint_x: float) -> void:
@@ -380,6 +390,8 @@ func _activate_root(id: String) -> void:
 				open_confirm("new", "new")
 			else:
 				_choose("new")
+		"gallery":
+			gallery_requested.emit()
 		"settings":
 			open_settings()
 		"resume":
