@@ -135,6 +135,10 @@ var talk_npc := {}
 var talk_spots := {}
 ## 等著開始的對話（在空中就等落地、落地後走到站位才開）；開始等的時間
 var talk_pending := ""
+## 靠近 NPC 時角落提示「E 對話」；最後一次顯示的時間（測試用）
+var talk_hint_at := -100000.0
+const TALK_HINT := "E 對話"
+const TALK_HINT_TOUCH := "互動　・　對話"
 var talk_pending_at := 0.0
 ## 沒走到站位放棄後，這段對話什麼時候才能再試（talk id → 毫秒）
 var talk_retry_at := {}
@@ -808,9 +812,16 @@ func _update_touch_mode() -> void:
 
 
 ## 走到村民面前就開始對話（每段只說一次）
+## 這一格要不要開始這段對話：有 NPC 站位的只有在 NPC 前按 E 才開（Kai 12/19）；沒有站位的旁白式對話走到就開
+static func talk_starts(x: float, talk_x: float, spot: Dictionary, pressed: bool) -> bool:
+	if spot.is_empty():
+		return x >= talk_x
+	return pressed and TalkSpot.in_reach(x, spot)
+
+
 ## 走到對話點（或在 NPC 前按 E）：記成「等著開始」，由 _update_talk_pending 等落地、走到站位才真的打開（Kai 12/18）
 func _check_talks(x: float) -> void:
-	if talk_pending != "":
+	if talk_pending != "" or dialogue_box.is_open():
 		return
 	var talks: Dictionary = story.get("talks", {})
 	# 旁邊有還沒點亮的燈臺時，E 只點燈，不同時開對話（試玩回報 #7：提示寫「點亮燈臺」卻走去找人說話）
@@ -829,7 +840,11 @@ func _check_talks(x: float) -> void:
 		# 有人的對話一定要有站位：找不到站得住的地方就不開始（測試保證七夜都有）
 		if talk_npc.has(id) and spot.is_empty():
 			continue
-		if x >= TalkSpot.trigger_x(float(t.x), spot) or (pressed and TalkSpot.in_reach(x, spot)):
+		# 有 NPC 站位的對話要玩家自己按 E 才開始（Kai 12/19：不要走過去就自動開）；沒有站位的旁白式對話照舊走到就開
+		if not spot.is_empty() and TalkSpot.in_reach(x, spot) and not pressed:
+			talk_hint_at = now
+			hud.show_hint(TALK_HINT_TOUCH if _touch_enabled() else TALK_HINT, now, 300.0)
+		if talk_starts(x, float(t.x), spot, pressed):
 			talk_pending = String(id)
 			talk_pending_at = now
 			return
