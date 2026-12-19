@@ -1,0 +1,72 @@
+{
+  "id": "whitecat",
+  "group": "hero",
+  "order": 1,
+  "name": "白貓旅人",
+  "name_en": "The White Cat Traveler",
+  "title": "沉默的探索者・微光的守護者",
+  "species": "貓（擬人化白貓獸人）",
+  "chapter": "全章",
+  "first_seen": "第一夜・霧林",
+  "mbti": "",
+  "sin": "",
+  "height_cm": 100,
+  "height_px": 90,
+  "head_ratio": 3.5,
+  "bio": "在濃霧吞沒的古老森林中醒來，記不起故鄉，也不知為何帶著那盞燈。燈的微光會在某些地方變化，彷彿記得世界曾經存在的事物。他踏上旅程，遇見被遺忘的村落、迷路的旅人和放不下過去的生靈，逐漸發現答案不在世界盡頭，而在每一次面對他人時所做的選擇。",
+  "personality": "安靜、謹慎、觀察力強、不輕易信任；有同理心但不替別人決定命運，先觀察再介入。弱點是把別人的痛苦扛在自己身上、不擅求助。",
+  "quote": "只要還看得見微光，就還沒到旅程的盡頭。",
+  "quote_en": "As long as a light remains, the journey is not over.",
+  "relation": "",
+  "palette": [
+    {
+      "name": "骨白",
+      "use": "臉、耳、手掌、尾巴、內層布料",
+      "rgb": "#E6DCCB"
+    },
+    {
+      "name": "深炭灰",
+      "use": "兜帽、斗篷外層、主要暗部",
+      "rgb": "#302F35"
+    },
+    {
+      "name": "霧灰藍",
+      "use": "斗篷內側、布料層次、冷色反光",
+      "rgb": "#68747A"
+    },
+    {
+      "name": "舊皮革棕",
+      "use": "腰帶、皮包、長靴、燈籠皮革",
+      "rgb": "#69513F"
+    },
+    {
+      "name": "琥珀赭金",
+      "use": "燈光、眼睛、扣針、少量刺繡",
+      "rgb": "#C58B43"
+    }
+  ],
+  "rig_points": [
+    "頭",
+    "肩（左／右）",
+    "肘（左／右）",
+    "腕（左／右）",
+    "髖（左／右）",
+    "膝（左／右）",
+    "踝（左／右）",
+    "尾根",
+    "尾巴控制點",
+    "燈籠掛點",
+    "皮包掛點"
+  ],
+  "sheets": {
+    "keyart": "CHR-whitecat-keyart-v01",
+    "turnaround": "CHR-whitecat-turnaround-v01",
+    "expr": "CHR-whitecat-expr-v01",
+    "material": "CHR-whitecat-material-v01",
+    "parts": "CHR-whitecat-parts-v01",
+    "props": "CHR-whitecat-props-v01",
+    "rig": "CHR-whitecat-rig-v01",
+    "actions": "CHR-whitecat-actions-v01"
+  },
+  "labels": {}
+}

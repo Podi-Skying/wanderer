@@ -1,0 +1,61 @@
+{
+  "id": "lia",
+  "group": "resident",
+  "order": 11,
+  "name": "莉亞",
+  "name_en": "Lia, the Crimson Trace",
+  "title": "赤痕之女",
+  "species": "烏鴉血脈獸娘",
+  "chapter": "",
+  "first_seen": "未登場（未來 NPC）",
+  "mbti": "",
+  "sin": "",
+  "height_cm": 160,
+  "height_px": 0,
+  "head_ratio": 6.0,
+  "bio": "出生時身上就有一道無法消退的赤痕，後來發現自己能看見他人留下的罪與記憶。她用古書、羽毛筆和墨水記錄世界的傷痕，想找出赤痕的起源；記錄越多，越發現有些罪痕不屬於留下它的人，而是被某種力量轉移與繼承。她踏上旅程，也開始懷疑自己追求的是救贖，還是逃避必須承擔的過去。",
+  "personality": "內斂、敏感，對他人情緒和細微變化很敏銳；把說不出口的事寫進書裡。看似冷淡，其實怕自己的存在再傷害別人；渴望被理解，又不願輕易接受原諒。",
+  "quote": "被遺忘的傷痕，不代表它從未存在。",
+  "quote_en": "A forgotten scar is still a scar.",
+  "relation": "",
+  "palette": [
+    {
+      "name": "骨白",
+      "use": "內裙、書頁、袖口",
+      "rgb": "#D9D0C2"
+    },
+    {
+      "name": "灰紫",
+      "use": "外衣、披肩暗部",
+      "rgb": "#77717F"
+    },
+    {
+      "name": "暗紅",
+      "use": "短披肩、赤痕、角、紅繩",
+      "rgb": "#783B45"
+    },
+    {
+      "name": "藍灰",
+      "use": "髮尾、冷色反光、魔法痕跡",
+      "rgb": "#71838C"
+    },
+    {
+      "name": "墨灰",
+      "use": "黑髮、長靴、墨水",
+      "rgb": "#35363D"
+    }
+  ],
+  "rig_points": [],
+  "sheets": {
+    "keyart": "CHR-lia-keyart-v02",
+    "turnaround": "CHR-lia-turnaround-v01",
+    "expr": "CHR-lia-expr-v01",
+    "material": "CHR-lia-material-v01",
+    "parts": "CHR-lia-parts-v01",
+    "props": "CHR-lia-props-v01",
+    "rig": "CHR-lia-rig-v01",
+    "actions": "CHR-lia-actions-v01",
+    "hitstates": "CHR-lia-hitstates-v01"
+  },
+  "labels": {}
+}

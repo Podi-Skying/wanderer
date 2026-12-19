@@ -1,0 +1,61 @@
+{
+  "id": "moddey",
+  "group": "resident",
+  "order": 14,
+  "name": "莫蒂・風鈴",
+  "name_en": "Moddey Windbell",
+  "title": "遊牧吟遊少女",
+  "species": "沙漠瞪羚獸娘",
+  "chapter": "",
+  "first_seen": "未登場（未來 NPC）",
+  "mbti": "",
+  "sin": "",
+  "height_cm": 150,
+  "height_px": 0,
+  "head_ratio": 5.2,
+  "bio": "生於沿荒原與古道遷徙的遊牧部族，從小跟旅人學樂器、歌謠和各地傳說。她帶著魯特琴與小手鼓獨自旅行，把沿途遇見的人、離別和承諾寫成新歌，相信歌聲能讓陌生人短暫成為同伴。她認為自由不是永遠不留下，而是每次相遇都能真心道別。",
+  "personality": "活潑、直率、熱情；喜歡用玩笑化解尷尬，遇到困難反而唱得更大聲。看似不拘小節，其實很珍惜旅途中結識的每個人。",
+  "quote": "走吧！下一首歌，就唱給下一個遇見的人聽！",
+  "quote_en": "Come on! The next song is for the next soul we meet!",
+  "relation": "",
+  "palette": [
+    {
+      "name": "深紫黑",
+      "use": "兜帽短斗篷、背心",
+      "rgb": "#302B38"
+    },
+    {
+      "name": "米白",
+      "use": "耳內側、荷葉襯裙",
+      "rgb": "#E8DDC9"
+    },
+    {
+      "name": "珊瑚粉",
+      "use": "髮尾漸層、裙的暖色過渡",
+      "rgb": "#C8797D"
+    },
+    {
+      "name": "皮革棕",
+      "use": "長髮、靴、斜背包、樂器木材",
+      "rgb": "#795744"
+    },
+    {
+      "name": "舊金",
+      "use": "民族幾何紋、圓牌、鈴鐺",
+      "rgb": "#B99A5E"
+    }
+  ],
+  "rig_points": [],
+  "sheets": {
+    "keyart": "CHR-moddey-keyart-v01",
+    "turnaround": "CHR-moddey-turnaround-v01",
+    "expr": "CHR-moddey-expr-v01",
+    "material": "CHR-moddey-material-v01",
+    "parts": "CHR-moddey-parts-v01",
+    "props": "CHR-moddey-props-v01",
+    "rig": "CHR-moddey-rig-v01",
+    "actions": "CHR-moddey-actions-v01",
+    "hitstates": "CHR-moddey-hitstates-v01"
+  },
+  "labels": {}
+}
