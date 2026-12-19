@@ -5151,6 +5151,7 @@ func _test_playtest_fixes() -> void:
 	# 暫停鈕下的「M 地圖」在齒輪點擊區裡、在技能欄和左上血條之外
 	check(Hud.MAP_HINT_BASELINE <= MenuFlow.GEAR_HIT.end.y and Hud.MAP_HINT_BASELINE - Hud.MAP_HINT_SIZE >= MenuFlow.GEAR_RECT.end.y,
 		"「M 地圖」在暫停鈕下方、齒輪點擊區內")
+	check(Hud.MAP_HINT_SIZE >= 16 and Hud.MAP_HINT_ALPHA >= 0.85, "「M 地圖」夠大夠亮（Kai 12/19）")
 	var src := FileAccess.get_file_as_string("res://scripts/main.gd")
 	check(src.contains("not _unlit_lamp_near(player.global_position)"), "旁邊有沒點的燈臺：E 不開對話")
 	check(src.contains("if not boss_intro_said:"), "頭目開場白只說一次")

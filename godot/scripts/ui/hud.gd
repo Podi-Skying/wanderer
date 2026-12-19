@@ -9,7 +9,9 @@ var health_ratio := 1.0
 ## 暫停鈕下面的小字「M 地圖」（試玩回報 #5：地圖其實有，但畫面上沒提示）；空字串不畫，觸控模式不畫
 var map_hint := ""
 const MAP_HINT_BASELINE := 90.0
-const MAP_HINT_SIZE := 14
+const MAP_HINT_SIZE := 18
+## 原本 14 號、0.7 透明，在亮背景上幾乎看不到（Kai 12/19）；改大、加深色描邊
+const MAP_HINT_ALPHA := 0.92
 var energy_ratio := 1.0
 ## 星辰被動的集氣（-1 = 還沒有群組，不畫）
 var star_ratio := -1.0
@@ -301,8 +303,11 @@ func _draw_gear(c: Control, font: Font) -> void:
 	var look := gear_look()
 	var r := MenuFlow.GEAR_RECT
 	if map_hint != "" and not touch_mode:
-		c.draw_string(font, Vector2(MenuFlow.GEAR_HIT.position.x, MAP_HINT_BASELINE), map_hint, HORIZONTAL_ALIGNMENT_CENTER,
-			MenuFlow.GEAR_HIT.size.x, MAP_HINT_SIZE, Color(0.95, 0.9, 0.78, 0.7 * look.alpha))
+		var mp := Vector2(MenuFlow.GEAR_HIT.position.x, MAP_HINT_BASELINE)
+		c.draw_string_outline(font, mp, map_hint, HORIZONTAL_ALIGNMENT_CENTER, MenuFlow.GEAR_HIT.size.x, MAP_HINT_SIZE,
+			SKILL_TEXT_OUTLINE, Color(SKILL_TEXT_OUTLINE_COLOR, SKILL_TEXT_OUTLINE_COLOR.a * look.alpha))
+		c.draw_string(font, mp, map_hint, HORIZONTAL_ALIGNMENT_CENTER,
+			MenuFlow.GEAR_HIT.size.x, MAP_HINT_SIZE, Color(0.97, 0.93, 0.82, MAP_HINT_ALPHA * look.alpha))
 	var s: float = look.scale
 	var dest := Rect2(r.get_center() - r.size * s / 2.0, r.size * s)
 	var tint := Color(look.bright, look.bright, look.bright, look.alpha)
