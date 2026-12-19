@@ -55,6 +55,14 @@ const TITLE_OUTLINE := 6
 ## 設定列名、操作表、能力表共用的左邊界和欄位
 const LEFT_X := 270.0
 const TABLE_COLS := [270.0, 540.0, 840.0]
+const CONTROL_HEADERS := ["動作", "鍵盤", "手把"]
+## 設定頁「操作」分頁：欄名在第一列上方幾像素
+const CONTROL_HEADER_DY := 32.0
+## 設定頁「操作」分頁的表格比一般設定列低一點，讓出欄名的位置（欄名不貼分頁牌下緣）
+const CONTROL_TABLE_SHIFT := 16.0
+## 換分頁鍵（Q／E、LB／RB）：原本 16 號字 0.6 透明，幾乎看不到（試玩 #20）
+const TAB_KEY_SIZE := 20
+const TAB_KEY_ALPHA := 0.9
 
 var mode := "title"
 var pages: Array = []
@@ -734,6 +742,10 @@ static func tab_center(i: int, count: int, y: float) -> Vector2:
 	return Vector2(640.0 + TAB_GAP * (i - (count - 1) / 2.0), y)
 
 
+static func settings_table_y0() -> float:
+	return setting_row_y(0) + CONTROL_TABLE_SHIFT
+
+
 static func setting_row_y(i: int) -> float:
 	return 236.0 + 68.0 * i
 
@@ -930,11 +942,12 @@ func _draw_settings(a: float) -> void:
 		MenuArt.text(self, c, String(tabs[i].name), 24, Color(ON if on else PALE, a), 0, ON_OUTLINE if on else LABEL_OUTLINE)
 	if device != "touch":
 		var keys := ["LB", "RB"] if device == "pad" else ["Q", "E"]
-		MenuArt.text(self, Vector2(tab_center(0, tabs.size(), 0).x - 110.0, float(lay.tab_y)), keys[0], 16, Color(PALE, 0.6 * a), 0, TEXT_OUTLINE)
-		MenuArt.text(self, Vector2(tab_center(tabs.size() - 1, tabs.size(), 0).x + 110.0, float(lay.tab_y)), keys[1], 16, Color(PALE, 0.6 * a), 0, TEXT_OUTLINE)
+		MenuArt.text(self, Vector2(tab_center(0, tabs.size(), 0).x - 110.0, float(lay.tab_y)), keys[0], TAB_KEY_SIZE, Color(PALE, TAB_KEY_ALPHA * a), 0, TEXT_OUTLINE)
+		MenuArt.text(self, Vector2(tab_center(tabs.size() - 1, tabs.size(), 0).x + 110.0, float(lay.tab_y)), keys[1], TAB_KEY_SIZE, Color(PALE, TAB_KEY_ALPHA * a), 0, TEXT_OUTLINE)
 	var tab: Dictionary = tabs[int(p.tab)]
 	if tab.id == "controls":
-		_draw_control_table(setting_row_y(0), a)
+		_draw_control_header(settings_table_y0() - CONTROL_HEADER_DY, a)
+		_draw_control_table(settings_table_y0(), a)
 	else:
 		var rows := _rows_of(tab)
 		for i in rows.size():
@@ -1003,6 +1016,12 @@ func _can_step(key: String, d: int) -> bool:
 	return v > int(f[2]) if d < 0 else v < int(f[3])
 
 
+## 操作表的欄名（動作／鍵盤／手把）：設定頁「操作」分頁和暫停「操作說明」都有，看得出每一欄是什麼
+func _draw_control_header(y: float, a: float) -> void:
+	for i in CONTROL_HEADERS.size():
+		MenuArt.text(self, Vector2(TABLE_COLS[i], y), CONTROL_HEADERS[i], 18, Color(GOLD, 0.85 * a), -1, TEXT_OUTLINE)
+
+
 func _draw_control_table(y0: float, a: float) -> void:
 	for i in MenuFlow.CONTROLS.size():
 		var r: Array = MenuFlow.CONTROLS[i]
@@ -1015,19 +1034,16 @@ func _draw_control_table(y0: float, a: float) -> void:
 func _draw_controls(a: float) -> void:
 	var has_panel := MenuArt.has("settings_panel")
 	var lay := settings_layout(has_panel)
+	var y0 := 196.0 if has_panel else 236.0
+	var sub := int(page().sub)
 	if has_panel:
 		MenuArt.draw_settings_panel(self, lay.panel, a)
 	else:
 		MenuArt.draw_plaque(self, lay.plaque, float(lay.plaque_k), a, true)
-	var sub := int(page().sub)
 	MenuArt.text(self, Vector2(640, float(lay.title_y)), "操作說明" if sub == 0 else "已得到的能力", 30, Color(GOLD, a), 0, TITLE_OUTLINE)
-	var y0 := 196.0 if has_panel else 236.0
 	if sub == 0:
 		# 欄名放在標題牌裡（暫代面板下半是空的）
-		var hy := float(lay.tab_y)
-		MenuArt.text(self, Vector2(TABLE_COLS[0], hy), "動作", 18, Color(GOLD, 0.8 * a), -1, TEXT_OUTLINE)
-		MenuArt.text(self, Vector2(TABLE_COLS[1], hy), "鍵盤", 18, Color(GOLD, 0.8 * a), -1, TEXT_OUTLINE)
-		MenuArt.text(self, Vector2(TABLE_COLS[2], hy), "手把", 18, Color(GOLD, 0.8 * a), -1, TEXT_OUTLINE)
+		_draw_control_header(float(lay.tab_y), a)
 		_draw_control_table(y0, a)
 	else:
 		_draw_abilities(y0, a)
