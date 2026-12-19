@@ -132,6 +132,7 @@ func _init() -> void:
 	_run("對話要玩家按 E 才開始（有 NPC 站位的）；沒有站位的旁白式對話走到就開", _test_talk_by_e)
 	_run("第三夜預設進城（Kai 12/18）：沒加參數就進城、--line 和量直線座標的檢查走直線、其他夜晚照舊；直線版舊存檔的燈臺換到城裡同一盞", _test_city_night_default)
 	_run("頭目門（Kai 12/19）：打完不停住、門開了才能進、最後一夜沒有門、走到最左邊回上一夜、第一夜回不去、打完的夜晚頭目不主動打、提示字", _test_boss_door)
+	_run("技能欄（apple-design 12/19）：按鍵字不被畫面底切、小字描邊、按下那格立刻縮小提亮", _test_skill_bar_feel)
 	_run("第三夜進城接線：--city 才進城、地形換 CityNightLevel、危險區和機關走 RoomView、頭目倒下開頭目門、自動試玩走停靠點、CITY_TRACE 驗收", _test_city_night_wiring)
 	print("")
 	print("通過 %d 項，失敗 %d 項" % [passes, failures])
@@ -2004,7 +2005,9 @@ func _test_hud_round2(frames: Dictionary, extents: Dictionary) -> void:
 			rows.append(_slot_alpha_rows(slot_img, src, fr))
 		# 按鍵字在外框下面、不壓圖示，也不出畫面
 		var base := Hud.skill_key_baseline(i)
-		check(base - Hud.SKILL_KEY_SIZE >= fr.end.y - 0.01, "第 %d 格按鍵字在外框下面（字頂 %s ≥ %s）" % [i, base - Hud.SKILL_KEY_SIZE, fr.end.y])
+		var key_top := base - Hud.SKILL_KEY_SIZE * Hud.SKILL_KEY_CAP
+		check(key_top >= fr.end.y - 0.01, "第 %d 格按鍵字在外框下面（字頂 %s ≥ %s）" % [i, key_top, fr.end.y])
+		check(base <= 720.0 - 6.0, "第 %d 格按鍵字不貼畫面底被切（基線 %s）" % [i, base])
 		check(base <= 720.0, "第 %d 格按鍵字在畫面裡" % i)
 		check(Hud.skill_bar_rect().has_point(Vector2(fr.get_center().x, base - 1.0)), "按鍵字在技能欄範圍裡")
 	for i in range(1, rows.size()):
@@ -5333,6 +5336,23 @@ func _test_city_night_default() -> void:
 	check(main_src.contains("CityNight.checkpoint_x(SaveGame.last_checkpoint) if city"), "讀檔的燈臺走 checkpoint_x")
 	Night.load_night(2)
 	CityNight.active = false
+
+
+func _test_skill_bar_feel() -> void:
+	var r := Hud.skill_slot_rect(0)
+	check(Hud.skill_press_rect(r, false) == r, "沒按就是原尺寸")
+	var p := Hud.skill_press_rect(r, true)
+	check(p.size.x < r.size.x and p.size.x >= r.size.x * 0.9, "按下縮小一點點（%s）" % p.size.x)
+	check(p.get_center().distance_to(r.get_center()) < 0.01, "以格子中心縮小，不跑位")
+	check(Hud.SKILL_PRESS_TINT.r > 1.0, "按下外框提亮")
+	check(Hud.SKILL_TEXT_OUTLINE >= 2 and Hud.SKILL_TEXT_OUTLINE_COLOR.v < 0.2, "小字有深色描邊")
+	for i in 4:
+		check(Hud.skill_key_baseline(i) <= 714.0, "第 %d 格按鍵字離畫面底至少 6 px" % i)
+	check(Hud.skill_bar_rect().end.y <= 720.0, "技能欄在畫面裡")
+	check(Hud.skill_action_for("claw") == "attack" and Hud.skill_action_for("lantern") == "raise_lantern", "四格對到動作")
+	check(not Hud.skill_is_pressed("nothing"), "不認得的圖示不算按著")
+	var src := FileAccess.get_file_as_string("res://scripts/ui/hud.gd")
+	check(src.contains("skill_press_rect(r.grow(-2.0), pressed)"), "畫圖示時用按下的尺寸")
 
 
 func _test_boss_door() -> void:
