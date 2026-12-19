@@ -108,8 +108,8 @@ func _init() -> void:
 	_run("七罪 v1 等級與效果：安全點才換級、規則檔寫錯也有下限、平靜一夜、補救（E4、E5）", _test_sins_effects)
 	_run("七罪 v1 第一夜：12 個選項都有事件 key、各記一筆、答應阿絨又什麼都不改變補懶惰 14（E3）", _test_night1_events)
 	_run("存檔第 2 版：第 1 版讀得進來（繼續旅程還在、旗標人格不變、懶惰 14、事件 key 對得上、備份、再存是第 2 版）；較新的版本不讀不改（E2）", _test_save_v2_migration)
-	_run("七罪 v1 NPC：第三夜 npcs 表檢查、孩子和關鍵角色寫 attackable 會被擋、對話選項不能對不可攻擊的人寫 attack（E6）", _test_npc_cast)
-	_run("七罪 v1 打 NPC：連按＝1 下、三下受傷離開、憤怒加分、附近有敵人時打不到、孩子和關鍵角色沒有受擊判定（E7）", _test_npc_hits)
+	_run("NPC 名單：第三夜 npcs 表檢查、attack 選項指向名單裡的人、沒寫警告台詞的人用帶名字的通用台詞", _test_npc_cast)
+	_run("打 NPC（Kai 12/19）：所有人都打得到、連按＝1 下、前兩下只有反應、第 3 下受傷、第 4 下死亡、死了每夜都不出現、讀檔不復活、附近有敵人時打不到", _test_npc_hits)
 	_run("七罪 v1 第三夜劇本：照最壞的玩家走一遍，罪的數字和規格 6.3 一樣（憤怒 50、傲慢 35、懶惰 51）；藥袋、期限點、遲來兌現、補救（E10）", _test_night3_story)
 	_run("七罪 v1 懲罰不卡關：三罪 3 級時七夜每個缺口跳得過、荊棘收回時走得過、空中速度和閃避不變（E5）", _test_sins_traversal)
 	_run("房間資料：灰盒 5 間（豎井、往下的路）資料檢查全過、從入口走得到每一間也走得回來、自動路線每一跳跳得上去", _test_rooms_graybox)
@@ -3914,13 +3914,10 @@ func _test_npc_cast() -> void:
 	var cast: Dictionary = story.get("npcs", {})
 	check(cast.size() == 7, "第三夜七位 NPC（%d）" % cast.size())
 	check(NpcState.validate_cast(cast).is_empty(), "第三夜 npcs 表沒有錯（%s）" % [NpcState.validate_cast(cast)])
-	check(NpcState.attack_choice_errors(story).is_empty(), "第三夜對話沒有對不可攻擊的人寫 attack")
-	for bad_role in ["child", "injured", "caretaker", "key"]:
-		var errs := NpcState.validate_cast({"x": {"role": bad_role, "attackable": true}})
-		check(errs.size() == 1, "%s 寫 attackable 要被擋下" % bad_role)
+	check(NpcState.attack_choice_errors(story).is_empty(), "第三夜對話的 attack 都指向 npcs 表裡的人")
 	check(NpcState.validate_cast({"x": {"role": "monk"}}).size() == 1, "不認得的 role 要被擋下")
-	var bad_story := {"npcs": {"xiaohe": {"role": "child"}}, "talks": {"t": {"nodes": {"a": {"choices": [{"event": {"key": "k", "action": "attack", "target": "xiaohe"}}]}}}}}
-	check(NpcState.attack_choice_errors(bad_story).size() == 1, "對孩子寫 attack 的選項要被擋下")
+	var bad_story := {"npcs": {"xiaohe": {"role": "child"}}, "talks": {"t": {"nodes": {"a": {"choices": [{"event": {"key": "k", "action": "attack", "target": "nobody"}}]}}}}}
+	check(NpcState.attack_choice_errors(bad_story).size() == 1, "attack 寫到不存在的人要被擋下")
 	# 頭像 key 不能有底線（找不到圖時會退回底線前的字）
 	for id in cast:
 		check(not String(id).contains("_"), "NPC id %s 沒有底線" % id)
@@ -3930,8 +3927,14 @@ func _test_npc_cast() -> void:
 		if story.talks[tid].has("x"):
 			check(spots.any(func(sp): return String(sp.talk) == tid), "對話 %s 有人站著" % tid)
 	for id in cast:
-		if bool(cast[id].get("attackable", false)):
+		if cast[id].has("warn_lines"):
 			check((cast[id].get("warn_lines", []) as Array).size() == NpcState.harm_stage(), "%s 有 %d 句警告" % [id, NpcState.harm_stage()])
+	var MainScript: GDScript = load("res://scripts/main.gd")
+	# 沒寫警告台詞的人（孩子、第一夜的人）用通用台詞，帶名字（Kai 12/19：每個 NPC 被打都有反應）
+	for stage in range(1, NpcState.harm_stage() + 1):
+		var line := String(MainScript.npc_warn_line(cast.xiaohe, MainScript.npc_name(story, "xiaohe"), stage))
+		check(line.begins_with("小禾："), "小禾第 %d 下有反應台詞（%s）" % [stage, line])
+	check(String(MainScript.npc_name(Dialogue.story_for(0), "village")) == "老斑", "第一夜的人用對話第一句的說話人當名字")
 
 
 ## 照 main 的做法打一下：算不算新的一下 → 事件 → 分派
@@ -3949,9 +3952,10 @@ func _test_npc_hits() -> void:
 	var story := Dialogue.story_for(2)
 	var cast: Dictionary = story.npcs
 	NpcState.define_cast(cast)
-	for id in ["hesao", "xiaohe", "asuo", "ross", "aedren"]:
-		check(not NpcState.can_take_hit(id) and not NpcState.has_hurtbox(id), "%s 沒有受擊判定" % id)
-	check(NpcState.can_take_hit("gesan") and NpcState.can_take_hit("laocheng"), "葛三、老秤可以被打")
+	# Kai 12/19：所有 NPC 都打得到，孩子也是（遊戲裡沒有人類小孩，都是奇幻獸人）
+	for id in cast:
+		check(NpcState.can_take_hit(id) and NpcState.has_hurtbox(id), "%s 有受擊判定" % id)
+	check(NpcState.kill_stage() == 4, "預設第 3 下受傷、第 4 下死亡（%d）" % NpcState.kill_stage())
 	# 防誤打
 	check(NpcState.hits_blocked(599.0, false, false, 5000.0), "600 px 內有敵人：打不到")
 	check(not NpcState.hits_blocked(601.0, false, false, 5000.0), "敵人在 600 px 外：打得到")
@@ -3969,29 +3973,41 @@ func _test_npc_hits() -> void:
 	check(int(NpcState.get_npc("gesan").warn_stage) == 2 and String(NpcState.get_npc("gesan").state) == "afraid", "第 2 下：害怕")
 	var third := _npc_hit_at("gesan", 12600.0, cast)
 	var g := NpcState.get_npc("gesan")
-	check(String(g.state) == "fled" and String(g.condition) == "hurt" and int(g.left_night) == 2, "第 3 下：受傷、這一夜離開（不會死）")
-	check(bool(g.alive), "v1 沒有 NPC 死亡")
+	check(String(g.state) == "fled" and String(g.condition) == "hurt" and int(g.left_night) == 2, "第 3 下：受傷、這一夜離開")
+	check(bool(g.alive) and int(g.health) == 1, "第 3 下還活著，血剩 1（%s）" % [g.get("health")])
 	check(int(third.get("sins", {}).get("wrath", 0)) == 18, "打葛三第 3 下（他已經投降）憤怒 18（得到 %s）" % [third.get("sins", {})])
-	check(not NpcState.present("gesan", 2) and NpcState.present("gesan", 3), "被打跑的人這一夜不出現，下一夜照劇本出現")
-	# 逃走中又被打：憤怒（輕），最多 3 次
-	var flee_gain := 0
-	for i in 5:
-		var r := _npc_hit_at("gesan", 14000.0 + 1500.0 * i, cast)
-		flee_gain += int(r.get("sins", {}).get("wrath", 0)) if not r.is_empty() else 0
-	check(EventLog.count_tonight("npc_attack_fleeing") == 3, "攻擊逃走中的人最多記 3 次（%d）" % EventLog.count_tonight("npc_attack_fleeing"))
-	check(flee_gain > 0, "攻擊逃走中的人加憤怒（%d）" % flee_gain)
+	check(NpcState.has_hurtbox("gesan"), "受傷走開的人還打得到")
+	# 第 4 下：死亡，憤怒（重），之後再打不算
+	var fourth := _npc_hit_at("gesan", 14000.0, cast)
+	g = NpcState.get_npc("gesan")
+	check(String(fourth.get("event", {}).get("type", "")) == "npc_kill", "第 4 下：記成殺死 NPC")
+	check(not bool(g.alive) and String(g.state) == "dead" and String(g.condition) == "dead" and int(g.health) == 0, "第 4 下：葛三死亡")
+	check(int(fourth.get("sins", {}).get("wrath", 0)) > 0, "殺死 NPC 加憤怒（%s）" % [fourth.get("sins", {})])
+	check(not NpcState.has_hurtbox("gesan") and _npc_hit_at("gesan", 16000.0, cast).is_empty(), "死了之後打不到、不再記事件")
+	check(not NpcState.present("gesan", 2) and not NpcState.present("gesan", 3) and not NpcState.present("gesan", 6), "死了的人之後每一夜都不出現")
+	# 孩子也一樣：第 1 下有反應事件
+	check(String(_npc_hit_at("xiaohe", 20000.0, cast).get("event", {}).get("type", "")) == "npc_attack", "打小禾第 1 下：有反應事件")
 	# 老秤第 3 下：旗標 night_03_camp_water_spilled
 	for i in 3:
 		_npc_hit_at("laocheng", 30000.0 + 1500.0 * i, cast)
 	check(Story.has("night_03_camp_water_spilled"), "打老秤第 3 下：水倒了")
-	check(EventLog.count_tonight("npc_harm") == 2 and EventLog.count_tonight("npc_attack") == 4, "兩位各 2 次警告、1 次受傷")
+	check(EventLog.count_tonight("npc_harm") == 2 and EventLog.count_tonight("npc_attack") == 5, "兩位各 2 次反應、1 次受傷，小禾 1 次反應")
+	# 存檔讀回：死了的人還是死的（企劃書 14：讀檔後狀態不重置）
+	var saved := NpcState.to_dict()
+	NpcState.from_dict(saved)
+	check(not NpcState.alive("gesan") and not NpcState.present("gesan", 4), "讀檔後葛三還是死的")
+	check(NpcState.alive("laocheng") and int(NpcState.get_npc("laocheng").health) == 1, "讀檔後老秤還是受傷（血 1）")
 	# 讀檔後同一下不再加分
 	var before := Sins.value("wrath")
 	var again := NpcState.hit_event("laocheng", {"stage": 3}, 2, "n3_camp_laocheng", cast.laocheng)
 	check(not bool(EventLog.dispatch(again, {}, 2).get("recorded", true)) and Sins.value("wrath") == before, "同一個打人事件不加兩次")
 	# 換夜：害怕減一、逃走的人回到警戒
 	NpcState.end_night()
-	check(String(NpcState.get_npc("gesan").state) == "wary" and int(NpcState.get_npc("gesan").warn_stage) == 0, "換夜：葛三回到警戒")
+	var lc := NpcState.get_npc("laocheng")
+	check(String(lc.state) == "wary" and int(lc.warn_stage) == 0 and int(lc.health) == NpcState.npc_health(), "換夜：老秤回到警戒、血補滿")
+	check(String(NpcState.get_npc("gesan").state) == "dead", "換夜：死了的人不會復活")
+	NpcState.define_cast(cast)
+	check(not NpcState.alive("gesan"), "重新進這一夜的名單也不會讓死人復活")
 	SaveGame.clear_progress()
 
 
