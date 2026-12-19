@@ -1,0 +1,61 @@
+{
+  "id": "iris",
+  "group": "resident",
+  "order": 10,
+  "name": "伊莉絲",
+  "name_en": "Iris, the Flame Warden",
+  "title": "火焰守護者",
+  "species": "山羊血脈獸娘",
+  "chapter": "",
+  "first_seen": "未登場（未來 NPC）",
+  "mbti": "",
+  "sin": "",
+  "height_cm": 155,
+  "height_px": 0,
+  "head_ratio": 5.5,
+  "bio": "出身被歷史抹去的古老血脈，族人曾以生命之火守護瀕臨凋零的森林。故鄉在不明災厄中化為灰燼後，她繼承祖先的大劍、花盾與紅寶石墜飾，相信火焰既能焚毀一切也能讓新生命萌芽，踏上尋找失落血脈真相的旅程。她真正害怕的，是有一天為了守護他人，變成自己最不願成為的存在。",
+  "personality": "溫柔、堅定，習慣先安撫他人再獨自承擔危險。不喜歡衝突、不壓迫弱者，重要之人受威脅時毫不猶豫挺身；內心藏著強烈怒火，努力讓它成為守護而非毀滅。",
+  "quote": "火焰可以燃盡一切，但我會選擇留下希望。",
+  "quote_en": "Flames may consume everything, but I will choose what survives.",
+  "relation": "",
+  "palette": [
+    {
+      "name": "奶白",
+      "use": "髮、裙",
+      "rgb": "#E8DDCC"
+    },
+    {
+      "name": "淡粉",
+      "use": "長捲髮、耳內",
+      "rgb": "#D5AAA9"
+    },
+    {
+      "name": "深酒紅",
+      "use": "角、緞帶、花飾、劍紋",
+      "rgb": "#743641"
+    },
+    {
+      "name": "古金",
+      "use": "胸甲、肩甲、武器裝飾",
+      "rgb": "#AE8A50"
+    },
+    {
+      "name": "深棕",
+      "use": "長靴、握柄",
+      "rgb": "#514036"
+    }
+  ],
+  "rig_points": [],
+  "sheets": {
+    "keyart": "CHR-iris-keyart-v01",
+    "turnaround": "CHR-iris-turnaround-v02",
+    "expr": "CHR-iris-expr-v01",
+    "material": "CHR-iris-material-v01",
+    "parts": "CHR-iris-parts-v01",
+    "props": "CHR-iris-props-v01",
+    "rig": "CHR-iris-rig-v01",
+    "actions": "CHR-iris-actions-v01",
+    "hitstates": "CHR-iris-hitstates-v01"
+  },
+  "labels": {}
+}

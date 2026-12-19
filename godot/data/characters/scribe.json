@@ -1,0 +1,61 @@
+{
+  "id": "scribe",
+  "group": "resident",
+  "order": 12,
+  "name": "星穹書使・瑟蕾雅",
+  "name_en": "Sereia, the Arcane Scribe",
+  "title": "星穹書使",
+  "species": "星蛾血脈獸娘",
+  "chapter": "",
+  "first_seen": "未登場（未來 NPC）",
+  "mbti": "",
+  "sin": "",
+  "height_cm": 164,
+  "height_px": 0,
+  "head_ratio": 5.7,
+  "bio": "出身失落的星象書庫，書裡記著世界曾經存在、如今無人記得的道路。某天書庫星圖逐一熄滅、部分歷史從書頁消失，她帶著星盤、魔導書與羽毛筆離鄉，追查是誰在抹除世界的記憶。旅途中她明白：記錄知識的意義不是掌握所有答案，而是讓後來的人仍有選擇的可能。",
+  "personality": "好奇心旺盛，想弄清每件事的原因；溫柔有耐心，幫人找答案但不替人決定該信什麼。太專注研究時會忘了周遭；知識可能被用來傷害無辜時會堅守原則。",
+  "quote": "每一顆星，都還有尚未寫下的故事。",
+  "quote_en": "Every star holds a story yet unwritten.",
+  "relation": "",
+  "palette": [
+    {
+      "name": "深星藍",
+      "use": "長裙、魔導書封面、蛾翼",
+      "rgb": "#303B58"
+    },
+    {
+      "name": "舊紙米白",
+      "use": "分離長袖、襯裙、書頁",
+      "rgb": "#E2D9C9"
+    },
+    {
+      "name": "緋紅",
+      "use": "辮尾挑染、緞帶末端、書流蘇",
+      "rgb": "#A64F52"
+    },
+    {
+      "name": "古金",
+      "use": "藤蔓刺繡、星紋、星盤",
+      "rgb": "#B18A4F"
+    },
+    {
+      "name": "栗木棕",
+      "use": "短亂髮、長辮、皮包、長靴",
+      "rgb": "#715342"
+    }
+  ],
+  "rig_points": [],
+  "sheets": {
+    "keyart": "CHR-scribe-keyart-v02",
+    "turnaround": "CHR-scribe-turnaround-v01",
+    "expr": "CHR-scribe-expr-v01",
+    "material": "CHR-scribe-material-v01",
+    "parts": "CHR-scribe-parts-v01",
+    "props": "CHR-scribe-props-v01",
+    "rig": "CHR-scribe-rig-v01",
+    "actions": "CHR-scribe-actions-v01",
+    "hitstates": "CHR-scribe-hitstates-v01"
+  },
+  "labels": {}
+}

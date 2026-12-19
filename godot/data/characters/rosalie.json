@@ -1,0 +1,61 @@
+{
+  "id": "rosalie",
+  "group": "resident",
+  "order": 15,
+  "name": "羅莎莉亞",
+  "name_en": "Rosalie",
+  "title": "流浪的旅人",
+  "species": "蝙蝠獸娘",
+  "chapter": "",
+  "first_seen": "未登場（未來 NPC）",
+  "mbti": "",
+  "sin": "",
+  "height_cm": 160,
+  "height_px": 0,
+  "head_ratio": 5.2,
+  "bio": "背負過去的流浪旅人，曾被某種誓約、組織或身分限制而逃離熟悉的一切。八芒星護符是她唯一不肯丟的舊物，也是追查自身過去的線索。她旅行不是為了成為英雄，而是想確認自己是誰、是否有權決定未來。",
+  "personality": "冷靜、孤傲、自由，不輕易信任人；擅長觀察環境、辨認危險、找退路。表面拒人千里，其實只是怕再次被束縛。",
+  "quote": "沒有人能替我決定歸途。",
+  "quote_en": "No one gets to choose my way home.",
+  "relation": "",
+  "palette": [
+    {
+      "name": "灰黑",
+      "use": "主斗篷",
+      "rgb": "#29282D"
+    },
+    {
+      "name": "深紅",
+      "use": "內襯與符紋",
+      "rgb": "#702F3B"
+    },
+    {
+      "name": "鐵灰",
+      "use": "皮帶與金屬",
+      "rgb": "#66666A"
+    },
+    {
+      "name": "灰米",
+      "use": "上衣與內布",
+      "rgb": "#D0C5B4"
+    },
+    {
+      "name": "琥珀",
+      "use": "眼睛",
+      "rgb": "#C88A35"
+    }
+  ],
+  "rig_points": [],
+  "sheets": {
+    "keyart": "CHR-rosalie-keyart-v01",
+    "turnaround": "CHR-rosalie-turnaround-v01",
+    "expr": "CHR-rosalie-expr-v01",
+    "material": "CHR-rosalie-material-v01",
+    "parts": "CHR-rosalie-parts-v01",
+    "props": "CHR-rosalie-props-v01",
+    "rig": "CHR-rosalie-rig-v01",
+    "actions": "CHR-rosalie-actions-v01",
+    "hitstates": "CHR-rosalie-hitstates-v01"
+  },
+  "labels": {}
+}

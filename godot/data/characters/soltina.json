@@ -1,0 +1,61 @@
+{
+  "id": "soltina",
+  "group": "resident",
+  "order": 13,
+  "name": "索爾蒂娜・觀星者",
+  "name_en": "Soltina, the Astral Observer",
+  "title": "學者／發明家",
+  "species": "雪鴞血脈獸娘",
+  "chapter": "",
+  "first_seen": "未登場（未來 NPC）",
+  "mbti": "",
+  "sin": "",
+  "height_cm": 160,
+  "height_px": 0,
+  "head_ratio": 5.6,
+  "bio": "從小喜歡拆鐘錶、觀星，把每次失敗的實驗記在筆記本。她做了一套結合星盤、羅盤與水晶指針的觀測裝置，想辨認世界中無法以常理解釋的異常。一次觀測中，裝置指向與星象完全不符，卻在地圖上留下反覆出現的奇異座標。她開始旅行，尋找這些座標彼此連結的原因。",
+  "personality": "好奇、理性、專注，先觀察再下結論；遇到未知會興奮地記錄每個細節，面對無法解釋的異常容易忘記休息。相信世界有可理解的規律，也願意在證據出現時推翻自己的假設。",
+  "quote": "先別下結論，讓我再觀測一次。",
+  "quote_en": "Hold that thought. Let me observe it once more.",
+  "relation": "",
+  "palette": [
+    {
+      "name": "淡紫灰",
+      "use": "短髮、羽簇陰影",
+      "rgb": "#A9A2B9"
+    },
+    {
+      "name": "舊紙米白",
+      "use": "大披肩、燈籠袖",
+      "rgb": "#E9E0CD"
+    },
+    {
+      "name": "褪色橘赭",
+      "use": "蝴蝶結、披肩碎片紋、流蘇",
+      "rgb": "#C97848"
+    },
+    {
+      "name": "古銅金",
+      "use": "星盤羅盤、金屬機關",
+      "rgb": "#B69A62"
+    },
+    {
+      "name": "深炭棕",
+      "use": "襯衫、領帶、短褲、長襪",
+      "rgb": "#393638"
+    }
+  ],
+  "rig_points": [],
+  "sheets": {
+    "keyart": "CHR-soltina-keyart-v01",
+    "turnaround": "CHR-soltina-turnaround-v01",
+    "expr": "CHR-soltina-expr-v01",
+    "material": "CHR-soltina-material-v01",
+    "parts": "CHR-soltina-parts-v01",
+    "props": "CHR-soltina-props-v01",
+    "rig": "CHR-soltina-rig-v01",
+    "actions": "CHR-soltina-actions-v01",
+    "hitstates": "CHR-soltina-hitstates-v01"
+  },
+  "labels": {}
+}
