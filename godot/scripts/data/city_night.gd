@@ -160,6 +160,20 @@ static func remap_story(story: Dictionary, c: Dictionary) -> Dictionary:
 	return s
 
 
+## 讀檔的燈臺位置換成城裡的：本來就是城裡的燈就照用；第三夜預設進城（Kai 12/18）以前存的直線版燈臺，
+## 照燈的 id 換到城裡同一盞；都對不上回傳 NAN（從起點開始）。存檔格式不變，先 apply 再呼叫
+static func checkpoint_x(saved_x: float) -> float:
+	for stand in Night.LAMP_STANDS:
+		if absf(float(stand.x) - saved_x) < 1.0:
+			return float(stand.x)
+	for lamp in Night.def.get("lamps", []):
+		if absf(float(lamp.x) - saved_x) < 1.0:
+			for stand in Night.LAMP_STANDS:
+				if String(stand.id) == String(lamp.id):
+					return float(stand.x)
+	return NAN
+
+
 ## 東西有房間條件時：要在那一間才算（沒有房間條件的一律算）
 static func in_room(d: Dictionary, room_id: String) -> bool:
 	return not d.has("room") or String(d.room) == room_id

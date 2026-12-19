@@ -128,6 +128,7 @@ func _init() -> void:
 	_run("試玩回報修正（12/19）：夜殼教學、選項回顯、地圖記號與提示、E 先點燈、頭目開場白一次、第三夜頭目第一階段預備較長", _test_playtest_fixes)
 	_run("暫停選單、地圖掛在 CanvasLayer 底下也要有整個畫面的大小（不然滑鼠點不到）", _test_overlay_screens_fill_viewport)
 	_run("對話要玩家按 E 才開始（有 NPC 站位的）；沒有站位的旁白式對話走到就開", _test_talk_by_e)
+	_run("第三夜預設進城（Kai 12/18）：沒加參數就進城、--line 和量直線座標的檢查走直線、其他夜晚照舊；直線版舊存檔的燈臺換到城裡同一盞", _test_city_night_default)
 	_run("第三夜進城接線：--city 才進城、地形換 CityNightLevel、危險區和機關走 RoomView、頭目倒下開頭目門、自動試玩走停靠點、CITY_TRACE 驗收", _test_city_night_wiring)
 	print("")
 	print("通過 %d 項，失敗 %d 項" % [passes, failures])
@@ -5027,7 +5028,8 @@ func _test_city_night_cast() -> void:
 func _test_city_night_wiring() -> void:
 	var main_src := FileAccess.get_file_as_string("res://scripts/main.gd")
 	var world_src := FileAccess.get_file_as_string("res://scripts/room_world.gd")
-	check(main_src.contains("CITY_ARG := \"--city\"") and main_src.contains("if city_arg and CityNight.apply(Night.index)"), "只有 --city 而且這一夜有城市資料才進城")
+	check(main_src.contains("CITY_ARG := \"--city\"") and main_src.contains("wants_city(city_arg, line_arg,") \
+		and main_src.contains("and CityNight.apply(Night.index)"), "這一夜有城市資料才進城（預設進城、--line 走直線）")
 	check(main_src.contains("CityNightLevel.new()"), "城市地形用 CityNightLevel")
 	check(main_src.contains("view.update_mechs(") and main_src.contains("view.check_hazards("), "危險區和機關走 RoomView")
 	check(world_src.contains("RoomView.new(map)"), "全城切片（rooms.tscn）也用同一個 RoomView")
@@ -5138,3 +5140,23 @@ func _test_talk_by_e() -> void:
 	check(MainScript.talk_starts(500.0, 408.0, {}, false), "沒有站位的旁白式對話：走到就開")
 	check(not MainScript.talk_starts(300.0, 408.0, {}, false), "還沒走到：不開")
 	check(MainScript.TALK_HINT == "E 對話", "靠近 NPC 提示「E 對話」")
+func _test_city_night_default() -> void:
+	var main_script: GDScript = load("res://scripts/main.gd")
+	check(main_script.wants_city(false, false, false), "沒加參數：進城")
+	check(not main_script.wants_city(false, true, false), "--line：直線")
+	check(not main_script.wants_city(true, true, false), "--line 比 --city 優先")
+	check(not main_script.wants_city(false, false, true), "量直線座標的檢查：直線")
+	check(main_script.wants_city(true, false, true), "量直線座標的檢查加 --city：進城")
+	for i in Night.count():
+		Night.load_night(i)
+		check(CityNight.apply(i) == (i == 2), "第 %d 夜%s進城" % [i + 1, "" if i == 2 else "不"])
+	Night.load_night(2)
+	check(CityNight.apply(2), "第三夜進城")
+	check(is_equal_approx(CityNight.checkpoint_x(2480.0), 4480.0), "直線版城門燈（2480）換到城裡的城門燈（4480）")
+	check(is_equal_approx(CityNight.checkpoint_x(4180.0), 9880.0), "直線版舞台燈（4180）換到城裡的舞台燈（9880）")
+	check(is_equal_approx(CityNight.checkpoint_x(4480.0), 4480.0) and is_equal_approx(CityNight.checkpoint_x(1300.0), 1300.0), "城裡的燈照用")
+	check(is_nan(CityNight.checkpoint_x(777.0)) and is_nan(CityNight.checkpoint_x(-1.0)), "對不上的位置：從起點開始")
+	var main_src := FileAccess.get_file_as_string("res://scripts/main.gd")
+	check(main_src.contains("CityNight.checkpoint_x(SaveGame.last_checkpoint) if city"), "讀檔的燈臺走 checkpoint_x")
+	Night.load_night(2)
+	CityNight.active = false
