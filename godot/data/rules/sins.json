@@ -16,7 +16,7 @@
 	"lamp_rest": {"sin": "wrath", "amount": -10, "min_value": 25},
 	"actions": {
 		"npc_harm": {"wrath": "heavy"},
-		"npc_attack_fleeing": {"wrath": "light"},
+		"npc_kill": {"wrath": "heavy"},
 		"promise_broken_deadline": {"sloth": "standard"}
 	},
 	"effects": {

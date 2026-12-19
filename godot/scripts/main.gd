@@ -152,7 +152,7 @@ const NPC_CHECK_ARG := "--npc-check"
 ## 對話站位檢查（Kai 12/18）：每段有人的對話，把白貓丟到半空中按 E，要等落地、走到站位、面向 NPC 才開
 const TALK_CHECK_ARG := "--talk-check"
 var npc_check := false
-var npc_trace := {"blocked_hits": 0, "child_events": 0, "notes": []}
+var npc_trace := {"blocked_hits": 0, "child_events": 0, "kills": 0, "notes": []}
 ## 開發用 --sins=max 或 --sins=pride:60,wrath:80,sloth:55（規格 6.5 E11）：開場就是這些數值
 const SINS_ARG := "--sins="
 var finale_done := false
@@ -834,7 +834,7 @@ func _check_talks(x: float) -> void:
 		if not CityNight.in_room(t, room_id) or (t.has("room") and absf(player.global_position.y - CityNight.STREET_Y) >= CityNight.SAME_FLOOR):
 			continue
 		# 這段對話的人被打跑了（這一夜不再出現）：不開
-		if talk_npc.has(id) and not npcs.has(talk_npc[id]):
+		if talk_npc.has(id) and (not npcs.has(talk_npc[id]) or _npc_leaving(talk_npc[id])):
 			continue
 		var spot: Dictionary = talk_spots.get(id, {})
 		# 有人的對話一定要有站位：找不到站得住的地方就不開始（測試保證七夜都有）
@@ -857,7 +857,7 @@ func _update_talk_pending() -> void:
 		return
 	var id := talk_pending
 	var spot: Dictionary = talk_spots.get(id, {})
-	if player.dying or (talk_npc.has(id) and not npcs.has(talk_npc[id])):
+	if player.dying or (talk_npc.has(id) and (not npcs.has(talk_npc[id]) or _npc_leaving(talk_npc[id]))):
 		_drop_talk_pending(false)
 		return
 	if now - talk_pending_at > float(Tuning.TALK.walk_timeout_ms):
@@ -882,6 +882,12 @@ func _update_talk_pending() -> void:
 	if city:
 		(city_trace.talks as Array).append(id)
 	_open_dialogue(Dialogue.new(id, story.talks[id]))
+
+
+## 受傷走開中、倒下中的人不能說話
+func _npc_leaving(nid: String) -> bool:
+	var npc: Npc = npcs.get(nid, null)
+	return npc != null and (npc.dying() or npc.flee_speed > 0.0)
 
 
 func _drop_talk_pending(retry: bool) -> void:
@@ -2743,7 +2749,7 @@ func _passive_label(what: String) -> String:
 
 # ───────────── NPC（七罪 v1 第 4 節）：站位、被打、逃走 ─────────────
 
-## 劇本裡的人站到關卡上：npcs 表（第三夜起）或舊的「每段對話站一位」（第一夜）。被打跑的人這一夜不出現
+## 劇本裡的人站到關卡上：npcs 表（第三夜起）或舊的「每段對話站一位」（第一夜）。被打跑的人這一夜不出現，死了的人不再出現
 func _spawn_cast() -> void:
 	DialogueBox.portrait_aliases = Dialogue.portrait_aliases(story)
 	NpcState.define_cast(story.get("npcs", {}))
@@ -2751,6 +2757,8 @@ func _spawn_cast() -> void:
 		var nid := String(spot.id)
 		if String(spot.talk) != "":
 			talk_npc[String(spot.talk)] = nid
+		# 第一夜沒有 npcs 表：用對話 id 建狀態，一樣打得到（Kai 12/19：所有 NPC 都能被打）
+		NpcState.ensure_cast(nid, String(_cast_entry(nid).get("role", "adult")))
 		if not NpcState.present(nid, Night.index):
 			continue
 		var npc := Npc.new()
@@ -2767,6 +2775,30 @@ func _cast_entry(nid: String) -> Dictionary:
 	if cast is Dictionary and cast.get(nid, null) is Dictionary:
 		return cast[nid]
 	return {}
+
+
+## NPC 的名字：npcs 表的 name；第一夜用那段對話第一句的說話人
+static func npc_name(st: Dictionary, nid: String) -> String:
+	var cast: Variant = st.get("npcs", {})
+	if cast is Dictionary and cast.get(nid, null) is Dictionary and String(cast[nid].get("name", "")) != "":
+		return String(cast[nid].name)
+	var talk: Variant = st.get("talks", {}).get(nid, {})
+	if talk is Dictionary:
+		var first: Variant = talk.get("nodes", {}).get(String(talk.get("start", "")), {})
+		if first is Dictionary and String(first.get("speaker", "")) != "":
+			return String(first.speaker)
+	return "村民"
+
+
+## 第 stage 下的反應台詞：劇本的 warn_lines，沒有就用規則的通用台詞（帶名字）
+static func npc_warn_line(entry: Dictionary, who: String, stage: int) -> String:
+	var warn: Array = entry.get("warn_lines", [])
+	if stage >= 1 and stage - 1 < warn.size():
+		return String(warn[stage - 1])
+	var generic: Array = NpcState.rules.get("default_warn_lines", [])
+	if stage >= 1 and stage - 1 < generic.size():
+		return String(generic[stage - 1]) % who
+	return ""
 
 
 ## 最近的敵人（活著的小怪、飛蛾、醒著的頭目）離主角多遠
@@ -2792,28 +2824,32 @@ func _strike_npcs(box: Rect2) -> bool:
 	for nid in npcs:
 		var npc: Npc = npcs[nid]
 		var r: Dictionary = NpcState.rules.get("hurt_box", {})
-		if npc.hurt_box(float(r.get("half_w", 22.0)), float(r.get("h_k", 0.9))).intersects(box):
+		if not npc.dying() and npc.hurt_box(float(r.get("half_w", 22.0)), float(r.get("h_k", 0.9))).intersects(box):
 			touched.append(nid)
 	if touched.is_empty():
 		return false
 	var blocked := NpcState.hits_blocked(_nearest_threat_dist(), arena_locked, dialogue_box.is_open(), now - player.respawned_at)
 	var struck := false
+	var lines: Array = []
 	for nid in touched:
 		if not NpcState.can_take_hit(nid):
-			# 孩子、傷者、照顧者、關鍵角色：沒有受擊判定，不記事件
 			continue
 		if blocked:
 			npc_trace.blocked_hits += 1
 			continue
 		struck = true
-		_npc_hit(nid)
+		lines.append_array(_npc_hit(nid))
+	# 一下掃到好幾個人：台詞一起講（不然後面的蓋掉前面的，例如倒下那句）
+	if not lines.is_empty():
+		hud.say(lines, now)
 	return struck
 
 
-func _npc_hit(nid: String) -> void:
+## 打到一位 NPC：記事件、做動作，回傳要講的台詞
+func _npc_hit(nid: String) -> Array:
 	var hit := NpcState.register_hit(nid, now)
 	if not bool(hit.get("counted", false)):
-		return
+		return []
 	var npc: Npc = npcs[nid]
 	var entry := _cast_entry(nid)
 	var group := String(entry.get("scene", entry.get("talk", "field")))
@@ -2822,22 +2858,29 @@ func _npc_hit(nid: String) -> void:
 	ev["witnesses"] = _npc_witnesses(nid)
 	var res := EventLog.dispatch(ev, {}, Night.index)
 	if not bool(res.get("recorded", false)):
-		return
+		return []
 	var r: Dictionary = NpcState.rules
-	npc.flinch(now, player.global_position.x, float(r.get("flinch_px", 6.0)), float(r.get("flinch_ms", 120.0)))
+	var stage := int(hit.stage)
+	var who := npc_name(story, nid)
 	var lines: Array = []
-	if not bool(hit.get("fleeing", false)):
-		var stage := int(hit.stage)
-		var warn: Array = entry.get("warn_lines", [])
-		if stage - 1 < warn.size():
-			lines.append(String(warn[stage - 1]))
-		var by: Variant = story.get("npc_attack", {}).get("bystander", {}).get(str(stage), "")
-		if String(by) != "":
-			lines.append(String(by))
+	if bool(hit.get("kill", false)):
+		# 血扣完：往遠離白貓的方向倒下、淡出，之後每一夜都不再出現
+		npc.die(now, player.global_position.x, float(r.get("die_ms", 650.0)))
+		npc_trace.kills += 1
+		lines.append(String(r.get("death_line", "%s倒下了。")) % who)
+	else:
+		npc.flinch(now, player.global_position.x, float(r.get("flinch_px", 6.0)), float(r.get("flinch_ms", 120.0)))
+		var line := npc_warn_line(entry, who, stage)
+		if line != "":
+			lines.append(line)
+		# 旁人的反應（說話的人就是被打的人時不講）
+		var by := String(story.get("npc_attack", {}).get("bystander", {}).get(str(stage), ""))
+		if by != "" and not by.begins_with(who + "："):
+			lines.append(by)
 		if stage >= NpcState.harm_stage():
-			npc.flee(player.global_position.x, float(r.get("flee_speed", 220.0)))
-	if not lines.is_empty():
-		hud.say(lines, now)
+			# 受傷：一跛一跛慢慢走開（追得上，Kai 12/19：連打會死）
+			npc.flee(player.global_position.x, float(r.get("hurt_flee_speed", 90.0)), true)
+	return lines
 
 
 ## 劇本的位置觸發（藥袋、期限點、回營地補救、借燈扣燈火）。發生了就當作安全點：換罪的等級
@@ -2869,13 +2912,13 @@ func _npc_witnesses(nid: String) -> Array:
 	return out
 
 
-## 每格：抖一下、逃走；逃出鏡頭很遠就從這一夜拿掉
+## 每格：抖一下、逃走、倒下；逃出鏡頭很遠、或倒下的動畫播完，就從這一夜拿掉
 func _update_npcs(delta_ms: float) -> void:
 	var gone: Array = []
 	for nid in npcs:
 		var npc: Npc = npcs[nid]
 		npc.step(now, delta_ms)
-		if npc.flee_speed > 0.0 and absf(npc.global_position.x - player.global_position.x) > 1500.0:
+		if npc.died(now) or (npc.flee_speed > 0.0 and absf(npc.global_position.x - player.global_position.x) > 1500.0):
 			gone.append(nid)
 	for nid in gone:
 		npcs[nid].queue_free()
@@ -2884,8 +2927,8 @@ func _update_npcs(delta_ms: float) -> void:
 
 # ───────────── 自動試玩 --npc-check（第三夜） ─────────────
 ## 30 格：敵人還在 600 px 內時打營地的人（要被擋下）；40 格把小怪都打倒；
-## 60／70 格（同一下）、140、220 格打葛三（警告、警告、受傷離開）；300 格往左打小禾（孩子，沒有事件）
-const NPC_CHECK_SHOTS := {75: "npc_warn1", 150: "npc_warn2", 232: "npc_flee", 320: "npc_after"}
+## 60／70 格（同一下）、140、220、300 格打葛三（反應、反應、受傷跛走、倒下）；320 格往左打小禾（孩子也有反應，Kai 12/19）
+const NPC_CHECK_SHOTS := {75: "npc_warn1", 150: "npc_warn2", 250: "npc_hurt", 312: "npc_fall", 350: "npc_after"}
 
 
 func _npc_autopilot(frame: int) -> void:
@@ -2894,7 +2937,7 @@ func _npc_autopilot(frame: int) -> void:
 		# 營地對話先當作講過了，免得站上去就開對話
 		for tid in story.get("talks", {}):
 			Story.set_flag(_talk_flag(tid))
-	if not npcs.has("gesan") and frame < 220:
+	if not npcs.has("gesan") and frame < 300:
 		return
 	if frame == 30:
 		_npc_check_place("gesan", 1)
@@ -2907,10 +2950,10 @@ func _npc_autopilot(frame: int) -> void:
 		for moth in moths:
 			if moth.alive():
 				moth.damage(99999, now)
-	if frame in [60, 70, 140, 220]:
+	if frame in [60, 70, 140, 220, 300] and npcs.has("gesan"):
 		_npc_check_place("gesan", 1)
 		_on_hit_window(1)
-	if frame == 300 and npcs.has("xiaohe"):
+	if frame == 330 and npcs.has("xiaohe"):
 		_npc_check_place("xiaohe", -1)
 		_on_hit_window(1)
 		_try_starfire()
@@ -2936,18 +2979,26 @@ func _npc_check_shot(frame: int) -> void:
 
 
 func _print_npc_trace() -> void:
-	var warns := EventLog.count_tonight("npc_attack")
-	var harms := EventLog.count_tonight("npc_harm")
+	# 只數葛三的（受傷後他往右跛，最後一下可能順便掃到旁邊的老秤）
+	var warns := 0
+	var harms := 0
+	for e in EventLog.night_events:
+		if String(e.get("target", "")) == "gesan":
+			warns += 1 if String(e.type) == "npc_attack" else 0
+			harms += 1 if String(e.type) == "npc_harm" else 0
 	var g: Dictionary = NpcState.get_npc("gesan")
 	var child_events := 0
 	for e in EventLog.night_events:
 		if String(e.get("target", "")) == "xiaohe":
 			child_events += 1
 	var wrath := Sins.night_gain("wrath", Night.index)
-	var ok: bool = warns == 2 and harms == 1 and npc_trace.blocked_hits >= 1 and child_events == 0 \
-		and String(g.get("state", "")) == "fled" and int(g.get("left_night", -1)) == Night.index and wrath > 0
-	print("NPC_TRACE ", "ok" if ok else "bad", " warns=%d harms=%d blocked=%d child_events=%d gesan=%s/%s wrath_tonight=%d" % [
-		warns, harms, npc_trace.blocked_hits, child_events, String(g.get("state", "?")), String(g.get("condition", "?")), wrath])
+	var kills := EventLog.count_tonight("npc_kill")
+	# 葛三：反應 2 次、受傷 1 次、第 4 下倒下（動畫播完從關卡拿掉）；小禾：孩子也有反應（1 次）
+	var ok: bool = warns == 2 and harms == 1 and kills == 1 and npc_trace.kills == 1 and npc_trace.blocked_hits >= 1 \
+		and child_events == 1 and String(g.get("state", "")) == "dead" and not bool(g.get("alive", true)) \
+		and not npcs.has("gesan") and not NpcState.present("gesan", Night.index + 1) and wrath > 0
+	print("NPC_TRACE ", "ok" if ok else "bad", " warns=%d harms=%d kills=%d blocked=%d child_events=%d gesan=%s/%s wrath_tonight=%d" % [
+		warns, harms, kills, npc_trace.blocked_hits, child_events, String(g.get("state", "?")), String(g.get("condition", "?")), wrath])
 
 
 # ───────────── 自動試玩 --talk-check（對話站位，Kai 12/18） ─────────────

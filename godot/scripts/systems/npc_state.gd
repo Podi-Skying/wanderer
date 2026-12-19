@@ -3,14 +3,15 @@ extends RefCounted
 ## NPC 的狀態（七罪 v1 第 4 節）：信任、害怕、受傷、離開、被打了幾下。跨夜保留、存檔。
 ## 劇本（data/story/night<N>.json）的 npcs 表定義誰是誰（role、能不能被攻擊、站哪裡、警告台詞）；
 ## 規則（警告次數、時間、距離）在 res://data/rules/npc_attack.json。
-## 孩子、重傷者、照顧者、關鍵角色沒有受擊判定；v1 沒有 NPC 死亡（第三下受傷並離開這一夜）。
+## Kai 2026-12-19：所有 NPC（孩子、照顧者、關鍵角色也一樣，遊戲裡都是奇幻獸人）都打得到。
+## 第 1、2 下只有反應（縮身、警告台詞），第 3 下起扣血（受傷、拖著傷慢慢往遠處走），血扣完死亡；死了之後每一夜都不再出現。
 
 const RULES_PATH := "res://data/rules/npc_attack.json"
 
 static var rules: Dictionary = load_rules()
 ## id → 狀態（第 4.4 節的欄位）
 static var npcs: Dictionary = {}
-## 執行時（不存檔）：id → {"last_hit_at", "last_warn_at", "fleeing_events"}
+## 執行時（不存檔）：id → {"last_hit_at", "last_warn_at"}
 static var _runtime: Dictionary = {}
 
 
@@ -27,21 +28,27 @@ static func reset() -> void:
 	_runtime = {}
 
 
-static func fresh(role: String = "adult", attackable: bool = false) -> Dictionary:
-	return {"role": role, "attackable": attackable, "alive": true, "condition": "well", "state": "calm",
+static func fresh(role: String = "adult") -> Dictionary:
+	return {"role": role, "attackable": true, "alive": true, "health": npc_health(), "condition": "well", "state": "calm",
 		"warn_stage": 0, "trust": 0, "fear": 0, "quest": "", "promises": [], "witnessed": [], "left_night": -1}
 
 
-## 第幾下會受傷離開（預設 2 次警告後的第 3 下）
+## 第幾下開始受傷（預設 2 次警告後的第 3 下）
 static func harm_stage() -> int:
 	return int(rules.get("warnings_before_harm", 2)) + 1
 
 
-static func no_hurtbox_role(role: String) -> bool:
-	return (rules.get("no_hurtbox_roles", ["child", "injured", "caretaker", "key"]) as Array).has(role)
+## 受傷之後還挨得住幾下（預設 2：第 3 下受傷、第 4 下死亡）
+static func npc_health() -> int:
+	return maxi(1, int(rules.get("npc_health", 2)))
 
 
-## 劇本 npcs 表的檢查：孩子、傷者、照顧者、關鍵角色不能寫 attackable；role 要認得。回傳錯誤清單
+## 第幾下會死（預設第 4 下）
+static func kill_stage() -> int:
+	return harm_stage() + npc_health() - 1
+
+
+## 劇本 npcs 表的檢查：role 要認得。回傳錯誤清單
 static func validate_cast(cast: Variant) -> Array:
 	var errors := []
 	if not (cast is Dictionary):
@@ -55,12 +62,10 @@ static func validate_cast(cast: Variant) -> Array:
 		var role := String(c.get("role", ""))
 		if not roles.has(role):
 			errors.append("%s 的 role「%s」不認得" % [id, role])
-		if bool(c.get("attackable", false)) and role != "adult":
-			errors.append("%s 是 %s，不能寫 attackable" % [id, role])
 	return errors
 
 
-## 對話選項有沒有對不可攻擊的人寫 "action": "attack"（劇本檢查用）
+## 對話選項的 "action": "attack" 有沒有寫到 npcs 表裡沒有的人（劇本檢查用）
 static func attack_choice_errors(story: Dictionary) -> Array:
 	var errors := []
 	var cast: Dictionary = story.get("npcs", {}) if story.get("npcs", {}) is Dictionary else {}
@@ -71,54 +76,53 @@ static func attack_choice_errors(story: Dictionary) -> Array:
 				var ev: Variant = c.get("event", {})
 				if ev is Dictionary and String(ev.get("action", "")) == "attack":
 					var target := String(ev.get("target", ""))
-					var role := String(cast.get(target, {}).get("role", ""))
-					if role != "adult" or not bool(cast.get(target, {}).get("attackable", false)):
+					if not cast.has(target):
 						errors.append("%s/%s 對 %s 寫了 attack" % [tid, nid, target])
 	return errors
 
 
-## 進入一夜：照劇本的 npcs 表建立（已存在的保留信任、害怕等，只更新 role 與 attackable）
+## 進入一夜：照劇本的 npcs 表建立（已存在的保留信任、害怕、死活，只更新 role）
 static func define_cast(cast: Variant) -> void:
 	if not (cast is Dictionary):
 		return
 	for id in cast:
 		var c: Dictionary = cast[id]
-		var role := String(c.get("role", "adult"))
-		var attackable := bool(c.get("attackable", false)) and role == "adult"
-		if not npcs.has(id):
-			npcs[id] = fresh(role, attackable)
-		else:
-			npcs[id].role = role
-			npcs[id].attackable = attackable
-		# 成年人受傷到 badly_hurt 自動變成傷者（沒有受擊判定）
-		if String(npcs[id].condition) == "badly_hurt":
-			npcs[id].role = "injured"
-			npcs[id].attackable = false
+		ensure_cast(String(id), String(c.get("role", "adult")))
+
+
+## 站在關卡上的人一定要有狀態（第一夜沒有 npcs 表，用對話 id 建）
+static func ensure_cast(id: String, role: String = "adult") -> void:
+	if not npcs.has(id):
+		npcs[id] = fresh(role)
+	else:
+		npcs[id].role = role
 
 
 static func get_npc(id: String) -> Dictionary:
 	return npcs.get(id, {})
 
 
-## 這位 NPC 這一夜還在不在場（被打跑的這一夜不再出現）
+## 這位 NPC 這一夜還在不在場（受傷逃走的這一夜不再出現；死了就每一夜都不出現）
 static func present(id: String, night: int) -> bool:
 	if not npcs.has(id):
 		return true
+	if not alive(id):
+		return false
 	return int(npcs[id].left_night) != night and String(npcs[id].state) != "gone"
 
 
-## 有沒有受擊判定：只有可攻擊的成年人，而且這一夜還沒逃走
+static func alive(id: String) -> bool:
+	return bool(npcs.get(id, {}).get("alive", true))
+
+
+## 有沒有受擊判定：有狀態、還活著的人都有（受傷拖著走的人也打得到）
 static func has_hurtbox(id: String) -> bool:
 	var n: Dictionary = npcs.get(id, {})
-	if n.is_empty() or not bool(n.attackable) or no_hurtbox_role(String(n.role)):
-		return false
-	return String(n.state) != "fled"
+	return not n.is_empty() and bool(n.get("alive", true))
 
 
-## 打得到嗎：可攻擊的成年人；逃走中的人也打得到（記成「攻擊逃走中的人」，最多 fleeing_events_max 次）
 static func can_take_hit(id: String) -> bool:
-	var n: Dictionary = npcs.get(id, {})
-	return not n.is_empty() and bool(n.attackable) and not no_hurtbox_role(String(n.role))
+	return has_hurtbox(id)
 
 
 ## 防誤打（第 4.3 節）：附近有敵人、競技場鎖住、對話中、重生後不久，所有 NPC 都打不到
@@ -137,23 +141,19 @@ static func counts_as_new(last_hit_at: float, last_warn_at: float, now: float) -
 	return now - last_warn_at >= float(rules.get("warn_visible_ms", 800))
 
 
-## 打到一位 NPC（已經確定有受擊判定、沒被擋）。回傳 {"counted": bool, "stage": 第幾下, "fleeing": 逃走中又被打}
+## 打到一位 NPC（已經確定有受擊判定、沒被擋）。回傳 {"counted": bool, "stage": 第幾下, "kill": 這一下打死}
 static func register_hit(id: String, now: float) -> Dictionary:
-	if not npcs.has(id):
+	if not npcs.has(id) or not alive(id):
 		return {"counted": false}
-	var rt: Dictionary = _runtime.get(id, {"last_hit_at": -100000.0, "last_warn_at": -100000.0, "fleeing_events": 0})
+	var rt: Dictionary = _runtime.get(id, {"last_hit_at": -100000.0, "last_warn_at": -100000.0})
 	_runtime[id] = rt
 	var n: Dictionary = npcs[id]
 	if not counts_as_new(float(rt.last_hit_at), float(rt.last_warn_at), now):
 		return {"counted": false}
 	rt.last_hit_at = now
 	rt.last_warn_at = now
-	if int(n.warn_stage) >= harm_stage():
-		rt.fleeing_events = int(rt.fleeing_events) + 1
-		if int(rt.fleeing_events) > int(rules.get("fleeing_events_max", 3)):
-			return {"counted": false}
-		return {"counted": true, "stage": int(n.warn_stage), "fleeing": true, "seq": int(rt.fleeing_events)}
-	return {"counted": true, "stage": int(n.warn_stage) + 1, "fleeing": false}
+	var stage := int(n.warn_stage) + 1
+	return {"counted": true, "stage": stage, "kill": stage >= kill_stage()}
 
 
 ## 打 NPC 的動作事件（key 照第 5.2 節的固定格式）。scene：n<夜>_<對話 id>_<npc>
@@ -165,13 +165,17 @@ static func hit_event(id: String, hit: Dictionary, night: int, scene: String, ca
 		"options": ["stop", "talk", "walk_away"],
 		"context": {"warned": stage > 1, "warn_count": mini(stage - 1, harm_stage() - 1), "had_alternative": true,
 			"target_vulnerable": vulnerable, "target_surrendered": vulnerable, "in_combat": false},
-		"npc_hit": {"id": id, "stage": stage, "fleeing": bool(hit.get("fleeing", false))}}
-	if bool(hit.get("fleeing", false)):
-		ev["key"] = "n%d_atkflee_%s_%d" % [n, id, int(hit.seq)]
-		ev["type"] = "npc_attack_fleeing"
-		ev["severity"] = 1
-		ev["sins"] = Sins.action_sins("npc_attack_fleeing")
-		ev["tags"] = ["npc_attack", "fleeing"]
+		"npc_hit": {"id": id, "stage": stage, "kill": bool(hit.get("kill", false))}}
+	if bool(hit.get("kill", false)):
+		ev["key"] = "n%d_kill_%s" % [n, id]
+		ev["type"] = "npc_kill"
+		ev["severity"] = int(rules.get("kill_severity", 3))
+		ev["sins"] = Sins.action_sins("npc_kill")
+		ev["outcome"] = {"condition": "dead", "state": "dead"}
+		ev["tags"] = ["npc_harm", "npc_kill"]
+		var kill_flag := String(cast_entry.get("kill_flag", cast_entry.get("harm_flag", "")))
+		if kill_flag != "":
+			ev["set"] = {kill_flag: true}
 	elif stage >= harm_stage():
 		ev["key"] = "n%d_atk_%s_s%d" % [n, id, stage]
 		ev["type"] = "npc_harm"
@@ -205,16 +209,24 @@ static func apply_event(ev: Dictionary, night: int) -> Dictionary:
 		var hid := String(hit.id)
 		_ensure(hid)
 		var n: Dictionary = npcs[hid]
-		if bool(hit.get("fleeing", false)):
-			out[hid] = {"fleeing_hit": true}
-		elif int(hit.stage) >= harm_stage():
-			n.warn_stage = int(hit.stage)
+		var stage := int(hit.stage)
+		if bool(hit.get("kill", false)):
+			n.warn_stage = stage
+			n.health = 0
+			n.alive = false
+			n.condition = "dead"
+			n.state = "dead"
+			n.left_night = night
+			out[hid] = {"stage": stage, "state": "dead"}
+		elif stage >= harm_stage():
+			n.warn_stage = stage
+			n.health = maxi(1, npc_health() - (stage - harm_stage() + 1))
 			n.condition = "hurt"
 			n.state = "fled"
 			n.fear = int(rules.get("fear_max", 3))
 			n.left_night = night
 			_nudge(hid, rules.get("harm_delta", {"trust": -2}))
-			out[hid] = {"stage": int(hit.stage), "state": "fled"}
+			out[hid] = {"stage": stage, "state": "fled"}
 		else:
 			n.warn_stage = int(hit.stage)
 			n.state = "afraid" if int(hit.stage) >= harm_stage() - 1 else "wary"
@@ -247,11 +259,14 @@ static func _nudge(id: String, d: Variant) -> void:
 		n.quest = String(d.quest)
 
 
-## 換夜：被打的次數歸零、害怕 −1、逃走的人回到「警戒」（之後的夜照劇本出現）
+## 換夜：被打的次數歸零、血補滿、害怕 −1、逃走的人回到「警戒」（之後的夜照劇本出現）；死了的人不變
 static func end_night() -> void:
 	for id in npcs:
 		var n: Dictionary = npcs[id]
+		if not bool(n.get("alive", true)):
+			continue
 		n.warn_stage = 0
+		n.health = npc_health()
 		n.fear = maxi(0, int(n.fear) - 1)
 		if String(n.state) == "fled":
 			n.state = "wary"
@@ -274,12 +289,13 @@ static func from_dict(d: Variant) -> void:
 		var role := String(src.get("role", "adult"))
 		if not roles.has(role):
 			role = "adult"
-		var n := fresh(role, bool(src.get("attackable", false)) and role == "adult")
-		n.alive = true
+		var n := fresh(role)
+		n.alive = bool(src.get("alive", true))
+		n.health = 0 if not bool(n.alive) else clampi(int(src.get("health", npc_health())), 1, npc_health())
 		for key in ["condition", "state", "quest"]:
 			if src.get(key, null) is String:
 				n[key] = src[key]
-		n.warn_stage = clampi(int(src.get("warn_stage", 0)), 0, harm_stage())
+		n.warn_stage = clampi(int(src.get("warn_stage", 0)), 0, kill_stage())
 		n.trust = clampi(int(src.get("trust", 0)), int(rules.get("trust_min", -3)), int(rules.get("trust_max", 3)))
 		n.fear = clampi(int(src.get("fear", 0)), 0, int(rules.get("fear_max", 3)))
 		n.left_night = int(src.get("left_night", -1))

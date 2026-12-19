@@ -3,7 +3,7 @@ extends Node2D
 ## 村民和守夜人站在關卡裡的樣子。圖在 res://assets/npc/<key>.webp（腳底在圖的底邊中央、面朝左）；
 ## 還沒有圖時畫一個披斗篷的剪影，頭頂有小提示。
 ## 七罪 v1：劇本 npcs 表裡的人用自己的 id（以後有 <id>.webp 就換上），還沒有圖時用表裡的 art 那張暫代；
-## 可攻擊的人被打到時縮身抖一下（6 px、120 ms），第三下往遠離白貓的方向跑出畫面。
+## 被打到時縮身抖一下（6 px、120 ms）；第三下受傷，一跛一跛往遠離白貓的方向走；再挨打就倒下、淡出（Kai 12/19）。
 
 const NPC_DIR := "res://assets/npc/"
 const HEIGHTS := {"badger": 120.0, "rabbit": 110.0, "moren": 170.0, "owl": 115.0, "fox": 110.0}
@@ -26,6 +26,16 @@ var flinch_ms := 120.0
 ## 逃走：速度（px/s，0 表示沒在逃）、方向
 var flee_speed := 0.0
 var flee_dir := 1.0
+## 受傷：一跛一跛（上下晃、往前傾）
+var hurt := false
+## 倒下：開始的時間（-1 表示沒倒）、長度、往哪邊倒
+var die_at := -1.0
+var die_ms := 650.0
+var die_dir := 1.0
+const LIMP_PX := 4.0
+const LIMP_HZ := 2.2
+const LEAN := 0.07
+const FALL_ANGLE := 1.45
 
 
 ## art：還沒有 <key>.webp 時用哪一張（第一夜 key 就是 art）；h：畫出來的高度（-1 照 HEIGHTS）
@@ -63,14 +73,52 @@ func flinch(now: float, from_x: float, px: float, ms: float) -> void:
 	flinch_ms = ms
 
 
-func flee(from_x: float, speed: float) -> void:
+func flee(from_x: float, speed: float, wounded: bool = false) -> void:
 	flee_dir = 1.0 if global_position.x >= from_x else -1.0
 	flee_speed = speed
+	hurt = hurt or wounded
 	talked = true
 
 
-## 每格由 main 呼叫（遊戲時鐘）：抖一下的位移、逃走
+## 倒下：往遠離白貓的方向倒、停下來、淡出。main 等 died() 之後拿掉
+func die(now: float, from_x: float, ms: float) -> void:
+	die_dir = 1.0 if global_position.x >= from_x else -1.0
+	die_at = now
+	die_ms = maxf(ms, 1.0)
+	flee_speed = 0.0
+	talked = true
+
+
+func dying() -> bool:
+	return die_at >= 0.0
+
+
+## 倒下的動畫播完了
+func died(now: float) -> bool:
+	return dying() and now - die_at >= die_ms
+
+
+## 倒下的進度 0–1：前 55% 倒下（先快後慢），後面淡出
+static func fall_pose(t: float) -> Dictionary:
+	t = clampf(t, 0.0, 1.0)
+	var fall := clampf(t / 0.55, 0.0, 1.0)
+	var angle := FALL_ANGLE * (1.0 - pow(1.0 - fall, 3.0))
+	var alpha := 1.0 if t < 0.55 else 1.0 - (t - 0.55) / 0.45
+	return {"angle": angle, "alpha": clampf(alpha, 0.0, 1.0)}
+
+
+## 每格由 main 呼叫（遊戲時鐘）：抖一下的位移、逃走、受傷跛行、倒下
 func step(now: float, delta_ms: float) -> void:
+	if dying():
+		var pose := fall_pose((now - die_at) / die_ms)
+		rotation = float(pose.angle) * die_dir
+		modulate.a = float(pose.alpha)
+		return
+	if hurt and flee_speed > 0.0:
+		var ph := now / 1000.0 * LIMP_HZ * TAU
+		rotation = LEAN * flee_dir + sin(ph) * 0.03
+		if sprite != null:
+			sprite.position.y = -absf(sin(ph)) * LIMP_PX
 	if sprite != null:
 		var t := (now - flinch_at) / maxf(flinch_ms, 1.0)
 		var dx := 0.0
