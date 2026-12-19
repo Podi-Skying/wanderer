@@ -156,9 +156,12 @@ var npc_trace := {"blocked_hits": 0, "child_events": 0, "kills": 0, "notes": []}
 ## 開發用 --sins=max 或 --sins=pride:60,wrath:80,sloth:55（規格 6.5 E11）：開場就是這些數值
 const SINS_ARG := "--sins="
 var finale_done := false
-## 第三夜進城（sprint4）：--city 時這一夜（城市資料裡有的夜晚）在城市房間裡過，不是一條直線（CityNight、CityNightLevel、RoomView）
+## 第三夜進城（sprint4）：城市資料裡有的夜晚（第三夜）預設在城市房間裡過，不是一條直線（Kai 12/18 選預設進城；
+## CityNight、CityNightLevel、RoomView）。--line 強制走直線版，--city 強制進城
 const CITY_ARG := "--city"
+const LINE_ARG := "--line"
 var city_arg := false
+var line_arg := false
 var city := false
 var city_map: RoomMap
 var view: RoomView
@@ -266,6 +269,8 @@ func _ready() -> void:
 			Sins.apply_preset(arg.substr(SINS_ARG.length()))
 		elif arg == CITY_ARG:
 			city_arg = true
+		elif arg == LINE_ARG:
+			line_arg = true
 	GameSettings.ensure_loaded()
 	sfx = Sfx.new()
 	add_child(sfx)
@@ -288,7 +293,8 @@ func _ready() -> void:
 				resumed = true
 	story = Dialogue.story_for(Night.index)
 	CityNight.active = false
-	if city_arg and CityNight.apply(Night.index):
+	if wants_city(city_arg, line_arg, terrain_tour or npc_check or talk_check or force_death or pause_check) \
+			and CityNight.apply(Night.index):
 		city = true
 		city_map = CityNight.map
 		story = CityNight.remap_story(story, CityNight.cast_for(city_map, Night.index))
@@ -327,9 +333,10 @@ func _ready() -> void:
 	boss.cue.connect(_on_sfx_cue)
 	player = Player.new()
 	player.position = Vector2(Night.HERO_START_X, G - 2.0)
-	if resumed and SaveGame.last_checkpoint > Night.HERO_START_X and SaveGame.last_checkpoint < Night.ARENA_LEFT \
-			and (not city or city_lamp_at(SaveGame.last_checkpoint)):
-		checkpoint_x = SaveGame.last_checkpoint
+	# 城裡：存的燈臺換成城裡同一盞（直線版的舊存檔也接得上）
+	var saved_cp := CityNight.checkpoint_x(SaveGame.last_checkpoint) if city else SaveGame.last_checkpoint
+	if resumed and saved_cp > Night.HERO_START_X and saved_cp < Night.ARENA_LEFT:
+		checkpoint_x = saved_cp
 		player.position.x = checkpoint_x
 	if city:
 		var world := city_map.world_rect()
@@ -1024,11 +1031,12 @@ func _city_rules() -> void:
 
 
 ## 城市：這個 x 有沒有燈臺（讀檔的檢查點要是城市裡的燈臺才用）
-static func city_lamp_at(x: float) -> bool:
-	for stand in Night.LAMP_STANDS:
-		if absf(float(stand.x) - x) < 1.0:
-			return true
-	return false
+## 這一夜要不要進城（城市資料裡沒有這一夜時 CityNight.apply 會回 false，照樣走直線）：
+## --line 一律直線；--city 一律進城；地形巡覽、NPC、對話站位、死亡、暫停這些量直線座標的檢查預設走直線
+static func wants_city(city_flag: bool, line_flag: bool, line_check: bool) -> bool:
+	if line_flag:
+		return false
+	return city_flag or not line_check
 
 
 func _open_map() -> bool:

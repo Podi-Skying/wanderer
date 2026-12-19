@@ -4,13 +4,20 @@ name: Godot build
 # 只產生下載用的成品；上線由 deploy-pages.yml 負責。
 
 on:
+  # 工作分支只在開 PR 時跑（pull_request）；push 只跑 main。以前 claude/** 推上去跑一次、PR 又跑一次，
+  # 同一個 commit 跑兩遍、各 26 分鐘（Kai 12/19 嫌慢）。沒開 PR 的分支要檢查就手動 workflow_dispatch。
+  # claude/city-* 推上去跑比較快的 godot-quick.yml（不受影響）
   push:
-    # claude/city-* 是全城切片的工作分支，跑比較快的 godot-quick.yml（合回 sprint 分支時再跑完整的這個）
-    branches: [main, "claude/**", "!claude/city-*"]
+    branches: [main]
     paths: ["godot/**", ".github/workflows/godot.yml", ".github/scripts/**"]
   pull_request:
     paths: ["godot/**", ".github/workflows/godot.yml", ".github/scripts/**"]
   workflow_dispatch:
+
+# 同一個 PR 又推了新 commit：舊的那次直接取消，不用等它跑完
+concurrency:
+  group: godot-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   GODOT_VERSION: 4.5.1
@@ -81,10 +88,10 @@ jobs:
             grep -q "SMOKE_OK" "smoke$n.log"
           done
 
-      - name: 第三夜進城：自動試玩走完 13 個停靠點、走過 10 間以上、打倒頭目開頭目門
+      - name: 第三夜預設進城（沒加參數）：自動試玩走完 13 個停靠點、走過 10 間以上、打倒頭目開頭目門
         run: |
           set -o pipefail
-          timeout 420 godot --headless --path godot --fixed-fps 60 -- --smoke-frames=9000 --night=3 --city 2>&1 | tee smoke_city3.log | grep -E "CITY_TRACE|ROOM_ENTER|SMOKE|SCRIPT ERROR|Parse Error" || true
+          timeout 420 godot --headless --path godot --fixed-fps 60 -- --smoke-frames=9000 --night=3 2>&1 | tee smoke_city3.log | grep -E "CITY_TRACE|ROOM_ENTER|SMOKE|SCRIPT ERROR|Parse Error" || true
           if grep -E "SCRIPT ERROR|Parse Error|Failed to load script" smoke_city3.log; then exit 1; fi
           grep -q "SMOKE_OK" smoke_city3.log
           grep -q "CITY_TRACE ok" smoke_city3.log
