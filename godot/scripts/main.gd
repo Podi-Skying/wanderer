@@ -47,6 +47,14 @@ var next_starfire_at := 0.0
 var starfires_fired := 0
 var lantern_light: PointLight2D
 var shown_hints := {}
+## 試玩回報（12/19）：夜殼教學、頭目開場白只說一次、第一次倒下的提示
+## 夜殼教學：這次遊玩還沒親手照碎過夜殼前，走近有殼的敵人就一直提示「按住舉燈」，並顯示照亮進度
+var shell_taught := false
+var boss_intro_said := false
+var death_tip_shown := false
+const SHELL_TEACH_RANGE := 360.0
+## 第一次倒下、重生後的提示（說明回到哪裡、怎麼躲）
+const DEATH_TIP := "回到最後點亮的燈臺　・　閃避的瞬間不會受傷"
 var checkpoint_x := Night.HERO_START_X
 var arena_locked := false
 var finished := false
@@ -393,6 +401,8 @@ func _ready() -> void:
 	camera.make_current()
 	hud = Hud.new()
 	add_child(hud)
+	if rooms != null:
+		hud.map_hint = "M 地圖"
 	hud.subtitle_backing = Hud.SUBTITLE_BACKING_NIGHTS.has(Night.index + 1)
 	# 讀檔接結尾時不放這一夜的標題（對話時橫幅暫停，會等到結局畫面才冒出來）
 	if not plan.outro:
@@ -803,7 +813,8 @@ func _check_talks(x: float) -> void:
 	if talk_pending != "":
 		return
 	var talks: Dictionary = story.get("talks", {})
-	var pressed := Input.is_action_just_pressed("interact")
+	# 旁邊有還沒點亮的燈臺時，E 只點燈，不同時開對話（試玩回報 #7：提示寫「點亮燈臺」卻走去找人說話）
+	var pressed := Input.is_action_just_pressed("interact") and not _unlit_lamp_near(player.global_position)
 	for id in talks:
 		var t: Dictionary = talks[id]
 		if not t.has("x") or Story.has(_talk_flag(id)) or now < float(talk_retry_at.get(id, -1.0)):
@@ -1010,11 +1021,21 @@ func _open_map() -> bool:
 		map_screen = MapScreen.new()
 		map_layer.add_child(map_screen)
 		map_screen.closed.connect(_on_map_closed)
-	map_screen.open_map(rooms, room_id, player.global_position)
+	map_screen.open_map(rooms, room_id, player.global_position, [], map_marks())
 	get_tree().paused = true
 	feel.stop_rumble()
 	hud.set_gear_shown(false)
 	return true
+
+
+## 地圖記號：這一夜的燈臺（點亮了沒）、頭目的位置（打倒後不標）
+func map_marks() -> Array:
+	var out: Array = []
+	for stand in Night.LAMP_STANDS:
+		out.append({"kind": "lamp", "pos": Vector2(float(stand.x), float(stand.get("y", G)) - 32.0), "lit": level.lit_lamps.has(stand.id)})
+	if boss != null and boss.defeated_at < 0.0:
+		out.append({"kind": "boss", "pos": Vector2(boss.position.x, G - 32.0)})
+	return out
 
 
 func _on_map_closed() -> void:
@@ -1261,6 +1282,14 @@ func _actions_locked() -> bool:
 	return PlayerDeath.actions_locked(player.dying, player.input_locked, now - player.respawned_at)
 
 
+## 腳邊有沒有還沒點亮的燈臺（和 _check_lamps 同一個距離、同一層樓）
+func _unlit_lamp_near(p: Vector2) -> bool:
+	for stand in Night.LAMP_STANDS:
+		if absf(p.x - stand.x) <= 70.0 and CityNight.same_floor(stand, p) and not level.lit_lamps.has(stand.id):
+			return true
+	return false
+
+
 func _check_lamps(p: Vector2, locked: bool = false) -> void:
 	var x := p.x
 	for stand in Night.LAMP_STANDS:
@@ -1319,6 +1348,7 @@ func _lit(target: Vector2, extra: float = 0.0) -> bool:
 
 func _update_enemies(delta_ms: float) -> void:
 	var body := Rect2(player.global_position.x - 15.0, player.global_position.y - 64.0, 30.0, 64.0)
+	_teach_shell()
 	for doll in enemies:
 		if not doll.alive():
 			doll.tick_dead(now)
@@ -1327,8 +1357,9 @@ func _update_enemies(delta_ms: float) -> void:
 			var result: Dictionary = doll.brain.expose_shell(_lit(Vector2(doll.position.x, doll.position.y - 60.0)), delta_ms, now, Tuning.ACTION.shell_break_light_ms)
 			doll.shell_progress = result.progress
 			if result.broke:
-				hud.show_banner("夜殼碎了", now, 1200.0)
+				hud.show_banner("夜殼碎了　・　趁現在攻擊", now, 1400.0)
 				sfx.play("shellBreak")
+				shell_taught = true
 		for event in doll.tick(now, delta_ms, player):
 			if event.type == "telegraph":
 				sfx.play("telegraph")
@@ -1340,6 +1371,33 @@ func _update_enemies(delta_ms: float) -> void:
 					_hurt_player(int(event.damage), doll.position.x)
 		if doll.hurt_box().intersects(body):
 			_hurt_player(int(doll.brain.arch.contact_damage), doll.position.x)
+
+
+## 夜殼教學：最近一隻有殼、活著、同一層的敵人在 SHELL_TEACH_RANGE 內，就持續顯示怎麼破殼＋照亮進度
+func _teach_shell() -> void:
+	if shell_taught or dialogue_box.is_open():
+		return
+	var best: StrawDoll = null
+	var best_d := SHELL_TEACH_RANGE
+	for doll in enemies:
+		if not doll.alive() or not doll.brain.shell_intact:
+			continue
+		var d := absf(doll.position.x - player.global_position.x)
+		if d < best_d and absf(doll.position.y - player.global_position.y) < 150.0:
+			best = doll
+			best_d = d
+	if best == null:
+		return
+	hud.show_hint(shell_hint_text(best.shell_progress, _touch_enabled()), now, 250.0)
+
+
+## 夜殼提示的字：還沒照時教按鍵，照的時候顯示進度（百分比），純計算給測試用
+static func shell_hint_text(progress: float, touch: bool) -> String:
+	var key := "按住「舉燈」" if touch else "按住 V 舉燈"
+	if progress <= 0.0:
+		return "藍色的夜殼擋住攻擊　・　%s照它" % key
+	# 用字顯示百分比（不畫方塊之類的程式幾何圖形，美術硬性規定）；殼本身也會越照越亮
+	return "照亮夜殼　%d%%　撐住別放開" % clampi(int(round(progress * 100.0)), 1, 100)
 
 
 func _update_moths(delta_ms: float) -> void:
@@ -1360,7 +1418,10 @@ func _update_boss(delta_ms: float) -> void:
 		arena_locked = true
 		level.lock_arena(true)
 		boss.awaken(now)
-		hud.say(Night.BOSS_LINES.intro, now)
+		# 開場白只在第一次進頭目區說（試玩回報 #11：每次重來都重播，又蓋住地面）
+		if not boss_intro_said:
+			boss_intro_said = true
+			hud.say(Night.BOSS_LINES.intro, now)
 	if boss.brain.mode == "dormant":
 		return
 	if boss.brain.shell_intact:
@@ -1827,6 +1888,9 @@ func _respawn_now() -> void:
 	camera.position_smoothing_enabled = false
 	hud.lantern_out = true
 	death_trace.respawns += 1
+	if not death_tip_shown:
+		death_tip_shown = true
+		hud.show_hint(DEATH_TIP, now, 5000.0)
 
 
 ## 平移結束（競技場已經不在畫面裡）：把倒下時那一隻頭目換成新的、沉睡的

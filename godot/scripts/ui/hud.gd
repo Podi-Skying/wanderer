@@ -6,6 +6,10 @@ extends CanvasLayer
 signal gear_pressed
 
 var health_ratio := 1.0
+## 暫停鈕下面的小字「M 地圖」（試玩回報 #5：地圖其實有，但畫面上沒提示）；空字串不畫，觸控模式不畫
+var map_hint := ""
+const MAP_HINT_BASELINE := 90.0
+const MAP_HINT_SIZE := 14
 var energy_ratio := 1.0
 ## 星辰被動的集氣（-1 = 還沒有群組，不畫）
 var star_ratio := -1.0
@@ -296,6 +300,9 @@ func _draw_gear(c: Control, font: Font) -> void:
 		return
 	var look := gear_look()
 	var r := MenuFlow.GEAR_RECT
+	if map_hint != "" and not touch_mode:
+		c.draw_string(font, Vector2(MenuFlow.GEAR_HIT.position.x, MAP_HINT_BASELINE), map_hint, HORIZONTAL_ALIGNMENT_CENTER,
+			MenuFlow.GEAR_HIT.size.x, MAP_HINT_SIZE, Color(0.95, 0.9, 0.78, 0.7 * look.alpha))
 	var s: float = look.scale
 	var dest := Rect2(r.get_center() - r.size * s / 2.0, r.size * s)
 	var tint := Color(look.bright, look.bright, look.bright, look.alpha)

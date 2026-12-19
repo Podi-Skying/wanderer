@@ -230,6 +230,7 @@ func is_open() -> bool:
 func open(d: Dialogue, now: float, hero: Rect2 = Rect2()) -> void:
 	hero_rect = hero
 	dialogue = d
+	dialogue.echo_choices = true
 	dialogue.start()
 	selected = 0
 	opened_at = now
