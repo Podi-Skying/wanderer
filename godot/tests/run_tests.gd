@@ -127,6 +127,7 @@ func _init() -> void:
 	_run("網址參數：?city&night=3 換成 --city、--night=3，壞參數不理", _test_web_query_args)
 	_run("試玩回報修正（12/19）：夜殼教學、選項回顯、地圖記號與提示、E 先點燈、頭目開場白一次、第三夜頭目第一階段預備較長", _test_playtest_fixes)
 	_run("暫停選單、地圖掛在 CanvasLayer 底下也要有整個畫面的大小（不然滑鼠點不到）", _test_overlay_screens_fill_viewport)
+	_run("對話要玩家按 E 才開始（有 NPC 站位的）；沒有站位的旁白式對話走到就開", _test_talk_by_e)
 	_run("第三夜進城接線：--city 才進城、地形換 CityNightLevel、危險區和機關走 RoomView、頭目倒下開頭目門、自動試玩走停靠點、CITY_TRACE 驗收", _test_city_night_wiring)
 	print("")
 	print("通過 %d 項，失敗 %d 項" % [passes, failures])
@@ -5108,3 +5109,16 @@ func _test_overlay_screens_fill_viewport() -> void:
 	menu.setup_pause("第三夜・沉沙門", 2, -1.0)
 	check(Rect2(Vector2.ZERO, menu.size).has_point(MenuScreen.root_row_center("pause", 1)), "選單的列在可點範圍內")
 	menu.free()
+
+
+
+func _test_talk_by_e() -> void:
+	var MainScript: GDScript = load("res://scripts/main.gd")
+	var spot := {"x": 400.0, "npc_x": 520.0, "half_w": 30.0}
+	check(not MainScript.talk_starts(450.0, 408.0, spot, false), "走進 NPC 站位範圍、沒按 E：不開始")
+	check(not MainScript.talk_starts(900.0, 408.0, spot, false), "走過 NPC：不開始")
+	check(MainScript.talk_starts(450.0, 408.0, spot, true), "在 NPC 前按 E：開始")
+	check(not MainScript.talk_starts(100.0, 408.0, spot, true), "離太遠按 E：不開始")
+	check(MainScript.talk_starts(500.0, 408.0, {}, false), "沒有站位的旁白式對話：走到就開")
+	check(not MainScript.talk_starts(300.0, 408.0, {}, false), "還沒走到：不開")
+	check(MainScript.TALK_HINT == "E 對話", "靠近 NPC 提示「E 對話」")
