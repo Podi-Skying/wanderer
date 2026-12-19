@@ -129,6 +129,7 @@ func _init() -> void:
 	_run("暫停選單、地圖掛在 CanvasLayer 底下也要有整個畫面的大小（不然滑鼠點不到）", _test_overlay_screens_fill_viewport)
 	_run("對話要玩家按 E 才開始（有 NPC 站位的）；沒有站位的旁白式對話走到就開", _test_talk_by_e)
 	_run("第三夜預設進城（Kai 12/18）：沒加參數就進城、--line 和量直線座標的檢查走直線、其他夜晚照舊；直線版舊存檔的燈臺換到城裡同一盞", _test_city_night_default)
+	_run("頭目門（Kai 12/19）：打完不停住、門開了才能進、最後一夜沒有門、走到最左邊回上一夜、第一夜回不去、打完的夜晚頭目不主動打、提示字", _test_boss_door)
 	_run("第三夜進城接線：--city 才進城、地形換 CityNightLevel、危險區和機關走 RoomView、頭目倒下開頭目門、自動試玩走停靠點、CITY_TRACE 驗收", _test_city_night_wiring)
 	print("")
 	print("通過 %d 項，失敗 %d 項" % [passes, failures])
@@ -5160,3 +5161,37 @@ func _test_city_night_default() -> void:
 	check(main_src.contains("CityNight.checkpoint_x(SaveGame.last_checkpoint) if city"), "讀檔的燈臺走 checkpoint_x")
 	Night.load_night(2)
 	CityNight.active = false
+
+
+func _test_boss_door() -> void:
+	var MainScript: GDScript = load("res://scripts/main.gd")
+	var n := Night.count()
+	check(not MainScript.door_open(0, n, false, false), "還沒打完：門不開")
+	check(MainScript.door_open(0, n, true, false), "這一場剛打完：門開")
+	check(MainScript.door_open(2, n, false, true), "以前打完、走回來：門開")
+	check(not MainScript.door_open(n - 1, n, true, true), "最後一夜：沒有下一夜的門")
+	check(MainScript.at_door(1000.0, 1000.0 + MainScript.DOOR_REACH) and not MainScript.at_door(1000.0, 1000.0 + MainScript.DOOR_REACH + 1.0), "門前左右 DOOR_REACH")
+	check(MainScript.wants_back(1, 55.0, 160.0, true), "第二夜最左邊按左：回第一夜（城裡左牆擋在 55 也算）")
+	check(not MainScript.wants_back(0, 55.0, 160.0, true), "第一夜沒有上一夜")
+	check(not MainScript.wants_back(1, 55.0, 160.0, false), "沒按左不回去")
+	check(not MainScript.wants_back(1, 160.0, 160.0, true), "站在起點按左不會馬上回去")
+	check(String(MainScript.door_hint_text(1, false)).begins_with("E 進門") and String(MainScript.door_hint_text(1, false)).contains(String(Night.all[1].area)), "鍵盤提示：E 進門＋下一夜地名")
+	check(String(MainScript.door_hint_text(1, true)).contains("進門"), "觸控提示")
+	check(String(MainScript.back_hint_text(0)).contains(String(Night.all[0].area)), "回上一夜提示有地名")
+	# 每一夜（直線版）的門都在世界裡、在頭目右邊、在競技場左牆右邊
+	for i in n - 1:
+		Night.load_night(i)
+		var gx: float = MainScript.door_x()
+		check(gx > Night.BOSS_X and gx > Night.ARENA_LEFT and gx < Night.WIDTH - 20.0, "第 %d 夜的門在頭目右邊、世界裡（%d）" % [i + 1, int(gx)])
+		for stand in Night.LAMP_STANDS:
+			check(absf(float(stand.x) - gx) > MainScript.DOOR_REACH + 70.0, "第 %d 夜：門前按 E 不會同時點到燈臺" % (i + 1))
+	Night.load_night(0)
+	# 打完的夜晚：Story 旗標 → 頭目和平
+	Story.reset()
+	check(not MainScript.night_cleared_flag(0), "沒旗標：沒打完")
+	Story.set_flag(BossOutro.done_flag(0))
+	check(MainScript.night_cleared_flag(0), "night_01_done：打完了")
+	Story.reset()
+	# 舊的「按 Space 前往下一夜」提示已經拿掉
+	var src := FileAccess.get_file_as_string("res://scripts/main.gd")
+	check(not src.contains("前往%s「%s」"), "不再顯示按 Space 前往下一夜")

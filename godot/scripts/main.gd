@@ -160,6 +160,21 @@ var finale_done := false
 ## CityNight、CityNightLevel、RoomView）。--line 強制走直線版，--city 強制進城
 const CITY_ARG := "--city"
 const LINE_ARG := "--line"
+## 頭目門（Kai 12/19）：打倒頭目後不停住，白貓自己走到頭目身後的門按 E 進下一夜（城裡的頭目門直接走過去）；
+## 走到一夜最左邊會回到上一夜，出現在上一夜的門前。回到打完的夜晚，頭目復活但不主動打，白貓先打牠才開戰
+static var arrive_from_next := false
+var boss_peaceful := false
+var rematch := false
+var travel_started := false
+var door_hint_at := -100000.0
+const DOOR_REACH := 70.0
+## 回上一夜：起點左邊這麼遠以內、按著左（城裡最左邊有牆，走不到 x_min）
+const BACK_EDGE := 90.0
+const BACK_HINT_REACH := 140.0
+## 開發用 --door-check（配 --night=N）：第 N 夜打完 → 進門到下一夜 → 走回第 N 夜門前 → 打頭目才開戰，印 DOOR_TRACE
+const DOOR_CHECK_ARG := "--door-check"
+var door_check := false
+static var door_trace := {"stage": 0, "went": [], "back_x": -1.0, "peaceful": false, "woke": false}
 var city_arg := false
 var line_arg := false
 var city := false
@@ -271,6 +286,8 @@ func _ready() -> void:
 			city_arg = true
 		elif arg == LINE_ARG:
 			line_arg = true
+		elif arg == DOOR_CHECK_ARG:
+			door_check = true
 	GameSettings.ensure_loaded()
 	sfx = Sfx.new()
 	add_child(sfx)
@@ -347,6 +364,13 @@ func _ready() -> void:
 	var plan := BossOutro.resume_plan(Night.index) if resumed else {"outro": false}
 	if plan.outro:
 		player.position.x = float(plan.x)
+	# 打完的夜晚：頭目在，但不主動打（Kai 12/19）
+	boss_peaceful = night_cleared_flag(Night.index) and not plan.outro
+	if arrive_from_next:
+		# 從下一夜走回來：站在這一夜的門前、面朝左
+		arrive_from_next = false
+		player.position.x = door_x() - DOOR_REACH - 10.0
+		player.facing = -1
 	player.health = Sins.max_health()
 	add_child(player)
 	# 光環後半圈在骨架後面（主角的第一個子節點），前半圈在骨架前面（最後一個）
@@ -434,6 +458,11 @@ func _ready() -> void:
 	add_child(touch_controls)
 	touch_controls.confirm_requested.connect(dialogue_box.press_confirm)
 	_spawn_cast()
+	if boss_peaceful:
+		# 打完的夜晚：門一直開著（石門亮、城裡的頭目門開）
+		level.gate_lit_at = 0.0
+		if city:
+			city_flags["boss_down"] = true
 	if plan.outro:
 		_resume_outro()
 
@@ -602,7 +631,11 @@ func _physics_process(delta: float) -> void:
 		smoke_frames -= 1
 		# 上一格遊戲世界裡（主角爪擊、星火、舉燈）夜殼有沒有長出來或碎掉
 		_trace_shell(smoke_total - smoke_frames - 1, "遊戲")
-		_autopilot(smoke_total - smoke_frames)
+		if door_check:
+			if _door_check_step(smoke_total - smoke_frames):
+				return
+		else:
+			_autopilot(smoke_total - smoke_frames)
 		_trace_shell(smoke_total - smoke_frames, "自動試玩")
 		pc_frame = smoke_total - smoke_frames
 		_pause_check_trigger(pc_frame)
@@ -639,7 +672,7 @@ func _physics_process(delta: float) -> void:
 		hud.tick(now)
 		level.tick_time(now)
 		return
-	if finished:
+	if finished and Night.index >= Night.count() - 1:
 		hud.tick(now)
 		level.tick_time(now)
 		# 結局字幕跑完才接受重新開始，免得連按攻擊的人一打倒頭目就被重開
@@ -697,6 +730,7 @@ func _update_world(delta_ms: float) -> void:
 			_check_triggers(p.x)
 	_update_talk_pending()
 	_check_lamps(p, locked)
+	_check_doors(p, locked)
 	_check_thorns(p)
 	_update_traversal(delta_ms)
 	_update_enemies(delta_ms)
@@ -1442,7 +1476,7 @@ func _update_moths(delta_ms: float) -> void:
 
 func _update_boss(delta_ms: float) -> void:
 	# 城市：頭目區下面還有暗渠（G19），要站在地面那一層才算進頭目區
-	if not arena_locked and boss.brain.mode == "dormant" and player.global_position.x > Night.ARENA_GATE_X \
+	if not arena_locked and not boss_peaceful and boss.brain.mode == "dormant" and player.global_position.x > Night.ARENA_GATE_X \
 			and (not city or absf(player.global_position.y - G) < CityNight.SAME_FLOOR):
 		arena_locked = true
 		level.lock_arena(true)
@@ -1511,6 +1545,7 @@ func _on_hit_window(step: int) -> void:
 			landed = true
 			killed = killed or not moth.alive()
 	_strike_npcs(box)
+	_provoke_boss(box)
 	if boss.active() and boss.hurt_box().intersects(box):
 		var result := boss.take_hit(damage, now)
 		if result.dealt > 0:
@@ -1621,6 +1656,8 @@ func _update_starfires(delta_ms: float) -> void:
 				hit = true
 		if not hit and _strike_npcs(box):
 			hit = true
+		if not hit:
+			_provoke_boss(box)
 		if not hit and boss.active() and boss.hurt_box().intersects(box):
 			if boss.take_hit(Tuning.FEEL.starfire_damage, now).dealt > 0:
 				_spark(box, boss.hurt_box(), "starfire")
@@ -1797,7 +1834,9 @@ func _on_boss_phase(phase: int) -> void:
 func _on_boss_defeated() -> void:
 	# 倒下當下就存勝利：崩落動畫和結尾對話途中關掉遊戲也不會丟掉（任務 #14）
 	sfx.play("bossDown")
-	BossOutro.save_victory(Night.index, Night.count())
+	# 回頭再打一次（rematch）不存檔：存檔照舊停在玩家走到的最遠那一夜
+	if not rematch:
+		BossOutro.save_victory(Night.index, Night.count())
 	# 城市：頭目倒下，頭目門的旗標打開（RoomView 下一格開門，往 G14 的出口能走）
 	if city:
 		city_flags["boss_down"] = true
@@ -1818,6 +1857,10 @@ func _on_boss_fall_impact(hitstop_ms: float, px: float, ms: float) -> void:
 
 
 func _after_boss_fall() -> void:
+	if rematch:
+		# 回頭再打一次：結尾對話和結算上次已經走過，不再重播；門照樣能走
+		hud.say(["%s又倒下了。門還開著。" % String(Night.def.boss.def.name)], now)
+		return
 	var talk := BossOutro.outro_talk(story)
 	if talk != "" and not finale_done:
 		# 打倒守門的守像後，先面對這一夜的核心選擇，再結算（選擇旗標和人格分數在選的時候才寫入，結算時存檔）
@@ -1842,9 +1885,8 @@ func _finish_night() -> void:
 	# 結尾走完：記下本夜完成、存成下一夜（含剛剛的選擇旗標、人格分數）
 	BossOutro.save_finished(Night.index, Night.count())
 	if Night.index < Night.count() - 1:
-		var next: Dictionary = Night.all[Night.index + 1]
-		var next_prompt := "點右下「繼續」" if _touch_enabled() else "按 Space"
-		hud.show_center("%s　完\n\n%s前往%s「%s」" % [Night.def.ordinal, next_prompt, next.ordinal, next.area])
+		# 不停住、不按 Space：白貓自己走進頭目身後的門（Kai 12/19）
+		hud.show_banner("%s　完" % Night.def.ordinal, now, 3000.0)
 	else:
 		var title_prompt := "點右下「繼續」回到標題" if _touch_enabled() else "按 Space 回到標題"
 		hud.show_center("%s　完\n\n千夜旅人走完了七夜　・　%s" % [Night.def.ordinal, title_prompt])
@@ -3105,3 +3147,150 @@ func _talk_check_shot(frame: int) -> void:
 		if image != null:
 			image.save_png("%s/fx_talk_%s.png" % [shot_dir, talk_cur])
 			image.save_png("%s/f_%04d.png" % [shot_dir, frame])
+
+
+## ---- 頭目門（Kai 12/19） ----
+
+## 這一夜結尾已經走完（Story 旗標 night_NN_done）
+static func night_cleared_flag(index: int) -> bool:
+	return bool(Story.flag(BossOutro.done_flag(index)))
+
+
+## 門的 x：直線版是頭目身後那扇門的門縫（畫面右緣切不到的位置）；城裡是頭目門
+static func door_x() -> float:
+	if CityNight.active:
+		return Night.STONE_GATE_X
+	return NightLevel.gate_center_x(Night.STONE_GATE_X, Night.WIDTH)
+
+
+## 純邏輯：門開了沒（本夜打完；最後一夜沒有下一夜）
+static func door_open(index: int, count: int, finished_now: bool, cleared_before: bool) -> bool:
+	return index < count - 1 and (finished_now or cleared_before)
+
+
+## 純邏輯：站在門前（左右 DOOR_REACH 內）
+static func at_door(x: float, gate_x: float) -> bool:
+	return absf(x - gate_x) <= DOOR_REACH
+
+
+## 純邏輯：走到一夜最左邊（起點左邊 BACK_EDGE 以內）、還按著左：回上一夜（第一夜沒有上一夜）
+static func wants_back(index: int, x: float, start_x: float, pressing_left: bool) -> bool:
+	return index > 0 and pressing_left and x <= start_x - BACK_EDGE
+
+
+static func door_hint_text(next_index: int, touch: bool) -> String:
+	var n: Dictionary = Night.all[next_index]
+	return ("互動　・　進門　%s「%s」" if touch else "E 進門　→　%s「%s」") % [n.ordinal, n.area]
+
+
+static func back_hint_text(prev_index: int) -> String:
+	var n: Dictionary = Night.all[prev_index]
+	return "←　回到%s「%s」" % [n.ordinal, n.area]
+
+
+func _check_doors(p: Vector2, locked: bool) -> void:
+	if travel_started or arena_locked or player.dying:
+		return
+	var cleared := door_open(Night.index, Night.count(), finished, night_cleared_flag(Night.index))
+	if cleared:
+		var in_g14 := city and room_id == "G14"
+		if at_door(p.x, door_x()) and absf(p.y - G) < 40.0:
+			door_hint_at = now
+			hud.show_hint(door_hint_text(Night.index + 1, _touch_enabled()), now, 300.0)
+			if player.is_on_floor() and not locked and Input.is_action_just_pressed("interact"):
+				_travel(1)
+				return
+		elif in_g14:
+			# 城裡的頭目門是真的門洞：走過去就到下一夜
+			_travel(1)
+			return
+	if Night.index > 0 and p.x <= Night.HERO_START_X - BACK_EDGE + BACK_HINT_REACH and absf(p.y - G) < 40.0 \
+			and (not city or room_id == String(city_map.start.room)):
+		hud.show_hint(back_hint_text(Night.index - 1), now, 300.0)
+		if wants_back(Night.index, p.x, Night.HERO_START_X, Input.is_action_pressed("move_left")):
+			_travel(-1)
+
+
+## 換夜：往右進門到下一夜的起點；往左回上一夜的門前。自動試玩不換（換場景會重開試玩計數）
+func _travel(dir: int) -> void:
+	if smoke_frames >= 0 and not door_check:
+		return
+	if door_check:
+		door_trace.went.append("%d→%d" % [Night.index + 1, Night.index + 1 + dir])
+		door_trace.stage = int(door_trace.stage) + 1
+	travel_started = true
+	sfx.play("lamp")
+	arrive_from_next = dir < 0
+	MenuFlow.from_title = true
+	Night.load_night(Night.index + dir)
+	get_tree().reload_current_scene()
+
+
+## 打完的夜晚頭目不主動打：白貓先打到牠（爪擊或星火）才醒來開戰（Kai 12/19）
+func _provoke_boss(box: Rect2) -> void:
+	if not boss_peaceful or boss.brain.mode != "dormant" or not boss.hurt_box().intersects(box):
+		return
+	boss_peaceful = false
+	rematch = true
+	arena_locked = true
+	level.lock_arena(true)
+	boss.awaken(now)
+	hud.show_banner("%s醒了過來" % String(Night.def.boss.def.name), now, 1800.0)
+
+
+## --door-check 每一格；回傳 true 表示已經印完結果要結束
+func _door_check_step(frame: int) -> bool:
+	var tr := door_trace
+	if int(tr.stage) == 0:
+		# 第 N 夜：當作打完了，站到門前按 E
+		if frame == 5:
+			# 頭目已倒（不跑崩落演出）、結尾走完
+			boss.mark_gone()
+			finished = true
+			Story.set_flag(BossOutro.done_flag(Night.index))
+			player.global_position = Vector2(door_x(), G - 4.0)
+		elif frame == 29:
+			_door_shot("door_hint")
+		elif frame == 30:
+			Input.action_press("interact")
+		elif frame == 31:
+			Input.action_release("interact")
+	elif int(tr.stage) == 1:
+		# 下一夜：走到最左邊按住左
+		if dialogue_box.is_open():
+			dialogue_box.press_confirm()
+		elif frame >= 5:
+			if frame == 5 or player.global_position.x > player.x_min + 40.0:
+				player.global_position = Vector2(player.x_min + 1.0, G - 4.0)
+			Input.action_press("move_left")
+		if frame == 600:
+			print("DOOR_TRACE bad stuck in stage 1 ", tr, " x ", player.global_position, " room ", room_id)
+			get_tree().quit(1)
+			return true
+	elif int(tr.stage) == 2:
+		Input.action_release("move_left")
+		if frame == 5:
+			tr.back_x = player.global_position.x
+			tr.peaceful = boss_peaceful and boss.brain.mode == "dormant"
+			# 走進頭目區也不開戰
+			player.global_position = Vector2(Night.BOSS_X - 120.0, G - 4.0)
+		elif frame == 39:
+			_door_shot("door_back_peaceful")
+		elif frame == 40:
+			tr.peaceful = bool(tr.peaceful) and not arena_locked and boss.brain.mode == "dormant"
+			_provoke_boss(boss.hurt_box())
+			tr.woke = rematch and arena_locked and boss.brain.mode != "dormant"
+		elif frame == 60:
+			var ok := Array(tr.went) == ["%d→%d" % [Night.index + 1, Night.index + 2], "%d→%d" % [Night.index + 2, Night.index + 1]] and absf(float(tr.back_x) - (door_x() - DOOR_REACH - 10.0)) < 30.0 \
+				and bool(tr.peaceful) and bool(tr.woke)
+			print("DOOR_TRACE ", "ok" if ok else "bad", " ", tr)
+			print("SMOKE_OK door-check night ", Night.index + 1)
+			get_tree().quit(0)
+			return true
+	return false
+
+
+func _door_shot(shot_name: String) -> void:
+	if shot_dir == "" or DisplayServer.get_name() == "headless":
+		return
+	get_viewport().get_texture().get_image().save_jpg("%s/%s.jpg" % [shot_dir, shot_name], 0.85)
