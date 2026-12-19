@@ -64,7 +64,10 @@ const ABILITY_STAND_INS := {
 }
 ## 能力圓章：26×26，從燈火條左端 +10 起每 30 一個，中心 y（Sprint 3 第三輪：整組框底從 97 變 71，圓章從 116 上移到 100）
 const ABILITY_SIZE := 26.0
-const ABILITY_STEP := 30.0
+const ABILITY_STEP := 38.0
+## 圓章下面標能力名稱（Kai 12/19：先用字，不等美術出小標籤圖）；兩個字 13 號約 26 寬，間隔 38 留 12
+const ABILITY_LABEL_SIZE := 13
+const ABILITY_LABEL_DY := 15.0
 const ABILITY_Y := 100.0
 ## 暫代圓章的比例（以圓章寬為 1）：外環內緣半徑 0.40（ability 圖 96 像素裡約 38.5）、
 ## 圓心美術的正方形半寬 0.42（比內緣大一點，四角由圓形遮掉，不會看到方形的邊）
@@ -398,6 +401,16 @@ static func ability_badges_for(ids: Array) -> Array:
 	return out
 
 
+## 圓章下的名字（霧行、紙鳶…），沒登記的能力不標
+static func ability_label(id: String) -> String:
+	return String((Journey.ABILITIES.get(id, {}) as Dictionary).get("name", ""))
+
+
+## 名字的基線起點：寬 ABILITY_STEP、以圓章為中心，圓章下緣再往下 ABILITY_LABEL_DY
+static func ability_label_pos(badge: Rect2) -> Vector2:
+	return Vector2(badge.get_center().x - ABILITY_STEP / 2.0, badge.end.y + ABILITY_LABEL_DY)
+
+
 ## 這一格 HUD 要畫的能力圓章（照 abilities，main.gd 每格設成 Journey.abilities）
 func ability_badges() -> Array:
 	return ability_badges_for(abilities)
@@ -563,7 +576,7 @@ func _draw_bars() -> void:
 	_draw_backings(c)
 	# 對話框在上方時面板會經過左上角，生命和燈火先收起來（對話時世界暫停，血量不會變）
 	if vitals_shown():
-		_draw_vitals(c)
+		_draw_vitals(c, font)
 	if not dialogue_open:
 		_draw_skills(c, font)
 	if boss_ratio >= 0.0:
@@ -784,7 +797,7 @@ static func medallion_lit(energy: float, out: bool) -> float:
 	return PlayerDeath.MEDALLION_OUT if out else 0.55 + 0.45 * clampf(energy, 0.0, 1.0)
 
 
-func _draw_vitals(c: Control) -> void:
+func _draw_vitals(c: Control, font: Font) -> void:
 	var center := MEDALLION_CENTER
 	var flicker := 0.9 + 0.1 * sin(_now / 130.0)
 	if ui.has("medallion"):
@@ -819,6 +832,11 @@ func _draw_vitals(c: Control) -> void:
 		var key := "ability_" + String(badge.id)
 		if badge.kind == "icon" and ui.has(key):
 			c.draw_texture_rect(ui[key], badge.dest, false)
+		var nm := ability_label(String(badge.id))
+		if nm != "":
+			var lp := ability_label_pos(badge.dest)
+			c.draw_string_outline(font, lp, nm, HORIZONTAL_ALIGNMENT_CENTER, ABILITY_STEP, ABILITY_LABEL_SIZE, SKILL_TEXT_OUTLINE, SKILL_TEXT_OUTLINE_COLOR)
+			c.draw_string(font, lp, nm, HORIZONTAL_ALIGNMENT_CENTER, ABILITY_STEP, ABILITY_LABEL_SIZE, Color(0.95, 0.9, 0.78, 0.95))
 
 
 ## 徽章燈光：star_spark 星芒中心的一塊（hot_spot）縮小畫在燈籠上（純計算，測試用）
