@@ -139,6 +139,11 @@ static func draw_highlight(c: CanvasItem, center: Vector2, width: float, k: floa
 	c.draw_texture_rect_region(t, Rect2(dest.end.x - el, dest.position.y, el, h), Rect2(w - edge, 0, edge, 122), col)
 
 
+## 高亮條要多寬才不會讓兩端的菱形蓋到字：字寬＋兩端花邊（HIGHLIGHT_EDGE × k）＋留白（Kai 12/19：圖庫選取框蓋到名字）
+static func highlight_width(text_w: float, k: float, pad: float = 16.0) -> float:
+	return text_w + 2.0 * HIGHLIGHT_EDGE * k + pad
+
+
 ## 高亮條中間段要貼幾段、每段多寬（純計算，測試用）：段數 = ceil(中段寬 ÷ 原圖中段寬)，每段一樣寬
 static func highlight_mid_pieces(mid_w: float, src_mid_w: float) -> Array:
 	if mid_w <= 0.0:

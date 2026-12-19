@@ -436,9 +436,10 @@ func _draw_list() -> void:
 	for i in gs.size():
 		var on := i == group_i
 		var c := group_tab_center(i, gs.size())
+		var label := String(GalleryData.GROUP_LABELS[gs[i]])
 		if on:
-			MenuArt.draw_highlight(self, c, GROUP_TAB_W, 0.45)
-		MenuArt.text(self, c, String(GalleryData.GROUP_LABELS[gs[i]]), 22, ON if on else PALE, 0, 0 if on else OUTLINE)
+			MenuArt.draw_highlight(self, c, maxf(GROUP_TAB_W, MenuArt.highlight_width(_text_w(label, 22), 0.45)), 0.45)
+		MenuArt.text(self, c, label, 22, ON if on else PALE, 0, 0 if on else OUTLINE)
 	var cs := cards()
 	for i in cs.size():
 		var r := card_rect(i)
@@ -446,15 +447,35 @@ func _draw_list() -> void:
 		var t := _texture(GalleryData.sheet_path(cs[i], "keyart"))
 		if t != null:
 			var k := 1.0 if on else 0.7
-			draw_texture_rect(t, GalleryData.fit_rect(t.get_size(), Rect2(r.position, Vector2(CARD.x, CARD.x))), false, Color(k, k, k))
+			draw_texture_rect(t, card_image_rect(t.get_size(), r), false, Color(k, k, k))
 		var name_at := r.position + Vector2(CARD.x / 2.0, CARD.x + 22.0)
+		var nm := _short_name(cs[i])
 		if on:
-			MenuArt.draw_highlight(self, name_at, CARD.x + 16.0, 0.42)
-		MenuArt.text(self, name_at, _short_name(cs[i]), 20, ON if on else PALE, 0, 0 if on else OUTLINE)
+			MenuArt.draw_highlight(self, name_at, name_highlight_w(_text_w(nm, 20)), NAME_HIGHLIGHT_K)
+		MenuArt.text(self, name_at, nm, 20, ON if on else PALE, 0, 0 if on else OUTLINE)
 	if list.is_empty():
 		MenuArt.text(self, Vector2(640, 360), "還沒有角色資料。", 22, PALE, 0, OUTLINE)
 	_draw_back()
 	_draw_hint("方向鍵 選擇　Q／E 分類　Enter 查看　Esc 返回", "十字鍵 選擇　LB／RB 分類　A 查看　B 返回")
+
+
+## 格子裡的主視覺：等比例縮進正方形，貼正方形的下緣（橫圖不會浮在上面、和名字中間空一大塊）
+static func card_image_rect(img: Vector2, card: Rect2) -> Rect2:
+	var f := GalleryData.fit_rect(img, Rect2(card.position, Vector2(CARD.x, CARD.x)))
+	return Rect2(f.position.x, card.position.y + CARD.x - f.size.y, f.size.x, f.size.y)
+
+
+## 名字的選取條：寬到兩端菱形不蓋字，但不超過一格加間隔（不碰隔壁的名字）
+const NAME_HIGHLIGHT_K := 0.36
+
+
+static func name_highlight_w(text_w: float) -> float:
+	return clampf(MenuArt.highlight_width(text_w, NAME_HIGHLIGHT_K), CARD.x + 16.0, CARD.x + CARD_GAP + 30.0)
+
+
+func _text_w(text: String, size: int) -> float:
+	var f := MenuArt.font()
+	return f.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x if f != null else text.length() * size
 
 
 ## 格子下的名字：「星穹書使・瑟蕾雅」這種有稱號的只放「・」後面的名字

@@ -135,6 +135,7 @@ func _init() -> void:
 	_run("頭目門（Kai 12/19）：打完不停住、門開了才能進、最後一夜沒有門、走到最左邊回上一夜、第一夜回不去、打完的夜晚頭目不主動打、提示字", _test_boss_door)
 	_run("技能欄（apple-design 12/19）：按鍵字不被畫面底切、小字描邊、按下那格立刻縮小提亮", _test_skill_bar_feel)
 	_run("設定頁（apple-design 12/19）：操作分頁有欄名、換分頁鍵看得清楚", _test_settings_legibility)
+	_run("角色圖庫（Kai 12/19）：選取條兩端不蓋名字、不碰隔壁、主視覺貼格子下緣", _test_gallery_name_highlight)
 	_run("第三夜進城接線：--city 才進城、地形換 CityNightLevel、危險區和機關走 RoomView、頭目倒下開頭目門、自動試玩走停靠點、CITY_TRACE 驗收", _test_city_night_wiring)
 	print("")
 	print("通過 %d 項，失敗 %d 項" % [passes, failures])
@@ -5412,6 +5413,24 @@ func _test_settings_legibility() -> void:
 	check(MenuScreen.TAB_KEY_SIZE >= 18 and MenuScreen.TAB_KEY_ALPHA >= 0.85, "Q／E 換分頁鍵夠大夠亮")
 	var src := FileAccess.get_file_as_string("res://scripts/ui/menu_screen.gd")
 	check(src.count("_draw_control_header(") == 3, "設定頁和暫停操作說明共用同一個欄名函式")
+
+
+func _test_gallery_name_highlight() -> void:
+	var k := GalleryScreen.NAME_HIGHLIGHT_K
+	var edge := MenuArt.HIGHLIGHT_EDGE * k
+	for n: int in [3, 4, 5]:
+		var tw := 20.0 * n
+		var w := GalleryScreen.name_highlight_w(tw)
+		check(w - edge * 2.0 >= tw, "%d 字名字在選取條中段裡（中段 %s ≥ 字 %s）" % [n, w - edge * 2.0, tw])
+		var neighbor_text_left := GalleryScreen.CARD.x + GalleryScreen.CARD_GAP - tw / 2.0
+		check(w / 2.0 <= neighbor_text_left, "%d 字選取條不碰隔壁的名字" % n)
+	check(MenuArt.highlight_width(60.0, 0.45) - 2.0 * MenuArt.HIGHLIGHT_EDGE * 0.45 > 60.0, "分類頁籤的選取條也讓出兩端")
+	var card := GalleryScreen.card_rect(0)
+	var wide := GalleryScreen.card_image_rect(Vector2(1600, 900), card)
+	check(absf(wide.end.y - (card.position.y + GalleryScreen.CARD.x)) < 0.5, "橫圖貼格子下緣")
+	check(absf(wide.get_center().x - (card.position.x + GalleryScreen.CARD.x / 2.0)) < 0.5, "橫圖左右置中")
+	var tall := GalleryScreen.card_image_rect(Vector2(900, 1600), card)
+	check(tall.size.y <= GalleryScreen.CARD.x + 0.01 and tall.position.y >= card.position.y - 0.01, "直圖在正方形裡")
 
 
 func _test_boss_door() -> void:
