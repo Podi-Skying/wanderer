@@ -118,6 +118,7 @@ func _init() -> void:
 	_run("探索記錄、存檔第 3 版：進房記一次、存讀一樣；第 2 版、第 1 版舊檔轉得過來、繼續旅程還在、備份", _test_explore_save_v3)
 	_run("往下穿平台、貼牆判定、地圖畫面排版（不重疊、在框裡）、新檔不用程式畫的幾何圖形、操作說明放得下、字型不缺字", _test_rooms_ui)
 	_run("全城切片資料：城門區 17 間＋鏡市 2 間、資料檢查全過、走得到每一間也都走得回營地（不卡死）、沒有影偶突進只差倉庫和鏡市", _test_city_slice_data)
+	_run("全城地圖檢查器（地圖手法分析模組 1）：沒有回頭路的出口一定標單向、每間房離燈臺不超過 2 間（水道已知例外 G08/G10/G18 等模組 2 清掉）", _test_city_map_checker)
 	_run("全城切片路線：main 走過 19 間、low 走活門那條；每一跳跳得上去、往下的洞至少 240 寬、燈臺和起點離危險區 80 px 以上", _test_city_slice_routes)
 	_run("危險區和機關：深流沙有沙行不算、水有星潛不算、扣 18；機關打開給旗標、條件 a+b、壞資料抓得到；鐵柵站對邊夠近才開；圖的擺法", _test_city_hazards_mechs)
 	_run("打擊感規格（Gemini WO-001）：8 種事件頓幀、主角停多久敵人多停多久、頓幀中按攻擊不丟、震動範圍和取最大值、閃白 ≤ 0.40、擊退距離和微浮空、音效各播一次、手把參數夾住、設定關掉歸零", _test_hit_feel_spec)
@@ -4535,6 +4536,49 @@ func _test_city_slice_data() -> void:
 			if ch.unicode_at(0) >= 0x20 and font != null and not font.has_char(ch.unicode_at(0)):
 				miss[ch] = true
 	check(font != null and miss.is_empty(), "房間名字型缺字：%s" % "".join(miss.keys()))
+
+
+func _test_city_map_checker() -> void:
+	var m := RoomMap.load_file("res://data/rooms/city.json")
+	# 1. 出口沒有對面回來的出口：一定要標單向（kind 以 one_way 開頭），不然玩家會被關在裡面
+	var lonely: Array = []
+	for r in m.rooms:
+		for e in r.exits:
+			var back := m.exit_between(String(e.to), String(r.id))
+			if back.is_empty() and not String(e.get("kind", "")).begins_with("one_way"):
+				lonely.append("%s→%s" % [r.id, e.to])
+	check(lonely.is_empty(), "沒有回頭路又沒標單向的出口：%s" % [lonely])
+	# 2. 每間房到最近的燈臺不超過 MAX 間（照出口連線算，不管能力條件）
+	var max_gap := 2
+	var lamp_rooms: Array = []
+	for r in m.rooms:
+		if not (r.get("lamps", []) as Array).is_empty():
+			lamp_rooms.append(String(r.id))
+	check(not lamp_rooms.is_empty(), "城裡有燈臺")
+	var far: Array = []
+	for r in m.rooms:
+		var dist := {String(r.id): 0}
+		var todo: Array = [String(r.id)]
+		var found := lamp_rooms.has(String(r.id))
+		while not todo.is_empty() and not found:
+			var id: String = todo.pop_front()
+			for e in m.by_id[id].exits:
+				var to := String(e.to)
+				if not dist.has(to) and m.by_id.has(to):
+					dist[to] = int(dist[id]) + 1
+					if lamp_rooms.has(to):
+						found = true
+						break
+					todo.append(to)
+		var d := 0
+		for id in dist:
+			if lamp_rooms.has(String(id)):
+				d = int(dist[id])
+		if not found or d > max_gap:
+			far.append(String(r.id))
+	far.sort()
+	# 已知太遠的房間（地圖手法模組 2 加水道燈臺後這串要清空，同時把這個檢查改成必須為空）
+	check(far == ["G08", "G10", "G18"], "離燈臺超過 %d 間的房間：%s" % [max_gap, far])
 
 
 func _test_city_slice_routes() -> void:
