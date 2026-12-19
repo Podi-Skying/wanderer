@@ -125,6 +125,7 @@ func _init() -> void:
 	_run("第三夜進城資料：6 隻影偶都站在房間的地上、頭目區在 G13 街上、三盞燈有名字、劇情換位置加房間條件、只有城裡的那一間觸發", _test_city_night_cast)
 	_run("滑鼠點技能欄：四格對應 attack／starfire／dash／raise_lantern，點擊區在畫面內、不碰齒輪", _test_mouse_skill_bar)
 	_run("網址參數：?city&night=3 換成 --city、--night=3，壞參數不理", _test_web_query_args)
+	_run("暫停選單、地圖掛在 CanvasLayer 底下也要有整個畫面的大小（不然滑鼠點不到）", _test_overlay_screens_fill_viewport)
 	_run("第三夜進城接線：--city 才進城、地形換 CityNightLevel、危險區和機關走 RoomView、頭目倒下開頭目門、自動試玩走停靠點、CITY_TRACE 驗收", _test_city_night_wiring)
 	print("")
 	print("通過 %d 項，失敗 %d 項" % [passes, failures])
@@ -5039,3 +5040,20 @@ func _test_web_query_args() -> void:
 	check(MainScript.parse_web_query("?night=3&city=1") == ["--night=3", "--city"], "?night=3&city=1")
 	check(MainScript.parse_web_query("") == [], "沒參數")
 	check(MainScript.parse_web_query("?night=9&night=x&smoke-frames=5&foo") == [], "壞參數、測試參數都不理")
+
+
+## Kai 12/19：暫停選單、設定頁、地圖都不能用滑鼠點。原因：掛在 CanvasLayer 底下的 Control 沒有父 Control 可以撐滿，大小是 0。
+## 修正後 _ready 會呼叫 _fit_viewport 把大小設成整個畫面（本機用真的場景點過：暫停選單的列、設定頁分頁和返回、操作說明返回、地圖返回都點得到）
+func _test_overlay_screens_fill_viewport() -> void:
+	check(MenuScreen.fit_size(Vector2(1280, 720)) == Vector2(1280, 720), "有畫面大小就用畫面大小")
+	check(MenuScreen.fit_size(Vector2.ZERO) == Vector2(1280, 720), "沒有畫面大小（無畫面）用專案設定 1280×720")
+	check(MapScreen.fit_size(Vector2.ZERO) == Vector2(1280, 720), "地圖同樣")
+	for path in ["res://scripts/ui/menu_screen.gd", "res://scripts/ui/map_screen.gd"]:
+		var src := FileAccess.get_file_as_string(path)
+		var ready := src.substr(src.find("func _ready()"), 400)
+		check(ready.contains("_fit_viewport()") and not ready.contains("set_anchors_preset"), "%s 的 _ready 把大小設成整個畫面" % path.get_file())
+	var menu := MenuScreen.new()
+	menu.size = Vector2(1280, 720)
+	menu.setup_pause("第三夜・沉沙門", 2, -1.0)
+	check(Rect2(Vector2.ZERO, menu.size).has_point(MenuScreen.root_row_center("pause", 1)), "選單的列在可點範圍內")
+	menu.free()
