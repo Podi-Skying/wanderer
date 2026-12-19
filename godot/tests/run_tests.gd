@@ -136,6 +136,7 @@ func _init() -> void:
 	_run("技能欄（apple-design 12/19）：按鍵字不被畫面底切、小字描邊、按下那格立刻縮小提亮", _test_skill_bar_feel)
 	_run("設定頁（apple-design 12/19）：操作分頁有欄名、換分頁鍵看得清楚", _test_settings_legibility)
 	_run("角色圖庫（Kai 12/19）：選取條兩端不蓋名字、不碰隔壁、主視覺貼格子下緣", _test_gallery_name_highlight)
+	_run("能力圓章標名字（Kai 12/19）：每個圓章下有能力名、名字不互相碰、不碰技能欄和頭目條", _test_ability_labels)
 	_run("第三夜進城接線：--city 才進城、地形換 CityNightLevel、危險區和機關走 RoomView、頭目倒下開頭目門、自動試玩走停靠點、CITY_TRACE 驗收", _test_city_night_wiring)
 	print("")
 	print("通過 %d 項，失敗 %d 項" % [passes, failures])
@@ -5431,6 +5432,28 @@ func _test_gallery_name_highlight() -> void:
 	check(absf(wide.get_center().x - (card.position.x + GalleryScreen.CARD.x / 2.0)) < 0.5, "橫圖左右置中")
 	var tall := GalleryScreen.card_image_rect(Vector2(900, 1600), card)
 	check(tall.size.y <= GalleryScreen.CARD.x + 0.01 and tall.position.y >= card.position.y - 0.01, "直圖在正方形裡")
+
+func _test_ability_labels() -> void:
+	var ids: Array = Journey.ABILITIES.keys()
+	var badges := Hud.ability_badges_for(ids)
+	var font := ThemeDB.fallback_font
+	var f := load("res://assets/fonts/ui-font.ttf") if ResourceLoader.exists("res://assets/fonts/ui-font.ttf") else null
+	if f != null:
+		font = f
+	var prev_end := -1.0
+	for b: Dictionary in badges:
+		var nm := Hud.ability_label(String(b.id))
+		check(nm != "", "%s 有名字" % b.id)
+		var w := font.get_string_size(nm, HORIZONTAL_ALIGNMENT_LEFT, -1, Hud.ABILITY_LABEL_SIZE).x
+		var cx: float = (b.dest as Rect2).get_center().x
+		check(w <= Hud.ABILITY_STEP - 6.0, "%s 名字比間隔窄（%s）" % [nm, w])
+		check(cx - w / 2.0 > prev_end, "%s 名字不碰前一個" % nm)
+		prev_end = cx + w / 2.0
+		var lp := Hud.ability_label_pos(b.dest)
+		check(lp.y - Hud.ABILITY_LABEL_SIZE >= (b.dest as Rect2).end.y - 0.01, "%s 名字在圓章下面" % nm)
+		var r := Rect2(cx - w / 2.0, lp.y - Hud.ABILITY_LABEL_SIZE, w, Hud.ABILITY_LABEL_SIZE * 1.3)
+		check(not r.intersects(Hud.skill_bar_rect()), "%s 名字不碰技能欄" % nm)
+	check(Hud.ability_label("nothing") == "", "沒登記的能力不標")
 
 
 func _test_boss_door() -> void:
