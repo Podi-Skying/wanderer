@@ -45,6 +45,14 @@ var _dragging := false
 var _pressed_on := ""
 var _key_was := {}
 var opened_ms := 0.0
+var marks: Array = []
+## 記號（試玩回報 #5：地圖只有空框）：燈臺用技能欄的「舉燈」圖示縮小（只縮不放大），點亮的暖亮、沒點的灰暗；
+## 頭目用字標「頭目」。都是現有的圖和字，不用程式畫幾何圖形
+const LAMP_ICON := "res://assets/ui/skill_4.webp"
+const MARK_PX := 30.0
+const LAMP_LIT := Color(1.0, 0.92, 0.72, 1.0)
+const LAMP_UNLIT := Color(0.42, 0.42, 0.48, 0.6)
+const BOSS_MARK := "頭目"
 
 
 func _ready() -> void:
@@ -73,8 +81,10 @@ static func fit_size(viewport: Vector2) -> Vector2:
 
 
 ## 打開：哪一張地圖、主角在哪一間、主角的世界座標（seen 傳空的就讀 Explore）
-func open_map(m: RoomMap, current_id: String, pos: Vector2, seen_ids: Array = []) -> void:
+## marks：地圖上的記號 [{"kind": "lamp"／"boss", "pos": 世界座標, "lit": bool}]（只畫在去過的房間裡）
+func open_map(m: RoomMap, current_id: String, pos: Vector2, seen_ids: Array = [], marks_in: Array = []) -> void:
 	map = m
+	marks = marks_in
 	current = current_id
 	player_pos = pos
 	seen = seen_ids if not seen_ids.is_empty() else Explore.seen(m.area)
@@ -253,6 +263,7 @@ func _draw() -> void:
 		if slot != null:
 			for cell in frame_cells(rs[id], slot.get_size(), SLOT_CORNER, SLOT_CORNER * CORNER_K):
 				draw_texture_rect_region(slot, cell.dest, cell.src, tint)
+	_draw_marks(rs)
 	var charm := MenuArt.load_path(CHARM)
 	if charm != null and rs.has(current):
 		var at := world_to_map(map, seen, AREA, zoom, pan, player_pos + Vector2(0.0, -32.0))
@@ -269,3 +280,46 @@ func _draw() -> void:
 		MenuArt.draw_highlight(self, BACK_AT, 220.0, 0.5, 0.35)
 	MenuArt.text(self, BACK_AT, "〈 返回", 22, MenuScreen.PALE, 0, MenuScreen.LABEL_OUTLINE)
 	MenuArt.text(self, Vector2(1100, 650), "Tab、M 關閉　拖曳移動　滾輪縮放", 18, Color(MenuScreen.PALE, 0.8), 1, MenuScreen.TEXT_OUTLINE)
+	_draw_legend()
+
+
+## 只留落在去過的房間裡的記號
+func visible_marks() -> Array:
+	var out: Array = []
+	if map == null:
+		return out
+	for mk in marks:
+		var id := map.room_at(mk.pos)
+		if id != "" and seen.has(id):
+			out.append(mk)
+	return out
+
+
+## 圖例：左下（「〈 返回」上面那一行的左邊，不碰中間的房間名字條）亮燈「已點亮」、灰燈「未點亮」
+const LEGEND_AT := Vector2(180, 596)
+
+
+func _draw_legend() -> void:
+	var lamp := MenuArt.load_path(LAMP_ICON)
+	if lamp == null or visible_marks().filter(func(mk): return mk.kind == "lamp").is_empty():
+		return
+	var x := LEGEND_AT.x
+	for item in [[LAMP_LIT, "已點亮"], [LAMP_UNLIT, "未點亮"]]:
+		var px := minf(22.0, lamp.get_size().x)
+		draw_texture_rect(lamp, Rect2(Vector2(x, LEGEND_AT.y - px / 2.0), Vector2(px, px)), false, item[0])
+		x += px + 6.0
+		MenuArt.text(self, Vector2(x, LEGEND_AT.y), item[1], 18, Color(MenuScreen.PALE, 0.85), -1, MenuScreen.TEXT_OUTLINE)
+		x += MenuArt.text_width(item[1], 18) + 18.0
+
+
+func _draw_marks(rs: Dictionary) -> void:
+	if rs.is_empty():
+		return
+	var lamp := MenuArt.load_path(LAMP_ICON)
+	for mk in visible_marks():
+		var at := world_to_map(map, seen, AREA, zoom, pan, mk.pos + Vector2(0.0, -40.0))
+		if mk.kind == "lamp" and lamp != null:
+			var px := minf(MARK_PX, lamp.get_size().x)
+			draw_texture_rect(lamp, Rect2(at - Vector2(px, px) / 2.0, Vector2(px, px)), false, LAMP_LIT if mk.get("lit", false) else LAMP_UNLIT)
+		elif mk.kind == "boss":
+			MenuArt.text(self, at, BOSS_MARK, 16, MenuScreen.GOLD, 0, MenuScreen.LABEL_OUTLINE)

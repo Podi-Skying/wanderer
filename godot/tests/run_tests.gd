@@ -125,6 +125,7 @@ func _init() -> void:
 	_run("第三夜進城資料：6 隻影偶都站在房間的地上、頭目區在 G13 街上、三盞燈有名字、劇情換位置加房間條件、只有城裡的那一間觸發", _test_city_night_cast)
 	_run("滑鼠點技能欄：四格對應 attack／starfire／dash／raise_lantern，點擊區在畫面內、不碰齒輪", _test_mouse_skill_bar)
 	_run("網址參數：?city&night=3 換成 --city、--night=3，壞參數不理", _test_web_query_args)
+	_run("試玩回報修正（12/19）：夜殼教學、選項回顯、地圖記號與提示、E 先點燈、頭目開場白一次、第三夜頭目第一階段預備較長", _test_playtest_fixes)
 	_run("暫停選單、地圖掛在 CanvasLayer 底下也要有整個畫面的大小（不然滑鼠點不到）", _test_overlay_screens_fill_viewport)
 	_run("第三夜進城接線：--city 才進城、地形換 CityNightLevel、危險區和機關走 RoomView、頭目倒下開頭目門、自動試玩走停靠點、CITY_TRACE 驗收", _test_city_night_wiring)
 	print("")
@@ -2626,6 +2627,10 @@ func _test_dialogue_choice_input() -> void:
 		box.step_with(1000.0 + i * 40.0, idle)
 	check(box.dialogue.node_id == "b", "不按確認就一直等")
 	box.step_with(1300.0, ok)
+	# 試玩回報 #9：選定後先把白貓說的那句顯示出來，再按一次才往下走
+	check(box.dialogue.node().get("text", "") == "丙" and box.dialogue.node().get("speaker", "") == "白貓" and box.dialogue.choices().is_empty(),
+		"按確認選定：先顯示白貓說的「丙」")
+	box.step_with(1700.0, ok)
 	check(box.dialogue.node_id == "c", "按確認才選定、往下走")
 	box.free()
 	# 觸控確認鍵：press_confirm() 只讓下一格算一次確認，之後放開不會連跳
@@ -5040,6 +5045,52 @@ func _test_web_query_args() -> void:
 	check(MainScript.parse_web_query("?night=3&city=1") == ["--night=3", "--city"], "?night=3&city=1")
 	check(MainScript.parse_web_query("") == [], "沒參數")
 	check(MainScript.parse_web_query("?night=9&night=x&smoke-frames=5&foo") == [], "壞參數、測試參數都不理")
+
+
+func _test_playtest_fixes() -> void:
+	var MainScript: GDScript = load("res://scripts/main.gd")
+	# 夜殼教學：沒照時教按鍵，照的時候十格進度
+	check(String(MainScript.shell_hint_text(0.0, false)).contains("按住 V"), "鍵盤：教按住 V")
+	check(String(MainScript.shell_hint_text(0.0, true)).contains("按住「舉燈」"), "觸控：教按住舉燈鈕")
+	check(String(MainScript.shell_hint_text(0.5, false)).contains("50%"), "照一半：50%")
+	check(String(MainScript.shell_hint_text(1.0, false)).contains("100%"), "照滿：100%")
+	check(not String(MainScript.shell_hint_text(0.5, false)).contains("■"), "不用方塊字當進度條")
+	# 選項回顯：對話框裡選完先顯示白貓那句，最後一個選項沒有下一句也要先顯示再結束
+	var talk := {"start": "a", "nodes": {"a": {"speaker": "禾嫂", "text": "要嗎？", "choices": [{"text": "好。", "next": ""}]}}}
+	var d := Dialogue.new("t", talk)
+	d.echo_choices = true
+	d.start()
+	d.choose(0)
+	check(not d.is_done() and d.node().get("text", "") == "好。" and d.node().get("portrait", "") == "cat", "回顯：白貓說「好。」")
+	d.advance()
+	check(d.is_done(), "回顯後再按一次：對話結束")
+	var plain := Dialogue.new("t", talk)
+	plain.start()
+	plain.choose(0)
+	check(plain.is_done(), "沒開回顯（純邏輯）：照舊直接結束")
+	# 地圖記號只畫在去過的房間
+	var m := RoomMap.for_night(2)
+	var ms := MapScreen.new()
+	var first := String(m.rooms[0].id)
+	ms.open_map(m, first, Vector2(100, 568), [first], [
+		{"kind": "lamp", "pos": (m.rooms[0].rect as Rect2).get_center(), "lit": true},
+		{"kind": "boss", "pos": (m.rooms[m.rooms.size() - 1].rect as Rect2).get_center()}])
+	check(ms.visible_marks().size() == 1 and ms.visible_marks()[0].kind == "lamp", "沒去過的房間不標（頭目區還沒去）")
+	ms.free()
+	check(ResourceLoader.exists(MapScreen.LAMP_ICON), "燈臺記號用現有的舉燈圖示")
+	# 暫停鈕下的「M 地圖」在齒輪點擊區裡、在技能欄和左上血條之外
+	check(Hud.MAP_HINT_BASELINE <= MenuFlow.GEAR_HIT.end.y and Hud.MAP_HINT_BASELINE - Hud.MAP_HINT_SIZE >= MenuFlow.GEAR_RECT.end.y,
+		"「M 地圖」在暫停鈕下方、齒輪點擊區內")
+	var src := FileAccess.get_file_as_string("res://scripts/main.gd")
+	check(src.contains("not _unlit_lamp_near(player.global_position)"), "旁邊有沒點的燈臺：E 不開對話")
+	check(src.contains("if not boss_intro_said:"), "頭目開場白只說一次")
+	check(src.contains("hud.map_hint = \"M 地圖\""), "有地圖的夜晚顯示「M 地圖」")
+	# 第三夜哈希姆第一階段的預備時間至少 780 ms（第二、三階段不變）
+	var nights: Variant = JSON.parse_string(FileAccess.get_file_as_string("res://data/nights.json"))
+	var atk: Dictionary = nights[2].boss.def.attacks
+	for key in atk:
+		check(float(atk[key].windup_ms[0]) >= 780.0, "哈希姆 %s 第一階段預備 ≥ 780 ms" % key)
+	check(float(atk.volley.windup_ms[1]) == 560.0 and float(atk.volley.windup_ms[2]) == 500.0, "第二、三階段不變")
 
 
 ## Kai 12/19：暫停選單、設定頁、地圖都不能用滑鼠點。原因：掛在 CanvasLayer 底下的 Control 沒有父 Control 可以撐滿，大小是 0。

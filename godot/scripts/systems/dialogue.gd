@@ -33,13 +33,29 @@ func is_done() -> bool:
 
 
 func node() -> Dictionary:
+	if not echo.is_empty():
+		return echo
 	var nodes: Dictionary = talk.get("nodes", {})
 	return nodes.get(node_id, {})
+
+
+## 選完選項先把白貓說的那句顯示一次（試玩回報 #9：選了什麼對話裡看不到）。對話框打開時才開（echo_choices），
+## 純邏輯測試照舊直接跳下一句。echo 期間 node() 回傳這句、沒有選項，advance() 才真的進下一個節點
+var echo_choices := false
+var echo := {}
+var _echo_next := ""
+const ECHO_SPEAKER := "白貓"
+
+
+static func echo_node(c: Dictionary) -> Dictionary:
+	return {"speaker": ECHO_SPEAKER, "text": String(c.get("text", "")), "portrait": "cat", "echo": true}
 
 
 ## 目前節點可選的選項（已經過 requires 篩選）
 func choices() -> Array:
 	var out := []
+	if not echo.is_empty():
+		return out
 	for c in node().get("choices", []):
 		if available(c):
 			out.append(c)
@@ -62,6 +78,10 @@ static func available(choice: Dictionary) -> bool:
 
 ## 沒有選項的節點往下走（有 branch 時第一個條件成立的分支優先）
 func advance() -> void:
+	if not echo.is_empty():
+		echo = {}
+		_enter(_echo_next)
+		return
 	if is_done() or not choices().is_empty():
 		return
 	_enter(next_of(node()))
@@ -110,6 +130,10 @@ func choose(i: int) -> Dictionary:
 	else:
 		result = Personality.apply(c.get("personality", {}))
 	last_choice = c
+	if echo_choices and String(c.get("text", "")) != "":
+		echo = echo_node(c)
+		_echo_next = String(c.get("next", ""))
+		return result
 	_enter(String(c.get("next", "")))
 	return result
 
