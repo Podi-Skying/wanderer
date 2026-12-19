@@ -125,6 +125,8 @@ func _init() -> void:
 	_run("第三夜進城資料：6 隻影偶都站在房間的地上、頭目區在 G13 街上、三盞燈有名字、劇情換位置加房間條件、只有城裡的那一間觸發", _test_city_night_cast)
 	_run("滑鼠點技能欄：四格對應 attack／starfire／dash／raise_lantern，點擊區在畫面內、不碰齒輪", _test_mouse_skill_bar)
 	_run("網址參數：?city&night=3 換成 --city、--night=3，壞參數不理", _test_web_query_args)
+	_run("角色圖庫資料（character-gallery.md 4、5、9）：讀全部角色、類別＋順序排好、壞檔跳過、沒圖的分頁不出現、被打反應只有居民、圖不放大", _test_gallery_data)
+	_run("角色圖庫畫面（character-gallery.md 1、3）：標題入口、清單切類別、進詳細頁換分頁換角色、放大、返回游標停在圖庫、滑鼠、不用程式畫幾何、字型不缺字", _test_gallery_screen)
 	_run("試玩回報修正（12/19）：夜殼教學、選項回顯、地圖記號與提示、E 先點燈、頭目開場白一次、第三夜頭目第一階段預備較長", _test_playtest_fixes)
 	_run("暫停選單、地圖掛在 CanvasLayer 底下也要有整個畫面的大小（不然滑鼠點不到）", _test_overlay_screens_fill_viewport)
 	_run("對話要玩家按 E 才開始（有 NPC 站位的）；沒有站位的旁白式對話走到就開", _test_talk_by_e)
@@ -3257,9 +3259,9 @@ func _test_settings_store() -> void:
 
 
 func _test_menu_flow() -> void:
-	check(MenuFlow.title_options("none") == ["new", "settings"], "沒存檔：新的旅程／設定（製作名單已拿掉）")
-	check(MenuFlow.title_options("bad") == ["new", "settings"], "存檔讀不出來：不顯示繼續")
-	check(MenuFlow.title_options("ok") == ["continue", "new", "settings"], "有存檔：繼續旅程在最上面")
+	check(MenuFlow.title_options("none") == ["new", "gallery", "settings"], "沒存檔：新的旅程／角色圖庫／設定（製作名單已拿掉）")
+	check(MenuFlow.title_options("bad") == ["new", "gallery", "settings"], "存檔讀不出來：不顯示繼續")
+	check(MenuFlow.title_options("ok") == ["continue", "new", "gallery", "settings"], "有存檔：繼續旅程在最上面、角色圖庫在新的旅程和設定中間")
 	var bare := MenuScreen.new()
 	check(not MenuFlow.TITLE_LABELS.has("credits") and not bare.has_method("open_credits"), "遊戲裡沒有製作名單的入口")
 	bare.free()
@@ -5138,3 +5140,171 @@ func _test_talk_by_e() -> void:
 	check(MainScript.talk_starts(500.0, 408.0, {}, false), "沒有站位的旁白式對話：走到就開")
 	check(not MainScript.talk_starts(300.0, 408.0, {}, false), "還沒走到：不開")
 	check(MainScript.TALK_HINT == "E 對話", "靠近 NPC 提示「E 對話」")
+
+
+func _test_gallery_data() -> void:
+	var all := GalleryData.load_all()
+	var ids := all.map(func(c): return String(c.id))
+	check(ids.size() >= 7 and ids[0] == "whitecat", "白貓排第一、至少 7 個角色（%s）" % ", ".join(ids))
+	check(ids.slice(1, 7) == ["iris", "lia", "scribe", "soltina", "moddey", "rosalie"], "居民照 order 排（%s）" % ", ".join(ids.slice(1, 7)))
+	for c in all:
+		for block in (c.sheets as Dictionary).keys():
+			check(GalleryData.has_sheet(c, block), "%s 的 %s 圖在 %s" % [c.id, block, GalleryData.sheet_path(c, block)])
+		check(GalleryData.has_sheet(c, "keyart"), "%s 有主視覺" % c.id)
+		var palette: Array = c.palette
+		check(palette.size() == 5, "%s 有 5 個主色" % c.id)
+	# 壞檔、缺欄位、類別不認得：跳過不當機
+	check(GalleryData.parse("{not json").is_empty(), "壞 JSON 跳過")
+	check(GalleryData.parse("[1, 2]").is_empty(), "不是物件跳過")
+	check(GalleryData.parse('{"id": "x", "name": "某某", "group": "alien"}').is_empty(), "類別不認得跳過")
+	check(GalleryData.parse('{"id": "", "name": "某某", "group": "hero"}').is_empty(), "沒有 id 跳過")
+	var bare := GalleryData.parse('{"id": "x", "name": "某某", "group": "enemy", "sheets": 3}')
+	check(not bare.is_empty() and bare.sheets is Dictionary and GalleryData.tabs_for(bare).is_empty(), "sheets 寫錯當成沒圖、沒有任何分頁")
+	var dir := "user://gallery_test"
+	DirAccess.make_dir_recursive_absolute(dir)
+	for pair in [["a.json", '{"id": "b2", "name": "乙", "group": "resident", "order": 2}'], ["b.json", '{"id": "b1", "name": "甲", "group": "resident", "order": 1}'],
+			["c.json", '{"id": "h", "name": "丙", "group": "boss", "order": 0}'], ["d.json", "{壞"], ["e.txt", "x"]]:
+		var f := FileAccess.open(dir.path_join(pair[0]), FileAccess.WRITE)
+		f.store_string(pair[1])
+		f.close()
+	var tmp := GalleryData.load_all(dir)
+	check(tmp.map(func(c): return String(c.id)) == ["b1", "b2", "h"], "依類別再依 order 排、壞檔和非 json 跳過")
+	check(GalleryData.groups_of(tmp) == ["resident", "boss"], "沒有角色的類別不出現")
+	for f in DirAccess.get_files_at(dir):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(dir.path_join(f)))
+	# 分頁
+	var cat: Dictionary = all[0]
+	var cat_tabs := GalleryData.tabs_for(cat)
+	check(cat_tabs == ["info", "turnaround", "expr", "palette", "parts", "props", "rig", "actions"], "白貓的分頁（%s）" % ", ".join(cat_tabs))
+	var iris: Dictionary = all[1]
+	check(GalleryData.tabs_for(iris).has("hitstates"), "居民有被打反應分頁")
+	var no_art := cat.duplicate(true)
+	no_art.sheets.erase("expr")
+	no_art.sheets["parts"] = "CHR-whitecat-parts-v99"
+	var t2 := GalleryData.tabs_for(no_art)
+	check(not t2.has("expr") and not t2.has("parts"), "sheets 沒寫、或寫了但檔案不在：那個分頁不出現")
+	var hero_hit := iris.duplicate(true)
+	hero_hit.group = "hero"
+	check(not GalleryData.tabs_for(hero_hit).has("hitstates"), "被打反應只有居民")
+	var rows := GalleryData.info_rows(cat)
+	check(rows.filter(func(r): return r[0] == "MBTI" or r[0] == "七罪").is_empty(), "MBTI、七罪空的時候不出現標題")
+	check(GalleryData.subtitle(iris) == "山羊血脈獸娘・155 cm・5.5 頭身", "左欄種族那一行（%s）" % GalleryData.subtitle(iris))
+	# 不放大
+	var small := GalleryData.fit_rect(Vector2(400, 300), Rect2(420, 96, 840, 560))
+	check(small.size == Vector2(400, 300) and small.get_center() == Rect2(420, 96, 840, 560).get_center(), "比框小的圖原尺寸置中，不放大")
+	var big := GalleryData.fit_rect(Vector2(1536, 1024), Rect2(420, 96, 840, 560))
+	check(is_equal_approx(big.size.x, 840.0) and big.size.y <= 560.0 and is_equal_approx(big.size.x / big.size.y, 1.5), "大圖等比縮進框裡")
+
+
+func _gallery_click(g: GalleryScreen, id: String) -> bool:
+	for hit in g.hit_areas():
+		if String(hit.id) == id:
+			var at := (hit.rect as Rect2).get_center()
+			var mv := InputEventMouseMotion.new()
+			mv.position = at
+			g._gui_input(mv)
+			for pressed in [true, false]:
+				var ev := InputEventMouseButton.new()
+				ev.button_index = MOUSE_BUTTON_LEFT
+				ev.pressed = pressed
+				ev.position = at
+				g._gui_input(ev)
+			return true
+	return false
+
+
+func _test_gallery_screen() -> void:
+	# 標題入口：選「角色圖庫」發出 gallery_requested，回來游標停在圖庫
+	var m := MenuScreen.new()
+	m.instant = true
+	m.setup_title({"state": "ok", "night": 1, "checkpoint_x": -1.0, "flags": {}}, false)
+	var gi := m.items.find("gallery")
+	check(gi == m.items.find("new") + 1 and gi == m.items.find("settings") - 1, "角色圖庫在新的旅程和設定中間")
+	check(MenuScreen.root_row_center("title", m.items.size() - 1).y + MenuScreen.ROW_H / 2.0 <= 560.0, "標題 4 列放得下（最後一列底 ≤ 560）")
+	var asked := [0]
+	m.gallery_requested.connect(func(): asked[0] += 1)
+	m.sel = gi
+	m.handle("accept")
+	check(asked[0] == 1 and m.kind() == "root" and not m.locked, "選角色圖庫：請標題開圖庫，選單沒有鎖住")
+	m.sel = 0
+	m.resume_title("gallery")
+	check(m.sel == gi and m.kind() == "root", "從圖庫回來：游標停在角色圖庫")
+	m.free()
+	var g := GalleryScreen.new()
+	g.instant = true
+	g.open()
+	check(g.view == "list" and g.groups() == ["hero", "resident"], "清單頁分頁：主角、居民（沒有角色的頭目、敵人不出現）")
+	check(g.cards().size() == 1 and String(g.cards()[0].id) == "whitecat", "主角分頁是白貓")
+	g.handle("next_group")
+	check(g.group_i == 1 and g.cards().size() == 6, "E／RB 換到居民：6 位")
+	g.handle("down")
+	check(g.card_i == 5, "↓ 到第二排")
+	g.handle("down")
+	check(g.card_i == 5, "下面沒有格子就不動")
+	g.handle("up")
+	for i in 4:
+		g.handle("right")
+	check(g.card_i == 4, "→ 走到第一排最後一格就停")
+	g.handle("left")
+	g.handle("accept")
+	check(g.view == "detail" and String(g.current().id) == "soltina", "Enter 進詳細頁（%s）" % g.current().get("id", ""))
+	check(g.tab() == "info", "詳細頁從資料分頁開始")
+	g.handle("right")
+	check(g.tab() == "turnaround", "→ 換到三視圖")
+	g.handle("accept")
+	check(g.view == "zoom", "有圖的分頁按 Enter 放大")
+	g.handle("cancel")
+	check(g.view == "detail", "放大後 Esc 回詳細頁")
+	g.handle("down")
+	check(String(g.current().id) == "moddey" and g.tab() == "turnaround", "↓／Tab 換下一個角色，停在同一種分頁")
+	g.handle("cancel")
+	check(g.view == "list" and String(g.cards()[g.card_i].id) == "moddey", "Esc 回清單，游標停在剛剛看的角色")
+	var closed := [false]
+	g.closed.connect(func(): closed[0] = true)
+	g.handle("cancel")
+	check(closed[0] and not g.visible, "清單頁 Esc 關掉圖庫")
+	# 滑鼠：點分類、點格子進詳細頁、點分頁、點返回
+	g.open()
+	check(_gallery_click(g, "group:1") and g.group_i == 1, "點「居民」換分類")
+	check(_gallery_click(g, "card:2") and g.view == "detail" and String(g.current().id) == "scribe", "點格子進詳細頁")
+	var hit_tab := g.tabs().find("expr")
+	check(_gallery_click(g, "tab:%d" % hit_tab) and g.tab() == "expr", "點分頁換分頁")
+	check(_gallery_click(g, "next") and String(g.current().id) == "soltina", "點「下一個」換角色")
+	check(_gallery_click(g, "back") and g.view == "list", "點返回回清單")
+	for hit in g.hit_areas():
+		var r: Rect2 = hit.rect
+		check(Rect2(0, 0, 1280, 720).encloses(r), "點擊區 %s 在畫面內" % hit.id)
+	# 所有角色、所有分頁的圖都在內容區裡、不放大
+	for i in g.list.size():
+		g.open_detail(i)
+		for t in g.tabs().size():
+			g.tab_i = t
+			var block := g.tab_image_block()
+			if block == "":
+				continue
+			var tex: Texture2D = load(GalleryData.sheet_path(g.current(), block))
+			var r := GalleryData.fit_rect(tex.get_size(), g.image_box())
+			check(GalleryScreen.CONTENT.encloses(r) and r.size.x <= tex.get_width() + 0.01, "%s %s 在內容區裡、不放大" % [g.current().id, g.tab()])
+	g.free()
+	var src := FileAccess.get_file_as_string("res://scripts/ui/gallery_screen.gd")
+	for fn in ["draw_rect(", "draw_line(", "draw_circle(", "draw_polygon(", "draw_colored_polygon(", "draw_arc(", "draw_polyline("]:
+		check(not src.contains(fn), "圖庫不用 %s" % fn)
+	# 字型：圖庫的字、角色資料檔的字都在字型裡
+	var font := DialogueBox.ui_font()
+	var strings: Array = ["角色圖庫", "〈 返回", "〈 上一個", "下一個 〉", "掛點", "還沒有角色資料。",
+		"方向鍵 選擇　Q／E 分類　Enter 查看　Esc 返回", "十字鍵 選擇　LB／RB 分類　A 查看　B 返回",
+		"左右 換分頁　上下 換角色　Enter 放大　Esc 返回", "十字鍵左右 換分頁　上下 換角色　A 放大　B 返回"]
+	strings += GalleryData.GROUP_LABELS.values() + GalleryData.TAB_LABELS.values()
+	for c in GalleryData.load_all():
+		strings += [c.name, c.get("name_en", ""), c.get("title", ""), GalleryData.subtitle(c), c.get("quote_en", "")]
+		for row in GalleryData.info_rows(c):
+			strings += [row[0], row[1]]
+		for p in c.palette:
+			strings += [p.get("name", ""), p.get("use", ""), p.get("rgb", "")]
+		strings += c.rig_points
+	var missing := {}
+	for text in strings:
+		for ch in String(text):
+			if ch.unicode_at(0) >= 0x20 and not font.has_char(ch.unicode_at(0)):
+				missing[ch] = true
+	check(missing.is_empty(), "圖庫字型缺字：%s" % "".join(missing.keys()))

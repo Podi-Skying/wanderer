@@ -21,6 +21,7 @@ static var skip_intro_once := false
 
 var layer: CanvasLayer
 var menu: MenuScreen
+var gallery: GalleryScreen
 var sfx: Sfx
 var via_title := false
 var menu_shot := ""
@@ -59,6 +60,7 @@ func _ready() -> void:
 	skip_intro_once = false
 	menu.chosen.connect(_on_chosen)
 	menu.sound_requested.connect(func(id: String): sfx.play(id))
+	menu.gallery_requested.connect(open_gallery)
 	print("TITLE_READY options ", menu.items)
 
 
@@ -75,6 +77,23 @@ func _on_chosen(id: String) -> void:
 			return
 	print("TITLE_CHOSEN ", id)
 	_leave()
+
+
+## 角色圖庫（character-gallery.md）：收起標題選單、開圖庫；關掉回到標題，游標停在「角色圖庫」
+func open_gallery() -> void:
+	if gallery == null:
+		gallery = GalleryScreen.new()
+		gallery.instant = menu_shot != ""
+		layer.add_child(gallery)
+		gallery.sound_requested.connect(func(id: String): sfx.play(id))
+		gallery.closed.connect(_on_gallery_closed)
+	menu.visible = false
+	gallery.open()
+	print("GALLERY_OPEN ", gallery.list.size())
+
+
+func _on_gallery_closed() -> void:
+	menu.resume_title("gallery")
 
 
 ## 選單淡出、整個畫面淡到底色，再換場景（main.gd 開場淡入）
@@ -137,9 +156,57 @@ func _shots() -> void:
 			menu._gui_input(ev)
 		112:
 			_save("menu_title_mouse")
-		120:
-			print("MENU_SHOTS ok title")
-			get_tree().quit(0)
+		116:
+			# 角色圖庫：清單（主角、居民）、白貓詳細頁各分頁、居民的被打反應、放大
+			menu.sel = menu.items.find("gallery")
+			menu.handle("accept")
+		124:
+			_save("gallery_list")
+			gallery.handle("next_group")
+		130:
+			_save("gallery_list_residents")
+			gallery.handle("prev_group")
+			gallery.handle("accept")
+		136:
+			_gallery_tab_shots(136)
+		_:
+			if frame > 136 and frame < 400:
+				_gallery_tab_shots(frame)
+
+
+## 圖庫詳細頁：白貓每個分頁拍一張，再換到伊莉絲拍資料與被打反應、放大檢視，最後回標題
+func _gallery_tab_shots(f: int) -> void:
+	if (f - 136) % 6 != 0:
+		return
+	var step := (f - 136) / 6
+	var white_tabs := gallery.tabs().size() if gallery.current().get("id", "") == "whitecat" else 0
+	if gallery.view == "detail" and gallery.current().get("id", "") == "whitecat":
+		_save("gallery_whitecat_%s" % gallery.tab())
+		if gallery.tab_i + 1 < white_tabs:
+			gallery.handle("right")
+		else:
+			gallery.handle("down")
+		return
+	if gallery.view == "detail" and gallery.current().get("id", "") == "iris":
+		if gallery.tab() != "hitstates":
+			_save("gallery_iris_%s" % gallery.tab())
+			gallery.tab_i = gallery.tabs().find("hitstates")
+			gallery.queue_redraw()
+		else:
+			_save("gallery_iris_hitstates")
+			gallery.handle("accept")
+		return
+	if gallery.view == "zoom":
+		_save("gallery_zoom")
+		gallery.handle("cancel")
+		gallery.handle("cancel")
+		gallery.handle("cancel")
+		return
+	if gallery.visible == false and step > 0:
+		_save("menu_title_after_gallery")
+		print("GALLERY_SHOTS ok sel=", menu.items[menu.sel])
+		print("MENU_SHOTS ok title")
+		get_tree().quit(0)
 
 
 func _save(shot: String) -> void:
