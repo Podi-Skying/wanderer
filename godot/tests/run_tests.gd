@@ -134,6 +134,7 @@ func _init() -> void:
 	_run("第三夜預設進城（Kai 12/18）：沒加參數就進城、--line 和量直線座標的檢查走直線、其他夜晚照舊；直線版舊存檔的燈臺換到城裡同一盞", _test_city_night_default)
 	_run("頭目門（Kai 12/19）：打完不停住、門開了才能進、最後一夜沒有門、走到最左邊回上一夜、第一夜回不去、打完的夜晚頭目不主動打、提示字", _test_boss_door)
 	_run("技能欄（apple-design 12/19）：按鍵字不被畫面底切、小字描邊、按下那格立刻縮小提亮", _test_skill_bar_feel)
+	_run("設定頁（apple-design 12/19）：操作分頁有欄名、換分頁鍵看得清楚", _test_settings_legibility)
 	_run("第三夜進城接線：--city 才進城、地形換 CityNightLevel、危險區和機關走 RoomView、頭目倒下開頭目門、自動試玩走停靠點、CITY_TRACE 驗收", _test_city_night_wiring)
 	print("")
 	print("通過 %d 項，失敗 %d 項" % [passes, failures])
@@ -5397,6 +5398,19 @@ func _test_skill_bar_feel() -> void:
 	check(not Hud.skill_is_pressed("nothing"), "不認得的圖示不算按著")
 	var src := FileAccess.get_file_as_string("res://scripts/ui/hud.gd")
 	check(src.contains("skill_press_rect(r.grow(-2.0), pressed)"), "畫圖示時用按下的尺寸")
+
+
+func _test_settings_legibility() -> void:
+	check(MenuScreen.CONTROL_HEADERS == ["動作", "鍵盤", "手把"], "三欄欄名")
+	var hy := MenuScreen.settings_table_y0() - MenuScreen.CONTROL_HEADER_DY
+	var lay := MenuScreen.settings_layout(false)
+	check(hy - 18.0 > float(lay.tab_y) + 30.0, "欄名在分頁列下面，不碰分頁字（%s）" % hy)
+	check(MenuScreen.settings_table_y0() - hy >= 30.0, "欄名和第一列至少隔 30")
+	check(hy - 9.0 >= 205.0, "欄名不貼分頁牌下緣（約 190）")
+	check(MenuFlow.control_row_step(MenuScreen.settings_table_y0()) >= 28.0, "表格往下讓位後列距還夠")
+	check(MenuScreen.TAB_KEY_SIZE >= 18 and MenuScreen.TAB_KEY_ALPHA >= 0.85, "Q／E 換分頁鍵夠大夠亮")
+	var src := FileAccess.get_file_as_string("res://scripts/ui/menu_screen.gd")
+	check(src.count("_draw_control_header(") == 3, "設定頁和暫停操作說明共用同一個欄名函式")
 
 
 func _test_boss_door() -> void:
