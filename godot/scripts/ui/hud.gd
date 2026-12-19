@@ -674,16 +674,29 @@ const SKILL_GAP := 16.0
 const SKILL_FRAME_H := 66.0
 const SLOT_TEX_SIZE := Vector2(128, 125)
 const SLOT_TRIM := 2.0
-## 按鍵字（X、C、Shift、V）：放在外框下面置中，不壓在圖示上（驗收 P4）
-const SKILL_KEY_SIZE := 12
-const SKILL_KEY_DY := 13.0
+## 按鍵字（X、C、Shift、V）：放在外框下面置中，不壓在圖示上（驗收 P4）。
+## 這幾個字沒有下伸部，字頂約在基線上 SKILL_KEY_CAP 倍字級處
+const SKILL_KEY_CAP := 0.75
+const SKILL_KEY_SIZE := 13
+const SKILL_KEY_DY := 11.0
+## 技能欄離畫面底的距離：按鍵字的下伸部（Shift 的 f、h）要留在畫面裡，不貼邊被切（apple-design：12/19）
+const SKILL_BOTTOM := 25.0
+const SKILL_NAME_SIZE := 13
+## 技能名稱的基線在格子上緣往上幾像素（外框只比格子高 7，名稱不碰外框尖角）
+const SKILL_NAME_DY := 9.0
+## 字的深色描邊：地板花紋很雜，小字要描邊才讀得到（apple-design：活力字 vibrancy）
+const SKILL_TEXT_OUTLINE := 4
+const SKILL_TEXT_OUTLINE_COLOR := Color(0.06, 0.05, 0.04, 0.85)
+## 按下時（鍵盤或滑鼠，按下那一格就變）：圖示縮到 94%、外框提亮，放開立刻回原狀
+const SKILL_PRESS_SCALE := 0.94
+const SKILL_PRESS_TINT := Color(1.25, 1.18, 1.05)
 
 
 ## 技能欄的範圍（左下四格）：左右到外框兩端，上面含技能名稱（格子上方 12–25），下面含按鍵字
 static func skill_bar_rect(count: int = 4) -> Rect2:
 	var first := skill_frame_rect(0)
 	var last := skill_frame_rect(count - 1)
-	var top := skill_slot_rect(0).position.y - 25.0
+	var top := skill_slot_rect(0).position.y - SKILL_NAME_DY - SKILL_NAME_SIZE
 	var bottom := minf(720.0, skill_key_baseline(0) + 2.0)
 	return Rect2(first.position.x, top, last.end.x - first.position.x, bottom - top)
 
@@ -998,7 +1011,21 @@ static func frame_parts(key: String, meta: Dictionary, inner: Rect2) -> Array:
 
 ## 技能格的位置（第 i 格）
 static func skill_slot_rect(i: int) -> Rect2:
-	return Rect2(24.0 + i * (SKILL_SIZE + SKILL_GAP), 720.0 - SKILL_SIZE - 22.0, SKILL_SIZE, SKILL_SIZE)
+	return Rect2(24.0 + i * (SKILL_SIZE + SKILL_GAP), 720.0 - SKILL_SIZE - SKILL_BOTTOM, SKILL_SIZE, SKILL_SIZE)
+
+
+## 按著的那一格：圖示以格子中心縮小（不按就原尺寸）
+static func skill_press_rect(r: Rect2, pressed: bool) -> Rect2:
+	if not pressed:
+		return r
+	var sz := r.size * SKILL_PRESS_SCALE
+	return Rect2(r.get_center() - sz / 2.0, sz)
+
+
+## 這一格現在是不是被按著（鍵盤、手把或點技能欄都算）
+static func skill_is_pressed(icon: String) -> bool:
+	var action := skill_action_for(icon)
+	return action != "" and InputMap.has_action(action) and Input.is_action_pressed(action)
 
 
 ## 技能圖示：冷卻中整個調暗，再把下面 (1 − cd) 那一段用原色畫回去（從下往上恢復）。
@@ -1024,9 +1051,10 @@ func _draw_skills(c: Control, font: Font) -> void:
 		if ui.has("panel"):
 			c.draw_texture_rect_region(ui.panel, r, SLOT_BACK_SRC, SLOT_BACK_TINT)
 		var icon_key := "skill_" + String(skill.get("icon", ""))
+		var pressed := skill_is_pressed(String(skill.get("icon", "")))
 		if ui.has(icon_key):
 			var tex: Texture2D = ui[icon_key]
-			var ir := r.grow(-2.0)
+			var ir := skill_press_rect(r.grow(-2.0), pressed)
 			var parts := skill_icon_parts(ir, tex.get_size(), cd, usable)
 			if parts.dim:
 				c.draw_texture_rect(tex, ir, false, SKILL_DIM)
@@ -1035,11 +1063,17 @@ func _draw_skills(c: Control, font: Font) -> void:
 		if ui.has("slot"):
 			var slot: Texture2D = ui.slot
 			# 外框等比例縮小（高對齊格子往外 7），不壓扁
-			c.draw_texture_rect_region(slot, skill_frame_rect(i, slot.get_size()), skill_frame_src(slot.get_size()), Color.WHITE if usable else Color(0.6, 0.55, 0.5))
+			c.draw_texture_rect_region(slot, skill_frame_rect(i, slot.get_size()), skill_frame_src(slot.get_size()), (SKILL_PRESS_TINT if pressed else Color.WHITE) if usable else Color(0.6, 0.55, 0.5))
 		# 按鍵字在外框下面置中，不蓋圖示；觸控模式改用螢幕按鈕上的圖示
 		if not touch_mode:
-			c.draw_string(font, Vector2(r.position.x - 8.0, skill_key_baseline(i)), String(skill.get("key", "")), HORIZONTAL_ALIGNMENT_CENTER, size + 16.0, SKILL_KEY_SIZE, Color(0.95, 0.9, 0.8))
-		c.draw_string(font, Vector2(r.position.x, r.position.y - 12), String(skill.get("name", "")), HORIZONTAL_ALIGNMENT_CENTER, size, 13, Color(0.92, 0.86, 0.72, 0.9))
+			var kp := Vector2(r.position.x - 8.0, skill_key_baseline(i))
+			var key := String(skill.get("key", ""))
+			c.draw_string_outline(font, kp, key, HORIZONTAL_ALIGNMENT_CENTER, size + 16.0, SKILL_KEY_SIZE, SKILL_TEXT_OUTLINE, SKILL_TEXT_OUTLINE_COLOR)
+			c.draw_string(font, kp, key, HORIZONTAL_ALIGNMENT_CENTER, size + 16.0, SKILL_KEY_SIZE, Color(0.97, 0.93, 0.84))
+		var np := Vector2(r.position.x - 8.0, r.position.y - SKILL_NAME_DY)
+		var nm := String(skill.get("name", ""))
+		c.draw_string_outline(font, np, nm, HORIZONTAL_ALIGNMENT_CENTER, size + 16.0, SKILL_NAME_SIZE, SKILL_TEXT_OUTLINE, SKILL_TEXT_OUTLINE_COLOR)
+		c.draw_string(font, np, nm, HORIZONTAL_ALIGNMENT_CENTER, size + 16.0, SKILL_NAME_SIZE, Color(0.95, 0.9, 0.78))
 
 
 ## 頭目血條的位置（底部中間）
