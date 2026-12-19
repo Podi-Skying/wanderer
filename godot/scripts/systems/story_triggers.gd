@@ -25,7 +25,8 @@ static func ready(t: Dictionary, x: float) -> bool:
 
 
 ## 這一格該發生的觸發：照順序檢查（前一個設的旗標會影響後一個），設旗標、分派事件，回傳發生了的項目
-static func check(story: Dictionary, x: float, night: int) -> Array:
+## room：主角在哪一間（進城時觸發可以帶 room 條件，要在那一間才算；直線版的觸發沒有 room，不受影響）
+static func check(story: Dictionary, x: float, night: int, room: String = "") -> Array:
 	var out := []
 	var list: Variant = story.get("triggers", [])
 	if not (list is Array):
@@ -34,7 +35,7 @@ static func check(story: Dictionary, x: float, night: int) -> Array:
 		if not (t is Dictionary):
 			continue
 		var tid := String(t.get("id", ""))
-		if tid == "" or Story.has(fired_flag(night, tid)) or not ready(t, x):
+		if tid == "" or Story.has(fired_flag(night, tid)) or not CityNight.in_room(t, room) or not ready(t, x):
 			continue
 		Story.set_flag(fired_flag(night, tid))
 		var flags: Variant = t.get("set", {})

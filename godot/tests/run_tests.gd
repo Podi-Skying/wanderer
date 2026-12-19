@@ -86,8 +86,11 @@ func _init() -> void:
 	_run("白貓骨架：頭和兜帽畫在披肩前、頭不朝天、燈籠不倒立、站姿兩腳分開、後手臂垂下、靴底貼地、後側顏色（美術 sprint3-art-cat A1–A10）", _test_cat_rig_art)
 	_run("白貓提燈放大：燈高約頭高 0.7 倍、所有動作不蓋臉不拖地、光心在燈芯（美術 sprint3-art-lantern-menu 1.3、1.4）", _test_lantern_size)
 	_run("設定：存在 user://、讀回來一樣、壞檔和超出範圍用預設、震動閃爍字幕係數（menus.md 3）", _test_settings_store)
-	_run("音效：24 組即時合成、16 位元立體關閉、輸出非空且決定性一致，音訊匯流排可用", _test_sfx)
-	_run("觸控：按鍵都在畫面內、不蓋 HUD／對話面板、動作與字型齊全，音效分頁已開啟", _test_touch_controls)
+	_run("音效：24 組即時合成、16 位元單聲道、輸出非空且決定性一致，音訊匯流排可用", _test_sfx)
+	_run("觸控：76 px 命中區在畫面內、照安全區整組內縮、不蓋 HUD／對話面板、動作與字型齊全", _test_touch_controls)
+	_run("觸控確認：一次觸控只推進一句，不綁 ui_accept", _test_touch_confirm_once)
+	_run("音量試聽：聲音分頁已開放、音效滑桿 160 ms 內只響一次", _test_volume_preview)
+	_run("素材政策：原稿 PNG 留在 art/source、遊戲只用 WebP、匯入預設不開有損、WebP 工具不刪不搬原稿", _test_webp_policy)
 	_run("主選單：選項、預設選中、存檔摘要、確認框文字、游標與按住連續移動（menus.md 1）", _test_menu_flow)
 	_run("暫停：一般遊玩、對話中、頭目戰中、倒下中都能叫出；自動試玩、轉場、已暫停時不行（menus.md 2.1）", _test_pause_rules)
 	_run("選單滑鼠／觸控：滑過亮起、點了執行、和鍵盤一樣（Kai 12/18）", _test_menu_mouse)
@@ -114,6 +117,15 @@ func _init() -> void:
 	_run("房間鏡頭：夾在房間裡、垂直跟隨、看上看下、滑動換房、淡出淡入只變暗、房間暗度不比七夜亮", _test_room_camera)
 	_run("探索記錄、存檔第 3 版：進房記一次、存讀一樣；第 2 版、第 1 版舊檔轉得過來、繼續旅程還在、備份", _test_explore_save_v3)
 	_run("往下穿平台、貼牆判定、地圖畫面排版（不重疊、在框裡）、新檔不用程式畫的幾何圖形、操作說明放得下、字型不缺字", _test_rooms_ui)
+	_run("全城切片資料：城門區 17 間＋鏡市 2 間、資料檢查全過、走得到每一間也都走得回營地（不卡死）、沒有影偶突進只差倉庫和鏡市", _test_city_slice_data)
+	_run("全城切片路線：main 走過 19 間、low 走活門那條；每一跳跳得上去、往下的洞至少 240 寬、燈臺和起點離危險區 80 px 以上", _test_city_slice_routes)
+	_run("危險區和機關：深流沙有沙行不算、水有星潛不算、扣 18；機關打開給旗標、條件 a+b、壞資料抓得到；鐵柵站對邊夠近才開；圖的擺法", _test_city_hazards_mechs)
+	_run("打擊感規格（Gemini WO-001）：8 種事件頓幀、主角停多久敵人多停多久、頓幀中按攻擊不丟、震動範圍和取最大值、閃白 ≤ 0.40、擊退距離和微浮空、音效各播一次、手把參數夾住、設定關掉歸零", _test_hit_feel_spec)
+	_run("打擊感接線：main 命中、受傷、格擋、頭目轉階段都走 HitFeel；鏡頭震動走同一個；暫停和倒下停手把；影偶單獨多停、微浮空、照時間擊退", _test_hit_feel_wiring)
+	_run("第三夜進城資料：6 隻影偶都站在房間的地上、頭目區在 G13 街上、三盞燈有名字、劇情換位置加房間條件、只有城裡的那一間觸發", _test_city_night_cast)
+	_run("滑鼠點技能欄：四格對應 attack／starfire／dash／raise_lantern，點擊區在畫面內、不碰齒輪", _test_mouse_skill_bar)
+	_run("網址參數：?city&night=3 換成 --city、--night=3，壞參數不理", _test_web_query_args)
+	_run("第三夜進城接線：--city 才進城、地形換 CityNightLevel、危險區和機關走 RoomView、頭目倒下開頭目門、自動試玩走停靠點、CITY_TRACE 驗收", _test_city_night_wiring)
 	print("")
 	print("通過 %d 項，失敗 %d 項" % [passes, failures])
 	quit(1 if failures > 0 else 0)
@@ -2835,7 +2847,7 @@ func _test_boss_fall_timeline() -> void:
 	var gate_src := FileAccess.get_file_as_string("res://scripts/boss/stone_gate.gd")
 	check(gate_src.contains("sprite.rotation = float(fall.rot)") and gate_src.contains("base_scale * float(fall.sx), base_scale * float(fall.sy)"), "守像倒下照 boss_fall 擺（不轉、等比）")
 	var main_src := FileAccess.get_file_as_string("res://scripts/main.gd")
-	check(main_src.contains("hitstop.request(EnemyFx.BOSS_DEFEAT_HITSTOP_MS)") and main_src.contains("camera.offset = EnemyFx.camera_shake("), "main 接上打倒頓幀和鏡頭震動")
+	check(main_src.contains("hitstop.request(EnemyFx.BOSS_DEFEAT_HITSTOP_MS)") and main_src.contains("camera.offset = feel.offset(now)"), "main 接上打倒頓幀和鏡頭震動")
 
 
 func _test_boss_debris() -> void:
@@ -4414,7 +4426,8 @@ func _test_rooms_ui() -> void:
 		check(ResourceLoader.exists(path), "地圖用現有的圖 %s" % path)
 	# 新檔不用程式畫的幾何圖形
 	var banned := ["draw_rect(", "draw_line(", "draw_circle(", "draw_polygon(", "draw_colored_polygon(", "draw_arc(", "draw_polyline(", "draw_multiline("]
-	for path in ["res://scripts/level/room_level.gd", "res://scripts/ui/map_screen.gd", "res://scripts/room_world.gd", "res://scripts/systems/room_camera.gd"]:
+	for path in ["res://scripts/level/room_level.gd", "res://scripts/ui/map_screen.gd", "res://scripts/room_world.gd", "res://scripts/systems/room_camera.gd",
+			"res://scripts/systems/room_view.gd", "res://scripts/level/city_night_level.gd", "res://scripts/data/city_night.gd"]:
 		var src := FileAccess.get_file_as_string(path)
 		check(src.length() > 0, "%s 在" % path)
 		for fn in banned:
@@ -4446,10 +4459,173 @@ func _test_rooms_ui() -> void:
 	check(font != null and missing.is_empty(), "地圖字型缺字：%s" % "".join(missing.keys()))
 
 
+## ---- sprint4 全城切片（城門區 17 間＋鏡市 2 間）----
+
+const CITY_IDS := ["G01", "G02", "G03", "G04", "G05", "G06", "G07", "G08", "G09", "G10", "G11", "G12", "G13", "G14", "G15",
+	"G18", "G19", "M01", "M12"]
+const CITY_START_ABILITIES := ["mistStep", "sandWalk"]
+
+
+func _test_city_slice_data() -> void:
+	var m := RoomMap.load_file("res://data/rooms/city.json")
+	check(m.load_errors.is_empty(), "讀得進來：%s" % [m.load_errors])
+	var errors := m.validate()
+	check(errors.is_empty(), "資料檢查全過：%s" % [errors])
+	check(m.area == "city" and m.rooms.size() == 19, "19 間（%d）" % m.rooms.size())
+	for id in CITY_IDS:
+		check(m.by_id.has(id), "有 %s" % id)
+	for id in ["G16", "G17", "W11", "M02", "M13"]:
+		check(not m.by_id.has(id), "%s 這次不開" % id)
+	# 不卡死：開機關、拿事件旗標之後，從營地走得到每一間，每一間也都走得回營地
+	var full: Array = CITY_START_ABILITIES + ["puppetThrust"]
+	var c := m.closure("G01", full)
+	check((c.rooms as Dictionary).size() == 19, "從營地走得到每一間（%d）" % (c.rooms as Dictionary).size())
+	for id in CITY_IDS:
+		check(m.reachable(id, full, c.flags).has("G01"), "%s 走得回營地" % id)
+	for f in ["S1", "S2", "hatch", "g04_crack", "g14_crack", "boss_door", "boss_down", "ross_warned"]:
+		check((c.flags as Dictionary).has(f), "拿得到旗標 %s" % f)
+	# 還沒有影偶突進（第三夜頭目前）：只差倉庫和鏡市兩間；從走得到的每一間也都回得去
+	var c2 := m.closure("G01", CITY_START_ABILITIES)
+	var missing: Array = []
+	for id in CITY_IDS:
+		if not (c2.rooms as Dictionary).has(id):
+			missing.append(id)
+	missing.sort()
+	check(missing == ["G15", "M01", "M12"], "沒有影偶突進時走不到的：%s" % [missing])
+	for id in c2.rooms:
+		check(m.reachable(String(id), CITY_START_ABILITIES, c2.flags).has("G01"), "沒有影偶突進時 %s 也回得去" % id)
+	# 沒有霧行上不了城牆
+	check(not m.closure("G01", ["sandWalk", "puppetThrust"]).rooms.has("G05"), "沒有霧行上不了城牆頂")
+	# 單向：跳下落沙井回不去（要墨線）；活門往下掉回不去
+	check(String(m.exit_between("G05", "G06").kind) == "one_way" and String(m.exit_between("G06", "G05").requires) == "inkLine", "落沙井單向，回去要墨線")
+	check(String(m.exit_between("G03", "G08").kind) == "one_way_down" and m.exit_between("G08", "G03").is_empty(), "活門往下掉回不去")
+	check(String(m.exit_between("G14", "M01").transition) == "fade", "進鏡市淡出淡入")
+	# 字型不缺字
+	var font := DialogueBox.ui_font()
+	var miss := {}
+	for text in [m.title] + m.rooms.map(func(r): return String(r.name)):
+		for ch in String(text):
+			if ch.unicode_at(0) >= 0x20 and font != null and not font.has_char(ch.unicode_at(0)):
+				miss[ch] = true
+	check(font != null and miss.is_empty(), "房間名字型缺字：%s" % "".join(miss.keys()))
+
+
+func _test_city_slice_routes() -> void:
+	var m := RoomMap.load_file("res://data/rooms/city.json")
+	check(m.routes.has("main") and m.routes.has("low"), "有 main、low 兩條路線")
+	for key in m.routes:
+		var rd: Dictionary = m.routes[key]
+		var x := float((rd.start.pos as Vector2).x)
+		var y := float((rd.start.pos as Vector2).y)
+		var visited := {String(rd.start.room): true}
+		for step in rd.steps:
+			var act := String(step.get("act", "walk"))
+			var tx := float(step.get("x", x))
+			var ty := float(step.get("y", y))
+			var fx := float(step.get("from_x", x))
+			if act == "jump":
+				check(y - ty <= 110.0 and absf(tx - fx) <= 200.0, "%s 單跳 %s：高 %d 寬 %d" % [key, step.get("note", ""), y - ty, absf(tx - fx)])
+			elif act == "jump_dash":
+				check(y - ty <= 110.0 and absf(tx - fx) <= 400.0, "%s 跳起閃避 %s：高 %d 寬 %d" % [key, step.get("note", ""), y - ty, absf(tx - fx)])
+			elif act == "drop" or act == "fall":
+				check(ty > y, "%s 往下 %s" % [key, step.get("note", "")])
+			elif act in ["interact", "dash"]:
+				var found := false
+				for mm in m.all_mechs():
+					found = found or String(mm.id) == String(step.get("mech", ""))
+				check(found, "%s 的 %s 指到存在的機關 %s" % [key, act, step.get("mech", "")])
+			if act in ["walk", "fall", "jump", "jump_dash", "drop", "interact", "dash", "hazard"]:
+				check(not m.point_in_solid(Vector2(tx, ty - 10.0)), "%s 路點不在牆裡：%s" % [key, step])
+				var rid := m.room_at(Vector2(tx, ty - 32.0))
+				check(rid != "", "%s 路點在房間裡：%s" % [key, step])
+				visited[rid] = true
+				x = tx
+				y = ty
+		if key == "main":
+			check(visited.size() == 19, "main 走過 19 間（%d）" % visited.size())
+			check(String(rd.steps[rd.steps.size() - 1].get("act", "")) == "map", "main 最後打開地圖")
+		var checks: Dictionary = rd.checks
+		check(checks.has("hazard_resets"), "%s 有寫要碰幾次危險區" % key)
+	# 往下的洞（上下出口）至少 240 寬：掉得下去、從下面爬得上來
+	for r in m.rooms:
+		for e in r.exits:
+			if String(e.side) in ["top", "bottom"]:
+				check((e.span as Vector2).y - (e.span as Vector2).x >= 240.0, "%s → %s 的洞寬 %d" % [r.id, e.to, (e.span as Vector2).y - (e.span as Vector2).x])
+	# 燈臺、起點離危險區 80 px 以上（validate 也檢查；這裡再算一次）
+	for lamp in m.all_lamps():
+		check(not m.near_hazard(lamp.pos, RoomMap.HAZARD_CLEAR), "燈臺 %s 附近沒有危險區" % lamp.id)
+	for key in m.routes:
+		check(not m.near_hazard(m.routes[key].start.pos, RoomMap.HAZARD_CLEAR), "%s 起點附近沒有危險區" % key)
+	# 豎井爬得上去：每間豎井（城牆、西水道、豎坑、地窖）相鄰兩階高差 ≤ 110
+	for id in ["G04", "G09", "G11", "M12"]:
+		var ys: Array = []
+		for l in m.get_room(id).ledges:
+			if not ys.has((l as Rect2).position.y):
+				ys.append((l as Rect2).position.y)
+		ys.sort()
+		for i in range(1, ys.size()):
+			check(float(ys[i]) - float(ys[i - 1]) <= 110.0, "%s 平台高差 %d" % [id, float(ys[i]) - float(ys[i - 1])])
+
+
+func _test_city_hazards_mechs() -> void:
+	check(RoomMap.HAZARD_DAMAGE == 18, "碰到危險區扣 18")
+	check(not RoomMap.hazard_active("deep_sand", ["sandWalk"]) and RoomMap.hazard_active("deep_sand", []), "深流沙：有沙行不算")
+	check(not RoomMap.hazard_active("water", ["starDive"]) and RoomMap.hazard_active("water", ["sandWalk"]), "積水：有星潛不算")
+	check(RoomMap.hazard_active("spikes", Journey.ABILITIES.keys()) and RoomMap.hazard_active("pit", Journey.ABILITIES.keys()), "荊棘、坑什麼能力都算")
+	check(RoomMap.requirement_met("puppetThrust+flag:x", ["puppetThrust"], {"x": true}) and not RoomMap.requirement_met("puppetThrust+flag:x", ["puppetThrust"]), "條件 a+b 要全部滿足")
+	var m := RoomMap.load_file("res://data/rooms/city.json")
+	var by := {}
+	for mm in m.all_mechs():
+		by[String(mm.id)] = mm
+	check(String(by.S1.from) == "G09" and String(by.S1.side) == "below", "S1 從西水道下面開")
+	check(String(by.S2.from) == "M12" and String(by.S2.side) == "right", "S2 從鏡市地窖那一側開")
+	check(String(by.g04_crack.requires) == "puppetThrust" and String(by.g14_crack.requires) == "puppetThrust", "裂牆要影偶突進")
+	check(String(by.hatch.requires) == "flag:ross_warned", "活門要先聽過羅斯提醒")
+	check(String(by.boss_door.requires) == "flag:boss_down", "頭目門打倒頭目才開")
+	# 機關沒打開前擋路（是實心的）：出口條件寫著那個機關的旗標
+	check(String(m.exit_between("G04", "G15").requires) == "flag:g04_crack" and String(m.exit_between("G19", "M12").requires) == "flag:S2", "出口要機關打開")
+	# 壞資料抓得到：危險區超出房間、機關種類不認得、旗標沒有來源、燈臺貼著危險區
+	var bad := RoomMap.from_dict({"format": 1, "area": "bad", "rooms": [
+		{"id": "a", "cell": [0, 0], "size": [1, 1], "solids": [[0, 600, 1080, 120]],
+			"hazards": [{"kind": "spikes", "rect": [1000, 570, 200, 30]}, {"kind": "lava", "rect": [100, 570, 50, 30]}],
+			"lamps": [{"id": "l", "x": 90, "y": 600}],
+			"mechanisms": [{"id": "x", "kind": "door_of_doom", "rect": [500, 400, 40, 230]}],
+			"exits": [{"side": "right", "to": "b", "span": [360, 600], "requires": "flag:nobody"}]},
+		{"id": "b", "cell": [1, 0], "size": [1, 1], "solids": [[1080, 600, 1080, 120]],
+			"exits": [{"side": "left", "to": "a", "span": [360, 600]}]}]})
+	var errs := bad.validate()
+	var text := "\n".join(errs)
+	check(text.contains("危險區") and text.contains("超出房間"), "危險區超出房間抓得到：%s" % [errs])
+	check(text.contains("種類不認得：lava") and text.contains("door_of_doom"), "不認得的種類抓得到")
+	check(text.contains("沒有機關或事件給"), "旗標沒有來源抓得到")
+	check(text.contains("燈臺 l 離危險區"), "燈臺貼著危險區抓得到")
+	check(text.contains("壓到地形"), "機關壓到地形抓得到")
+	# 鐵柵、活門：站在對的那一側、夠近
+	var reach := RoomView.INTERACT_RANGE
+	var grate := Rect2(2300, 600, 240, 20)
+	check(RoomView.side_ok("below", Vector2(2500, 668), grate) and not RoomView.side_ok("below", Vector2(2500, 568), grate), "S1 要在下面")
+	check(RoomView.dist_to_rect(Vector2(2500, 668), grate) <= reach and RoomView.dist_to_rect(Vector2(2500, 900), grate) > reach, "要站得夠近")
+	# 圖的擺法：深流沙的沙帶蓋過危險區、積水的水寬等於危險區、燈光在燈頭（地面上方）
+	var qm := NightLevel.read_mech_meta()
+	var sand := Rect2(3400, 590, 500, 10)
+	var sl := RoomLevel.sand_layout(qm.quicksand_wide, sand)
+	var band: Array = qm.quicksand_wide.band_x
+	check(sl.pos.x + float(band[0]) * float(sl.k) <= sand.position.x and sl.pos.x + float(band[1]) * float(sl.k) >= sand.end.x, "沙帶蓋過整段深流沙")
+	check(float(sl.k) <= 1.0, "沙圖不放大")
+	var water := Rect2(15220, 1210, 300, 50)
+	var wl := RoomLevel.water_layout(qm.ink_pool, water)
+	var wx: Array = qm.ink_pool.water_x
+	check(absf(wl.pos.x + float(wx[0]) * float(wl.k) - water.position.x) < 1.0 and absf(wl.pos.x + float(wx[1]) * float(wl.k) - water.end.x) < 1.0, "水寬對齊坑寬")
+	var lamp_meta: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://assets/environment/sandgate/sandgate.json")).lamp_lit
+	var gp := RoomLevel.lamp_glow_point(lamp_meta, Vector2(1300, 600))
+	check(gp.y < 600.0 - 60.0 and absf(gp.x - 1300.0) < 80.0, "燈光在燈頭（%s）" % gp)
+	check(RoomLevel.LAMP_ENERGY <= 0.6, "燈臺的燈不過亮")
+
+
 func _test_sfx() -> void:
 	var ids := Sfx.ids()
 	check(ids.size() == 24, "應有 24 組音效，得到 %d" % ids.size())
-	for needed in ["jump", "swing", "hit", "lamp", "telegraph", "slam", "bossDown", "menu"]:
+	for needed in ["jump", "swing", "hit", "lamp", "telegraph", "slam", "bossDown", "menu", "sand", "splash"]:
 		check(ids.has(needed), "缺少音效 %s" % needed)
 	for id in ids:
 		var stream := Sfx.synthesize(String(id))
@@ -4484,15 +4660,16 @@ func _test_touch_controls() -> void:
 		for i in rects.size():
 			var r: Rect2 = rects[i]
 			check(r.size.x >= 76.0 and r.size.y >= 76.0, "%s 第 %d 鍵命中區至少 76 px" % [group, i])
-			check(Rect2(Vector2.ZERO, Vector2(1280, 720)).encloses(r), "%s 第 %d 鍵在畫面內" % [group, i])
+			check(Rect2(Vector2.ZERO, TouchControls.VIEWPORT).encloses(r), "%s 第 %d 鍵在畫面內" % [group, i])
 			check(r.encloses(visuals[i]), "%s 第 %d 鍵命中區包住圖案" % [group, i])
 			check(r.position.x <= visuals[i].position.x and r.end.x >= visuals[i].end.x, "%s 第 %d 鍵左右置中" % [group, i])
 			for j in range(i + 1, rects.size()):
 				check(not r.intersects(rects[j]), "%s 第 %d、%d 鍵重疊" % [group, i, j])
 		for def in TouchControls.buttons_for(group):
-			check(InputMap.has_action(String(def.action)), "%s 的動作 %s 存在" % [group, def.action])
+			if String(def.action) != "":
+				check(InputMap.has_action(String(def.action)), "%s 的動作 %s 存在" % [group, def.action])
 	var blocked := {
-		"vitals": Rect2(0, 0, 490, 128),
+		"vitals": Rect2(0, 0, 490, 130),
 		"gear": MenuFlow.GEAR_HIT,
 		"skills": Hud.skill_bar_rect(),
 		"boss": Rect2(Hud.boss_bar_rect().position.x - 10.0, 630.0, Hud.boss_bar_rect().size.x + 20.0, 70.0),
@@ -4509,30 +4686,356 @@ func _test_touch_controls() -> void:
 	var font := DialogueBox.ui_font()
 	check(font != null, "有字型")
 	if font != null:
-		for text in TouchControls.LABELS + ["互動　繼續 ▶"]:
+		for text in TouchControls.LABELS + ["點「確認」繼續 ▶", "互動　繼續 ▶"]:
 			for ch in text:
 				check(font.has_char(ch.unicode_at(0)), "觸控字型缺少「%s」" % ch)
 		for text in TouchControls.LABELS:
 			var size := TouchControls.label_font_size(text)
 			var width := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
 			check(width <= TouchControls.LABEL_FIT_WIDTH, "觸控標籤「%s」不可超出石板內框" % text)
-	for hint_def in Night.TUTORIAL_HINTS:
-		if hint_def.has("text"):
-			var touch_text := TouchControls.touch_hint_text(String(hint_def.text))
-			for key_word in ["Space", "Shift", "按住 V", "按 E", "按 A"]:
-				check(not touch_text.contains(key_word), "觸控提示不應留下鍵盤字「%s」：%s" % [key_word, touch_text])
-			if font != null:
-				for ch in touch_text:
-					if not font.has_char(ch.unicode_at(0)):
-						check(false, "觸控提示字型缺少「%s」：%s" % [ch, touch_text])
+		for hint_def in Night.TUTORIAL_HINTS:
+			if hint_def.has("text"):
+				var touch_text := TouchControls.touch_hint_text(String(hint_def.text))
+				for key_word in ["Space", "Shift", "按住 V", "按 E", "按 A"]:
+					check(not touch_text.contains(key_word), "觸控提示不應留下鍵盤字「%s」：%s" % [key_word, touch_text])
+				if font != null:
+					for ch in touch_text:
+						if not font.has_char(ch.unicode_at(0)):
+							check(false, "觸控提示字型缺少「%s」：%s" % [ch, touch_text])
 	check(TouchControls.touch_hint_text("Space 跳躍　・　按久一點跳得更高").begins_with("跳躍"), "Space 提示改成觸控用語")
 	var src := FileAccess.get_file_as_string("res://scripts/ui/touch_controls.gd")
 	for fn in ["draw_rect(", "draw_circle(", "draw_polygon(", "draw_line("]:
 		check(not src.contains(fn), "觸控介面不畫程式幾何 %s" % fn)
+	# 安全區：四邊都有內縮時，整組按鍵移進安全區，組內不重疊
+	var insets := TouchControls.safe_insets(Rect2i(120, 200, 1760, 520), Rect2i(0, 0, 2000, 1000), Vector2(1280, 720))
+	check(float(insets.left) > 0.0 and float(insets.right) > 0.0 and float(insets.top) > 0.0 and float(insets.bottom) > 0.0, "四邊內縮都算得出來")
+	var area := TouchControls.safe_rect(insets)
+	for group in ["game", "dialogue", "ending"]:
+		var safe_rects := TouchControls.rects_for(group, insets)
+		for i in safe_rects.size():
+			var r: Rect2 = safe_rects[i]
+			check(area.encloses(r), "%s 第 %d 鍵照安全區內縮後仍在安全區內" % [group, i])
+			for j in range(i + 1, safe_rects.size()):
+				check(not r.intersects(safe_rects[j]), "%s 安全區內第 %d、%d 鍵不重疊" % [group, i, j])
+	# 一般手機瀏海（2400×1080 螢幕上下各 60 px）：安全區算成 1280×720 座標的上下 40 px
+	var notch := TouchControls.safe_insets(Rect2i(0, 60, 2400, 960), Rect2i(0, 0, 2400, 1080), Vector2(1280, 720))
+	near(float(notch.top), 40.0, "上安全區換算成 40 遊戲 px")
+	near(float(notch.bottom), 40.0, "下安全區換算成 40 遊戲 px")
+	near(float(notch.left), 0.0, "左右沒有內縮")
+
+
+func _test_touch_confirm_once() -> void:
+	var talk := {"start": "a", "nodes": {
+		"a": {"speaker": "白貓", "text": "第一句", "next": "b"},
+		"b": {"speaker": "白貓", "text": "第二句", "next": "c"},
+		"c": {"speaker": "白貓", "text": "第三句"},
+	}}
+	var box := DialogueBox.new()
+	box.open(Dialogue.new("touch", talk), 0.0)
+	var controls := TouchControls.new()
+	controls._build_group("dialogue", TouchControls.DIALOGUE_BUTTONS)
+	controls.confirm_requested.connect(box.press_confirm)
+	var confirm_def: Dictionary = TouchControls.DIALOGUE_BUTTONS[2]
+	check(String(confirm_def.get("action", "")) == "", "對話確認鍵不綁 ui_accept（免得同時觸發）")
+	var confirm_button := controls.find_child("dialogue_confirm", true, false) as TouchScreenButton
+	check(confirm_button != null, "找得到對話確認鍵")
+	if confirm_button != null:
+		check(String(confirm_button.action) == "", "確認按鈕的 action 是空的")
+		box.step(300.0)
+		check(box.dialogue.node_id == "a", "沒有觸控時停在第一句")
+		confirm_button.pressed.emit()
+		box.step(300.0)
+		check(box.dialogue.node_id == "b", "一次觸控推進到下一句")
+		box.step(360.0)
+		check(box.dialogue.node_id == "b", "同一次觸控不會再推進第二句")
+		confirm_button.pressed.emit()
+		box.step(600.0)
+		check(box.dialogue.node_id == "c", "再點一次才到第三句")
+		box.step(660.0)
+		check(box.dialogue.node_id == "c", "放開後不會自己前進")
+	controls.free()
+	box.free()
+
+
+func _test_volume_preview() -> void:
 	check(MenuScreen.AUDIO_TAB_SHOWN and MenuScreen.visible_tabs().size() == 4, "音效分頁已開放，共四個分頁")
 	var audio_tab: Dictionary = MenuScreen.TABS[0]
 	check(audio_tab.id == "audio" and "master" in audio_tab.rows and "sfx" in audio_tab.rows, "聲音分頁有主音量與音效滑桿")
 	check(MenuScreen.preview_sound_for("sfx") == "lamp", "改音效滑桿時試聽燈臺音")
 	check(MenuScreen.preview_sound_for("master") == "", "主音量滑桿不另外播音效")
-	var confirm_def: Dictionary = TouchControls.DIALOGUE_BUTTONS[2]
-	check(String(confirm_def.action) == "ui_accept" and InputMap.has_action("ui_accept"), "對話確認鍵用 ui_accept")
+	var m := MenuScreen.new()
+	m._sfx_preview_ms = 1000.0
+	check(m.preview_at("sfx", 1100.0) == "", "160 ms 內不重複播音效")
+	check(m.preview_at("sfx", 1159.0) == "", "159 ms 還不播")
+	check(m.preview_at("sfx", 1160.0) == "lamp", "滿 160 ms 再播一次")
+	check(m.preview_at("sfx", 1200.0) == "", "播完後 160 ms 內不重播")
+	check(m.preview_at("master", 1400.0) == "", "主音量不試聽")
+	var played: Array = []
+	m.sound_requested.connect(func(id: String): played.append(id))
+	m._sfx_preview_ms = -100000.0
+	var old_sfx := int(GameSettings.value("sfx"))
+	m.set_slider("sfx", 50)
+	check(played == ["lamp"], "拖動音效滑桿會發出一次試聽")
+	GameSettings.set_value("sfx", old_sfx)
+	GameSettings.apply_audio()
+	m.free()
+
+
+func _test_webp_policy() -> void:
+	# Kai 12/19（PR #51）：原稿搬到 repo 的 art/source/godot-assets（不打包進遊戲），遊戲只用 .webp
+	var source := ProjectSettings.globalize_path("res://").path_join("../art/source/godot-assets")
+	for rel in ["characters/cat/cat-parts.png", "ui/slot.png", "environment/far.png"]:
+		check(FileAccess.file_exists(source.path_join(rel)), "原稿還在 art/source（%s）" % rel)
+		check(not FileAccess.file_exists("res://assets/" + rel), "遊戲資料夾沒有原稿 PNG（%s）" % rel)
+		check(FileAccess.file_exists("res://assets/" + rel.get_basename() + ".webp"), "遊戲用的 WebP 在（%s）" % rel)
+	var tool := FileAccess.get_file_as_string("res://tools/convert_assets_webp.py")
+	check(tool != "", "讀得到 WebP 工具")
+	check(not tool.contains("unlink()") and not tool.contains("shutil.move"), "WebP 工具不刪、不搬原稿")
+	check(tool.contains("godot-assets"), "WebP 工具從 art/source/godot-assets 讀原稿")
+	var touch := FileAccess.get_file_as_string("res://scripts/ui/touch_controls.gd")
+	check(not touch.contains(".png\""), "觸控按鈕用 .webp")
+	var project := FileAccess.get_file_as_string("res://project.godot")
+	check(project.contains("[importer_defaults]") and project.contains("\"mipmaps/generate\": true") and not project.contains("\"compress/mode\": 1"), "project.godot 匯入預設開 mipmaps、不預設有損（有損等 Kai 決定）")
+	check(project.contains("pointing/emulate_mouse_from_touch=true"), "觸控模擬滑鼠已開啟")
+
+
+func _test_hit_feel_spec() -> void:
+	GameSettings.reset()
+	var events := ["light", "finisher", "starfire", "hurt", "hurt_heavy", "kill", "boss_hit", "boss_shell", "boss_phase", "block"]
+	for e in events:
+		check(not HitFeel.spec(e).is_empty(), "有 %s 這個事件" % e)
+	# 1. 頓幀（60 FPS ±1 格）
+	var hs := HitStop.new()
+	hs.request(HitFeel.global_stop("light"))
+	check(hs.frozen_left_ms >= 45.0 and hs.frozen_left_ms <= 55.0, "普通攻擊停 45–55 ms（%s）" % hs.frozen_left_ms)
+	hs.reset()
+	hs.request(HitFeel.global_stop("finisher"))
+	check(hs.frozen_left_ms >= 80.0 and hs.frozen_left_ms <= 90.0, "終結技停 80–90 ms（%s）" % hs.frozen_left_ms)
+	hs.reset()
+	hs.request(HitFeel.global_stop("hurt_heavy"))
+	check(hs.frozen_left_ms >= 105.0 and hs.frozen_left_ms <= 115.0, "主角重傷停 105–115 ms")
+	near(float(Tuning.FEEL.fatal_hit_stop_ms), 140.0, "致命一擊停 140 ms", 5.0)
+	near(HitFeel.global_stop("hurt"), float(Tuning.FEEL.hurt_hit_stop_ms), "一般受傷和 Tuning 一樣")
+	near(HitFeel.global_stop("hurt_heavy"), float(Tuning.FEEL.heavy_hurt_hit_stop_ms), "重傷和 Tuning 一樣")
+	near(HitFeel.global_stop("light"), float(Tuning.FEEL.hit_stop_ms), "普通攻擊和 Tuning 一樣")
+	near(HitFeel.global_stop("finisher"), float(Tuning.FEEL.finisher_hit_stop_ms), "終結技和 Tuning 一樣")
+	var block := HitFeel.global_stop("block")
+	check(block >= 40.0 and block <= 50.0, "格擋：主角只停 40–50 ms")
+	var enemy_total := block + HitFeel.local_freeze("block")
+	check(enemy_total >= 105.0 and enemy_total <= 115.0, "格擋：敵人總共停 105–115 ms（%s）" % enemy_total)
+	near(HitFeel.global_stop("starfire"), 0.0, "星火遠程不卡主角")
+	near(HitFeel.local_freeze("starfire"), 55.0, "星火打中的敵人停 55 ms")
+	near(HitFeel.local_freeze("light"), 15.0, "普通攻擊被打的多停 15 ms")
+	near(HitFeel.local_freeze("hurt"), 0.0, "主角被打時敵人不多停")
+	for e in events:
+		check(HitFeel.global_stop(e) <= float(Tuning.FEEL.fatal_hit_stop_ms), "%s 頓幀不超過致命一擊" % e)
+	# 2. 頓幀中按攻擊不丟
+	var hs2 := HitStop.new()
+	var combo := Combo.new()
+	combo.press(hs2.clock_ms)
+	while hs2.clock_ms < 250.0:
+		hs2.advance(1000.0 / 60.0)
+		combo.advance(hs2.clock_ms)
+	check(combo.phase == "recovery" and combo.step == 1, "第 1 段收招中")
+	hs2.request(HitFeel.global_stop("light"))
+	var clock_before := hs2.clock_ms
+	check(hs2.advance(1000.0 / 60.0) and hs2.is_frozen() and hs2.clock_ms == clock_before, "停頓中時鐘不走")
+	combo.press(hs2.clock_ms)
+	check(combo.queued, "停頓中按攻擊先記住")
+	var swung := false
+	var guard := 0
+	while not swung and guard < 60:
+		guard += 1
+		if not hs2.advance(1000.0 / 60.0):
+			for ev in combo.advance(hs2.clock_ms):
+				if ev.type == "swing" and int(ev.step) == 2:
+					swung = true
+	check(swung, "解凍後接上第 2 段")
+	# 3. 鏡頭震動
+	var feel := HitFeel.new()
+	feel.hit("light", 1000.0)
+	var o := feel.offset(1016.0).length()
+	check(o >= 0.5 and o <= 2.5, "普通攻擊命中後震 0.5–2.5 px（%.2f）" % o)
+	check(feel.offset(1000.0 + 90.0 + 17.0) == Vector2.ZERO, "90 ms＋1 格後回到原位")
+	var feel3 := HitFeel.new()
+	var biggest := 0.0
+	for i in 3:
+		feel3.hit("finisher", 2000.0)
+	for f in 12:
+		biggest = maxf(biggest, feel3.offset(2000.0 + f * 16.0).length())
+	check(biggest <= 4.5 * 1.05 and biggest <= HitFeel.SHAKE_CAP_PX, "同時打中 3 隻不疊加（最大 %.2f）" % biggest)
+	var weak := HitFeel.new()
+	weak.hit("finisher", 0.0)
+	weak.hit("light", 10.0)
+	near(weak.shake_px, 4.5, "小的不蓋掉大的")
+	var cap := HitFeel.new()
+	cap.request_shake(0.0, 30.0, 300.0)
+	var cap_max := 0.0
+	for f in 20:
+		cap_max = maxf(cap_max, cap.offset(f * 16.0).length())
+	check(cap_max <= HitFeel.SHAKE_CAP_PX * 1.01, "震動上限 8 px（%.2f）" % cap_max)
+	near(HitFeel.shake_k("ease_out_quad", 0.5), 0.25, "ease_out_quad 曲線")
+	check(HitFeel.shake_k("exp_decay", 0.5) < HitFeel.shake_k("linear", 0.5), "exp_decay 掉得比線性快")
+	GameSettings.set_value("shake", 0)
+	var off := HitFeel.new()
+	var rumbles_before := int(off.trace.rumbles)
+	for e in events:
+		off.hit(e, 3000.0)
+		check(off.offset(3016.0) == Vector2.ZERO, "畫面震動關：%s 不震" % e)
+	check(int(off.trace.rumbles) == rumbles_before, "畫面震動關：手把也不震")
+	GameSettings.reset()
+	# 4. 閃白
+	for e in events:
+		var fl: Array = HitFeel.flash_of(e)
+		check(float(fl[2]) <= HitFeel.FLASH_CAP, "%s 閃白 ≤ 0.40" % e)
+		var c: Color = fl[0]
+		check(not (c.r > 0.9 and c.g < 0.3 and c.b < 0.3), "%s 不用純紅閃光" % e)
+		check(float(fl[1]) > 0.0 and float(fl[1]) <= 160.0, "%s 閃白長度合理" % e)
+	near(HitFlash.amount(0.0, 80.0, 0.32, 80.0), 0.32, "閃白可以用事件自己的峰值和長度")
+	check(HitFlash.amount(0.0, 200.0, 0.9, 200.0) <= HitFeel.FLASH_CAP, "閃白峰值夾在 0.40")
+	GameSettings.set_value("flash", 0)
+	near(HitFlash.amount(0.0, 80.0, 0.32, 80.0), 0.0, "受擊閃爍關：不閃")
+	GameSettings.reset()
+	# 5. 擊退與微浮空
+	for pair in [["light", 24.0, 2.0], ["finisher", 52.0, 3.0], ["kill", 36.0, 2.0], ["starfire", 28.0, 2.0], ["block", 44.0, 2.0]]:
+		var kn: Array = HitFeel.knock_of(String(pair[0]))
+		var mo := HitFeel.knock_motion(float(kn[0]), float(kn[1]))
+		var v := mo.x
+		var moved := 0.0
+		for f in 60:
+			var st: Array = HitFeel.knock_step(v, mo.y, 1.0 / 60.0)
+			moved += float(st[0])
+			v = float(st[1])
+		near(moved, float(pair[1]), "%s 擊退 %s px" % [pair[0], pair[1]], float(pair[2]))
+		near(v, 0.0, "%s 擊退停住" % pair[0])
+	near(float(HitFeel.knock_of("light")[2]), 0.0, "普通攻擊不浮空")
+	near(float(HitFeel.knock_of("finisher")[2]), -150.0, "終結技往上初速 −150")
+	var back: Array = HitFeel.knock_step(-300.0, 2000.0, 1.0 / 60.0)
+	check(float(back[0]) < 0.0 and float(back[1]) < 0.0 and float(back[1]) > -300.0, "往左擊退也照樣減速")
+	# 6. 音效各一次、手把參數夾住
+	var sf := HitFeel.new()
+	sf.hit("finisher", 1000.0)
+	check(sf.due_cues(1000.0) == ["hit_heavy"], "命中那一格播重斬")
+	check(sf.due_cues(1000.0).is_empty(), "同一個音效不重複")
+	check(sf.due_cues(1025.0) == ["hit_heavy_tail"], "+25 ms 播尾音")
+	sf.hit("light", 2000.0)
+	check(sf.due_cues(2000.0) == ["hit_light"], "普通攻擊命中只播斬中音（揮空音在出手時播，不在命中時補）")
+	check(HitFeel.pre_cues("light") == [["swing", -70.0]], "揮空音在命中前 70 ms")
+	for e in events:
+		var r: Array = HitFeel.rumble_args(e)
+		check(float(r[0]) >= 0.0 and float(r[0]) <= 1.0 and float(r[1]) >= 0.0 and float(r[1]) <= 1.0, "%s 手把強度在 0–1" % e)
+		check(float(r[2]) > 0.0 and float(r[2]) <= 0.4, "%s 手把震動 ≤ 0.4 秒" % e)
+	var rf := HitFeel.new()
+	rf.hit("block", 0.0)
+	check(int(rf.trace.rumbles) == 1 and rf.trace.last_rumble.size() == 3, "格擋震手把一次")
+	rf.stop_rumble()
+	check(int(rf.trace.rumble_stops) == 1, "停手把")
+	# 7. 火花
+	for e in events:
+		var sp: Array = HitFeel.spark_burst(e, 1.0, 3)
+		check(sp.size() == int(HitFeel.spec(e).sparks[0]), "%s 火花顆數" % e)
+		for one in sp:
+			check(float(one.ms) <= HitFeel.SPARK_LIFE_MAX_MS, "%s 火花 320 ms 內淡完" % e)
+	var right: Array = HitFeel.spark_burst("light", 1.0, 5)
+	var left: Array = HitFeel.spark_burst("light", -1.0, 5)
+	check(right.all(func(x): return x.dir.x > 0.0) and left.all(func(x): return x.dir.x < 0.0), "普通攻擊火花往揮擊方向散")
+
+
+func _test_hit_feel_wiring() -> void:
+	var main_src := FileAccess.get_file_as_string("res://scripts/main.gd")
+	var doll_src := FileAccess.get_file_as_string("res://scripts/enemies/straw_doll.gd")
+	check(main_src.contains("var feel := HitFeel.new()"), "main 有一個 HitFeel")
+	check(main_src.contains("camera.offset = feel.offset(now)"), "鏡頭震動走 HitFeel")
+	for e in ["\"light\"", "\"finisher\"", "\"starfire\"", "\"hurt_heavy\"", "\"kill\"", "\"boss_hit\"", "\"boss_shell\"", "\"boss_phase\"", "\"block\""]:
+		check(main_src.contains(e), "main 用到 %s" % e)
+	check(main_src.count("feel.stop_rumble()") >= 3, "暫停、地圖、倒下都停手把")
+	check(not main_src.contains("Engine.time_scale"), "不用 Engine.time_scale 做頓幀")
+	check(main_src.contains("feel.due_cues(now)"), "每格取出到時間的音效")
+	check(doll_src.contains("freeze_until") and doll_src.contains("hop_vy") and doll_src.contains("HitFeel.knock_step("), "影偶會單獨多停、微浮空、照時間擊退")
+	check(doll_src.contains("HitFlash.amount(now, hit_flash_until, flash_peak, flash_ms)"), "影偶閃白用事件的峰值和長度")
+
+
+func _test_city_night_cast() -> void:
+	var m := CityNight.load_map()
+	var c := CityNight.cast_for(m, 2)
+	check(not c.is_empty(), "城市資料有第三夜（casts 2）")
+	check(CityNight.cast_for(m, 0).is_empty() and not CityNight.has_cast(6), "其他夜晚沒有城市資料（照舊一條直線）")
+	Night.load_night(2)
+	check(CityNight.apply(2) and CityNight.active, "第三夜進得了城")
+	var by_room := {}
+	for r in m.rooms:
+		by_room[String(r.id)] = r
+	check(Night.ENEMY_SPAWNS.size() == 6, "6 隻影偶（%d）" % Night.ENEMY_SPAWNS.size())
+	for e in Night.ENEMY_SPAWNS:
+		check([0.0, 600.0, 1200.0].has(float(e.y)), "影偶 %s 站在一層地上（y %s）" % [e.room, e.y])
+		check(by_room.has(String(e.room)), "影偶的房間 %s 存在" % e.room)
+		if by_room.has(String(e.room)):
+			var rect: Rect2 = by_room[String(e.room)].rect
+			check(rect.has_point(Vector2(float(e.x), float(e.y) - 10.0)), "影偶在自己的房間裡（%s x %s）" % [e.room, e.x])
+			check(float(e.home_left) < float(e.x) and float(e.x) < float(e.home_right), "影偶 %s 站在巡邏範圍裡" % e.room)
+	check(Night.MOTH_SPAWNS.size() == 3, "3 隻飛蛾")
+	var g13: Rect2 = by_room["G13"].rect
+	check(g13.has_point(Vector2(Night.ARENA_LEFT + 1.0, 590.0)) and Night.ARENA_RIGHT <= g13.end.x, "頭目區在 G13 裡")
+	check(Night.ARENA_LEFT < Night.ARENA_GATE_X and Night.ARENA_GATE_X < Night.BOSS_X and Night.BOSS_X < Night.STONE_GATE_X \
+		and Night.STONE_GATE_X < Night.ARENA_RIGHT, "頭目區左牆 < 鎖門 < 頭目 < 出口 < 右牆")
+	var ids := {}
+	for stand in Night.LAMP_STANDS:
+		ids[String(stand.id)] = String(stand.name)
+	for id in ["camp_fire", "gate-lamp-3", "stage-lamp"]:
+		check(ids.has(id) and String(ids.get(id, "")) != "", "燈 %s 在城裡、有名字" % id)
+	check(not Night.GROUND_SEGMENTS.is_empty(), "街上的地面段給對話站位用")
+	check(Night.LEDGES.is_empty() and Night.THORN_ROWS.is_empty() and Night.BLOCKS.is_empty(), "直線的地形清掉（地形由房間蓋）")
+	var story := CityNight.remap_story(Dialogue.story_for(2), c)
+	check(is_equal_approx(float(story.npcs.ross.x), 4750.0), "羅斯站到 G03（x 4750）")
+	check(String(story.talks.ross.get("room", "")) == "G03", "和羅斯的對話在 G03")
+	var left: Dictionary = {}
+	for t in story.triggers:
+		if String(t.get("id", "")) == "left_camp":
+			left = t
+	check(String(left.get("room", "")) == "G02" and not left.has("x_gt"), "離開營地：在 G02 觸發、不看直線的 x")
+	check(CityNight.in_room(left, "G02") and not CityNight.in_room(left, "G01") and CityNight.in_room({}, "G05"), "房間條件")
+	check(CityNight.same_floor({"y": 600.0}, Vector2(0, 640)) and not CityNight.same_floor({"y": 600.0}, Vector2(0, 1200)) \
+		and CityNight.same_floor({}, Vector2(0, 0)), "同一層樓判定")
+	check(Dialogue.story_for(2).npcs.ross.x != story.npcs.ross.x, "remap 不改原本的劇情")
+	Night.load_night(2)
+	CityNight.active = false
+
+
+func _test_city_night_wiring() -> void:
+	var main_src := FileAccess.get_file_as_string("res://scripts/main.gd")
+	var world_src := FileAccess.get_file_as_string("res://scripts/room_world.gd")
+	check(main_src.contains("CITY_ARG := \"--city\"") and main_src.contains("if city_arg and CityNight.apply(Night.index)"), "只有 --city 而且這一夜有城市資料才進城")
+	check(main_src.contains("CityNightLevel.new()"), "城市地形用 CityNightLevel")
+	check(main_src.contains("view.update_mechs(") and main_src.contains("view.check_hazards("), "危險區和機關走 RoomView")
+	check(world_src.contains("RoomView.new(map)"), "全城切片（rooms.tscn）也用同一個 RoomView")
+	check(main_src.contains("city_flags[\"boss_down\"] = true"), "頭目倒下開頭目門")
+	check(main_src.contains("_city_autopilot(frame)") and main_src.contains("CITY_TRACE"), "自動試玩走停靠點、印 CITY_TRACE")
+	# 驗收條件
+	var main_script: GDScript = load("res://scripts/main.gd")
+	var t := {"rooms": ["G01", "G02", "G03", "G04", "G05", "G06", "G07", "G08", "G09", "G12", "G13"], "opened": ["boss_door"]}
+	check(main_script.city_trace_ok(t, 13, 13, true), "停靠點走完、11 間、頭目門開了：過")
+	check(not main_script.city_trace_ok(t, 12, 13, true), "停靠點沒走完：不過")
+	check(not main_script.city_trace_ok(t, 13, 13, false), "頭目沒倒：不過")
+	check(not main_script.city_trace_ok({"rooms": ["G01"], "opened": ["boss_door"]}, 13, 13, true), "只走過一間：不過")
+
+
+func _test_mouse_skill_bar() -> void:
+	check(Hud.skill_action_for("claw") == "attack" and Hud.skill_action_for("star") == "starfire", "爪擊、星火")
+	check(Hud.skill_action_for("dash") == "dash" and Hud.skill_action_for("lantern") == "raise_lantern", "閃避、舉燈")
+	check(Hud.skill_action_for("nope") == "", "不認得的回傳空字串")
+	for icon in Hud.SKILL_ACTIONS:
+		check(InputMap.has_action(Hud.skill_action_for(icon)), "動作 %s 存在" % Hud.skill_action_for(icon))
+	for i in Hud.SKILL_ACTIONS.size():
+		var r := Hud.skill_frame_rect(i)
+		check(Rect2(0, 0, 1280, 720).encloses(r), "第 %d 格點擊區在畫面內" % i)
+		check(not r.intersects(MenuFlow.GEAR_HIT), "第 %d 格不碰齒輪" % i)
+		if i > 0:
+			check(not r.intersects(Hud.skill_frame_rect(i - 1)), "第 %d 格不跟前一格重疊" % i)
+
+
+func _test_web_query_args() -> void:
+	var MainScript: GDScript = load("res://scripts/main.gd")
+	check(MainScript.parse_web_query("?city&night=3") == ["--city", "--night=3"], "?city&night=3")
+	check(MainScript.parse_web_query("?night=3&city=1") == ["--night=3", "--city"], "?night=3&city=1")
+	check(MainScript.parse_web_query("") == [], "沒參數")
+	check(MainScript.parse_web_query("?night=9&night=x&smoke-frames=5&foo") == [], "壞參數、測試參數都不理")

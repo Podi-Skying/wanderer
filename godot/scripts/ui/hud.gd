@@ -190,6 +190,7 @@ func _ready() -> void:
 	_corner.visible = false
 	_make_stand_ins()
 	_make_gear()
+	_make_skill_hits()
 
 
 ## 右上齒輪：點擊區（吃滑鼠、觸控，不吃鍵盤焦點）＋暫代圓章
@@ -1044,3 +1045,52 @@ func _draw_boss_bar(c: Control, font: Font) -> void:
 	var r := boss_bar_rect()
 	_draw_layers(c, "boss_frame", r, boss_layers(), BOSS_TINTS)
 	c.draw_string(font, Vector2(r.position.x, r.position.y - 34), boss_name, HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 20, Color(0.97, 0.92, 0.82))
+
+
+## ---- 技能欄可以用滑鼠點（Kai 12/19）：點一下等於按那顆鍵，按住舉燈也照樣按住 ----
+const SKILL_ACTIONS := {"claw": "attack", "star": "starfire", "dash": "dash", "lantern": "raise_lantern"}
+var _skill_hits: Array = []
+var _skill_down := ""
+
+
+## 技能圖示對應的輸入動作（沒有的回傳 ""）
+static func skill_action_for(icon: String) -> String:
+	return String(SKILL_ACTIONS.get(icon, ""))
+
+
+func _make_skill_hits() -> void:
+	for i in SKILL_ACTIONS.size():
+		var hit := Control.new()
+		var r := skill_frame_rect(i)
+		hit.position = r.position
+		hit.size = r.size
+		hit.mouse_filter = Control.MOUSE_FILTER_STOP
+		hit.focus_mode = Control.FOCUS_NONE
+		hit.gui_input.connect(_on_skill_input.bind(i))
+		hit.mouse_exited.connect(_release_skill)
+		add_child(hit)
+		_skill_hits.append(hit)
+
+
+func _on_skill_input(event: InputEvent, i: int) -> void:
+	if not (event is InputEventMouseButton) or event.button_index != MOUSE_BUTTON_LEFT:
+		return
+	# 觸控模擬出來的滑鼠不算（觸控有自己的按鈕）
+	if event.device == InputEvent.DEVICE_ID_EMULATION:
+		return
+	if event.pressed:
+		if i < skills.size():
+			var action := skill_action_for(String((skills[i] as Dictionary).get("icon", "")))
+			if action != "" and InputMap.has_action(action):
+				_release_skill()
+				_skill_down = action
+				Input.action_press(action)
+	else:
+		_release_skill()
+	_skill_hits[i].accept_event()
+
+
+func _release_skill() -> void:
+	if _skill_down != "":
+		Input.action_release(_skill_down)
+		_skill_down = ""

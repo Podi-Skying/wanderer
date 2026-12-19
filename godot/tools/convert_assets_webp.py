@@ -81,7 +81,7 @@ def convert(apply: bool, force: bool, quality_override: Optional[int], lossless_
         100.0 * (1.0 - total_after / max(total_before, 1)),
     ))
     if not apply:
-        print("dry run; pass --apply to write files")
+        print("dry run; pass --apply to write .webp files into godot/assets (sources stay in art/source/godot-assets/)")
     return converted
 
 

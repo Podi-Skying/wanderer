@@ -46,9 +46,10 @@ const FEEL := {
 	"combo_recovery_ms": 180.0,
 	"combo_chain_window_ms": 100.0,
 	"enemy_knockback_px": 24.0,
-	"enemy_knockback_finisher_px": 48.0,
-	"hit_stop_ms": 60.0,
-	"finisher_hit_stop_ms": 90.0,
+	"enemy_knockback_finisher_px": 52.0,
+	"hit_stop_ms": 50.0,
+	# 打擊感（Gemini WO-001）：普通 50、終結 85、終結擊退 52 px（實際用 HitFeel.EVENTS，這裡留給舊程式和測試對照）
+	"finisher_hit_stop_ms": 85.0,
 	"dash_duration_ms": 320.0,
 	"dash_distance_px": 150.0,
 	"dash_invulnerable_ms": 220.0,

@@ -16,8 +16,17 @@ const GRID_DEFAULT := {"cell_w": 1080.0, "cell_h": 600.0, "origin_x": 0.0, "orig
 ## 鏡頭看到的世界大小（視窗 1280×720 ÷ 鏡頭 1.2）
 const VIEW := Vector2(1280.0 / 1.2, 720.0 / 1.2)
 const SIDES := ["left", "right", "top", "bottom"]
-## open：兩邊都能走；one_way_down：只能往下掉（回不去）；door：要過門（換房用淡出淡入）
-const EXIT_KINDS := ["open", "one_way_down", "door"]
+## open：兩邊都能走；one_way_down：只能往下掉（回不去）；one_way：橫的單向（走過去回不來，例如往下跳進豎井）；door：要過門（換房用淡出淡入）
+const EXIT_KINDS := ["open", "one_way_down", "one_way", "door"]
+## 危險區（全城切片）：碰到就回到最後站穩的安全點、扣 HAZARD_DAMAGE；deep_sand 有沙行不算、water 有星潛不算
+const HAZARD_KINDS := ["spikes", "deep_sand", "water", "pit"]
+const HAZARD_IGNORED_BY := {"deep_sand": "sandWalk", "water": "starDive"}
+const HAZARD_DAMAGE := 18
+## 機關：crack 裂牆（有影偶突進時衝刺撞開）、grate 鐵柵、hatch 地板活門（站在指定那一側按互動打開）、boss_door 頭目門（旗標開）
+const MECH_KINDS := ["crack", "grate", "hatch", "boss_door"]
+const MECH_SIDES := ["", "above", "below", "left", "right"]
+## 燈臺、開場位置和危險區左右至少隔這麼遠
+const HAZARD_CLEAR := 80.0
 const TRANSITIONS := ["slide", "fade"]
 ## follow：照主角跟（高房間上下跟）；lock：鏡頭固定在房間中心；legacy：舊的一維鏡頭（相容層）
 const CAMERA_MODES := ["follow", "lock", "legacy"]
@@ -40,6 +49,12 @@ var by_id := {}
 var start := {}
 ## 自動試玩路線（CI 用）
 var autoroute: Array = []
+## 多條自動試玩路線（全城切片：main、low）：{名字: {start, abilities, flags, steps, checks}}
+var routes := {}
+## 劇情事件給的旗標（可達性用）：[{flag, room}]，走得到那間房就算拿得到
+var events: Array = []
+## 某一夜進城時放進房間的人、怪、燈、頭目（{夜的 index 字串: 資料}；CityNight 讀）
+var casts := {}
 ## 讀檔時發現的格式問題（validate 會一起回傳）
 var load_errors: Array = []
 var _bounds_cache := {}
@@ -96,6 +111,24 @@ static func from_dict(d: Dictionary) -> RoomMap:
 	var route: Variant = d.get("autoroute", [])
 	if route is Array:
 		m.autoroute = route
+	var rs: Variant = d.get("routes", {})
+	if rs is Dictionary:
+		for key in rs:
+			var rd: Variant = rs[key]
+			if rd is Dictionary:
+				var st: Dictionary = rd.get("start", {})
+				m.routes[String(key)] = {
+					"start": {"room": String(st.get("room", "")), "pos": Vector2(float(st.get("x", 0.0)), float(st.get("y", 0.0)))},
+					"abilities": rd.get("abilities", []), "flags": rd.get("flags", []), "steps": rd.get("steps", []),
+					"checks": rd.get("checks", {}), "map_hover": String(rd.get("map_hover", ""))}
+	var ev: Variant = d.get("events", [])
+	if ev is Array:
+		for e in ev:
+			if e is Dictionary:
+				m.events.append({"flag": String(e.get("flag", "")), "room": String(e.get("room", ""))})
+	var cs: Variant = d.get("casts", {})
+	if cs is Dictionary:
+		m.casts = cs
 	return m
 
 
@@ -128,7 +161,25 @@ func _add_room(r: Dictionary) -> void:
 		"id": id, "name": String(r.get("name", id)), "cell": cell, "size": size, "rect": rect,
 		"camera_rect": rect, "camera": String(r.get("camera", "follow")), "group": String(r.get("camera_group", "")),
 		"darkness": float(r.get("darkness", 0.58)), "bg": [], "exits": [], "solids": [], "ledges": [],
+		"hazards": [], "lamps": [], "mechs": [],
 	}
+	var hz: Variant = r.get("hazards", [])
+	if hz is Array:
+		for h in hz:
+			if h is Dictionary:
+				entry.hazards.append({"kind": String(h.get("kind", "")), "rect": _rect(h.get("rect", null)), "room": id})
+	var lamps: Variant = r.get("lamps", [])
+	if lamps is Array:
+		for l in lamps:
+			if l is Dictionary:
+				entry.lamps.append({"id": String(l.get("id", "")), "pos": Vector2(float(l.get("x", 0.0)), float(l.get("y", 0.0))), "room": id})
+	var mechs: Variant = r.get("mechanisms", [])
+	if mechs is Array:
+		for mm in mechs:
+			if mm is Dictionary:
+				entry.mechs.append({"id": String(mm.get("id", "")), "kind": String(mm.get("kind", "")), "rect": _rect(mm.get("rect", null)),
+					"requires": String(mm.get("requires", "")), "flag": String(mm.get("flag", mm.get("id", ""))),
+					"from": String(mm.get("from", id)), "side": String(mm.get("side", "")), "room": id})
 	var bg: Variant = r.get("bg", [])
 	if bg is Array:
 		for layer in bg:
@@ -266,13 +317,73 @@ func exit_between(a: String, b: String) -> Dictionary:
 	return {}
 
 
-## 出口要的條件有沒有滿足：""（沒有）、能力 id（Journey.ABILITIES）、"flag:<旗標>"
+## 出口要的條件有沒有滿足：""（沒有）、能力 id（Journey.ABILITIES）、"flag:<旗標>"；幾個條件用 + 連起來就要全部滿足
 static func requirement_met(req: String, abilities: Array, flags: Dictionary = {}) -> bool:
 	if req == "":
+		return true
+	if req.contains("+"):
+		for part in req.split("+", false):
+			if not requirement_met(part.strip_edges(), abilities, flags):
+				return false
 		return true
 	if req.begins_with("flag:"):
 		return flags.has(req.substr(5))
 	return abilities.has(req)
+
+
+## 拆開的條件（驗證用）
+static func requirement_parts(req: String) -> Array:
+	var out: Array = []
+	for part in req.split("+", false):
+		if part.strip_edges() != "":
+			out.append(part.strip_edges())
+	return out
+
+
+## 全部的危險區、燈臺、機關（每個都帶 room）
+func all_hazards() -> Array:
+	var out: Array = []
+	for r in rooms:
+		out.append_array(r.get("hazards", []))
+	return out
+
+
+func all_lamps() -> Array:
+	var out: Array = []
+	for r in rooms:
+		out.append_array(r.get("lamps", []))
+	return out
+
+
+func all_mechs() -> Array:
+	var out: Array = []
+	for r in rooms:
+		out.append_array(r.get("mechs", []))
+	return out
+
+
+## 這個危險區對有這些能力的主角算不算數（深流沙有沙行、水有星潛就不算）
+static func hazard_active(kind: String, abilities: Array) -> bool:
+	return not (HAZARD_IGNORED_BY.has(kind) and abilities.has(HAZARD_IGNORED_BY[kind]))
+
+
+## 從 from 出發、一路開機關和拿事件旗標，最後走得到哪些房間、拿得到哪些旗標：{rooms, flags}
+func closure(from: String, abilities: Array, flags: Dictionary = {}) -> Dictionary:
+	var have := flags.duplicate()
+	var seen := {}
+	var changed := true
+	while changed:
+		changed = false
+		seen = reachable(from, abilities, have)
+		for m in all_mechs():
+			if not have.has(m.flag) and seen.has(String(m.from)) and requirement_met(String(m.requires), abilities, have):
+				have[m.flag] = true
+				changed = true
+		for e in events:
+			if not have.has(e.flag) and seen.has(String(e.room)):
+				have[e.flag] = true
+				changed = true
+	return {"rooms": seen, "flags": have}
 
 
 ## 從 from 走得到的房間（照出口方向、能力、旗標）
@@ -380,12 +491,81 @@ func validate() -> Array:
 			var cut3 := (l as Rect2).intersection(s)
 			if cut3.size.x > 0.5 and cut3.size.y > 0.5:
 				errs.append("單向平台 %s 壓到地形 %s" % [l, s])
+	errs.append_array(_check_hazards_mechs())
+	var starts: Array = []
 	if not start.is_empty():
-		var pos: Vector2 = start.pos
-		if room_at(pos + Vector2(0.0, -32.0)) != String(start.room):
-			errs.append("開場位置不在 %s 裡" % start.room)
+		starts.append(start)
+	for key in routes:
+		starts.append(routes[key].start)
+	for st in starts:
+		var pos: Vector2 = st.pos
+		if room_at(pos + Vector2(0.0, -32.0)) != String(st.room):
+			errs.append("開場位置不在 %s 裡" % st.room)
 		if point_in_solid(pos + Vector2(0.0, -32.0)):
 			errs.append("開場位置在地形裡")
+		if near_hazard(pos, HAZARD_CLEAR):
+			errs.append("開場位置 %s 離危險區不到 %d px" % [pos, HAZARD_CLEAR])
+	return errs
+
+
+## 每個旗標是哪個機關或事件給的
+func flag_sources() -> Dictionary:
+	var out := {}
+	for m in all_mechs():
+		out[String(m.flag)] = "mech:" + String(m.id)
+	for e in events:
+		out[String(e.flag)] = "event"
+	return out
+
+
+## 站在 p（腳底）左右 clear px 內有沒有危險區（同一個高度帶：危險區頂端在腳底上下 140 px 內）
+func near_hazard(p: Vector2, clear: float) -> bool:
+	for h in all_hazards():
+		var hr: Rect2 = h.rect
+		if p.x > hr.position.x - clear and p.x < hr.end.x + clear and absf(hr.position.y - p.y) < 140.0:
+			return true
+	return false
+
+
+func _check_hazards_mechs() -> Array:
+	var errs: Array = []
+	var ids := {}
+	var solids := all_solids()
+	for r in rooms:
+		var rect: Rect2 = r.rect
+		for h in r.get("hazards", []):
+			var hr: Rect2 = h.rect
+			if not String(h.kind) in HAZARD_KINDS:
+				errs.append("%s 的危險區種類不認得：%s" % [r.id, h.kind])
+			if hr.size.x <= 0.0 or hr.size.y <= 0.0 or not rect.grow(0.5).encloses(hr):
+				errs.append("%s 的危險區 %s 超出房間或大小是 0" % [r.id, hr])
+		for l in r.get("lamps", []):
+			var lp: Vector2 = l.pos
+			if not contains(rect, lp + Vector2(0.0, -32.0)):
+				errs.append("%s 的燈臺 %s 不在房間裡" % [r.id, l.id])
+			if near_hazard(lp, HAZARD_CLEAR):
+				errs.append("%s 的燈臺 %s 離危險區不到 %d px" % [r.id, l.id, HAZARD_CLEAR])
+		for m in r.get("mechs", []):
+			var mr: Rect2 = m.rect
+			var mid := String(m.id)
+			if mid == "" or ids.has(mid):
+				errs.append("%s 的機關 id 空的或重複：%s" % [r.id, mid])
+			ids[mid] = true
+			if not String(m.kind) in MECH_KINDS:
+				errs.append("%s 的機關種類不認得：%s" % [r.id, m.kind])
+			if not String(m.side) in MECH_SIDES:
+				errs.append("%s 的機關 %s 站的那一側不認得：%s" % [r.id, mid, m.side])
+			if not by_id.has(String(m.from)):
+				errs.append("%s 的機關 %s 要從不存在的 %s 開" % [r.id, mid, m.from])
+			if mr.size.x <= 0.0 or mr.size.y <= 0.0 or not rect.grow(0.5).encloses(mr):
+				errs.append("%s 的機關 %s 超出房間或大小是 0" % [r.id, mid])
+			for s in solids:
+				var cut := mr.intersection(s)
+				if cut.size.x > 0.5 and cut.size.y > 0.5:
+					errs.append("機關 %s 壓到地形 %s" % [mid, s])
+			for req in requirement_parts(String(m.requires)):
+				if not req.begins_with("flag:") and not Journey.ABILITIES.has(req):
+					errs.append("機關 %s 要的能力不認得：%s" % [mid, req])
 	return errs
 
 
@@ -403,9 +583,12 @@ func _check_exits(r: Dictionary) -> Array:
 			errs.append("%s 的出口種類不認得：%s" % [r.id, e.kind])
 		if not String(e.transition) in TRANSITIONS:
 			errs.append("%s 的換房過渡不認得：%s" % [r.id, e.transition])
-		var req := String(e.requires)
-		if req != "" and not req.begins_with("flag:") and not Journey.ABILITIES.has(req):
-			errs.append("%s 的出口要的能力不認得：%s" % [r.id, req])
+		for req in requirement_parts(String(e.requires)):
+			if req.begins_with("flag:"):
+				if not flag_sources().has(req.substr(5)):
+					errs.append("%s 的出口要的旗標沒有機關或事件給：%s" % [r.id, req])
+			elif not Journey.ABILITIES.has(req):
+				errs.append("%s 的出口要的能力不認得：%s" % [r.id, req])
 		if not by_id.has(to):
 			errs.append("%s 的出口通到不存在的 %s" % [r.id, to])
 			continue
@@ -424,7 +607,7 @@ func _check_exits(r: Dictionary) -> Array:
 			errs.append("%s → %s 的出口（%s %s）和隔壁房間的邊對不上或太窄" % [r.id, to, side, span])
 			continue
 		# 雙向的出口：隔壁要有反方向、範圍重疊的出口
-		if String(e.kind) != "one_way_down":
+		if not String(e.kind) in ["one_way_down", "one_way"]:
 			var back := false
 			for e2 in by_id[to].exits:
 				var s2: Vector2 = e2.span
