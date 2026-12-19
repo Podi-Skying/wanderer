@@ -14,12 +14,12 @@ const HIT_SIZE := 76.0
 const CLUSTER_GAP := 12.0
 const LABEL_FIT_WIDTH := 84.0
 const VIEWPORT := Vector2(1280.0, 720.0)
-const SLOT_PATH := "res://assets/ui/slot.png"
+const SLOT_PATH := "res://assets/ui/slot.webp"
 const SKILL_ICONS := {
-	"attack": "res://assets/ui/skill_1.png",
-	"starfire": "res://assets/ui/skill_2.png",
-	"dash": "res://assets/ui/skill_3.png",
-	"lantern": "res://assets/ui/skill_4.png",
+	"attack": "res://assets/ui/skill_1.webp",
+	"starfire": "res://assets/ui/skill_2.webp",
+	"dash": "res://assets/ui/skill_3.webp",
+	"lantern": "res://assets/ui/skill_4.webp",
 }
 const GAME_BUTTONS := [
 	{"id": "left", "label": "◀", "action": "move_left", "icon": "", "center": Vector2(56, 536), "size": 60.0},

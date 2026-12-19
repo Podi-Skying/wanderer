@@ -1,7 +1,7 @@
 name: Godot build
 
 # Godot 版（godot/ 資料夾）的自動檢查：匯入素材 → 跑邏輯測試 → 實際跑主場景幾秒 → 匯出網頁版。
-# 只產生下載用的成品，不會動到線上的 Phaser 版。
+# 只產生下載用的成品；上線由 deploy-pages.yml 負責。
 
 on:
   push:

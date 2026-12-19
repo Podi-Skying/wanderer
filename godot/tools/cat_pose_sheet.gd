@@ -41,7 +41,6 @@ const BG := Color(0.5, 0.5, 0.5)
 
 var shot_dir := ""
 var frame := 0
-var batch := -1
 var nodes: Array[Node] = []
 var done := false
 

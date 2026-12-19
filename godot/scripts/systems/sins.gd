@@ -280,10 +280,6 @@ static func starfire_cooldown_mult() -> float:
 
 ## ---- 說書人的句子 ----
 
-static func display_name(sk: String) -> String:
-	return String(rules.get("names", {}).get(sk, sk))
-
-
 ## 等級變化時要顯示的句子（第二行是規則說明，只在 2、3 級出現）
 static func change_lines(change: Dictionary) -> Array:
 	var sk := String(change.sk)

@@ -90,7 +90,7 @@ func _init() -> void:
 	_run("觸控：76 px 命中區在畫面內、照安全區整組內縮、不蓋 HUD／對話面板、動作與字型齊全", _test_touch_controls)
 	_run("觸控確認：一次觸控只推進一句，不綁 ui_accept", _test_touch_confirm_once)
 	_run("音量試聽：聲音分頁已開放、音效滑桿 160 ms 內只響一次", _test_volume_preview)
-	_run("素材政策：保留原始 PNG、匯入預設不開有損、WebP 工具不刪原圖", _test_webp_policy)
+	_run("素材政策：原稿 PNG 留在 art/source、遊戲只用 WebP、匯入預設不開有損、WebP 工具不刪不搬原稿", _test_webp_policy)
 	_run("主選單：選項、預設選中、存檔摘要、確認框文字、游標與按住連續移動（menus.md 1）", _test_menu_flow)
 	_run("暫停：一般遊玩、對話中、頭目戰中、倒下中都能叫出；自動試玩、轉場、已暫停時不行（menus.md 2.1）", _test_pause_rules)
 	_run("選單滑鼠／觸控：滑過亮起、點了執行、和鍵盤一樣（Kai 12/18）", _test_menu_mouse)
@@ -4782,17 +4782,18 @@ func _test_volume_preview() -> void:
 
 
 func _test_webp_policy() -> void:
-	check(FileAccess.file_exists("res://assets/characters/cat/cat-parts.png"), "原始 PNG 還在（cat-parts）")
-	check(FileAccess.file_exists("res://assets/ui/slot.png"), "原始 PNG 還在（slot）")
-	check(FileAccess.file_exists("res://assets/environment/far.png"), "原始 PNG 還在（far）")
-	check(FileAccess.file_exists("res://assets/ui/slot.png.import"), "slot.png.import 存在且進版控")
+	# Kai 12/19（PR #51）：原稿搬到 repo 的 art/source/godot-assets（不打包進遊戲），遊戲只用 .webp
+	var source := ProjectSettings.globalize_path("res://").path_join("../art/source/godot-assets")
+	for rel in ["characters/cat/cat-parts.png", "ui/slot.png", "environment/far.png"]:
+		check(FileAccess.file_exists(source.path_join(rel)), "原稿還在 art/source（%s）" % rel)
+		check(not FileAccess.file_exists("res://assets/" + rel), "遊戲資料夾沒有原稿 PNG（%s）" % rel)
+		check(FileAccess.file_exists("res://assets/" + rel.get_basename() + ".webp"), "遊戲用的 WebP 在（%s）" % rel)
 	var tool := FileAccess.get_file_as_string("res://tools/convert_assets_webp.py")
 	check(tool != "", "讀得到 WebP 工具")
-	check(not tool.contains("src.unlink()"), "WebP 工具不刪原圖")
-	check(tool.contains("art") and tool.contains("source"), "WebP 工具把原圖保留在 art/source")
-	var cat_import := FileAccess.get_file_as_string("res://assets/characters/cat/cat-parts.png.import")
-	check(cat_import.contains("compress/mode=0"), "cat-parts 匯入維持無損（逐像素測試）")
-	check(FileAccess.file_exists("res://assets/ui/slot.png.import"), "貼圖 .import 可以讀")
+	check(not tool.contains("unlink()") and not tool.contains("shutil.move"), "WebP 工具不刪、不搬原稿")
+	check(tool.contains("godot-assets"), "WebP 工具從 art/source/godot-assets 讀原稿")
+	var touch := FileAccess.get_file_as_string("res://scripts/ui/touch_controls.gd")
+	check(not touch.contains(".png\""), "觸控按鈕用 .webp")
 	var project := FileAccess.get_file_as_string("res://project.godot")
 	check(project.contains("[importer_defaults]") and project.contains("\"mipmaps/generate\": true") and not project.contains("\"compress/mode\": 1"), "project.godot 匯入預設開 mipmaps、不預設有損（有損等 Kai 決定）")
 	check(project.contains("pointing/emulate_mouse_from_touch=true"), "觸控模擬滑鼠已開啟")
