@@ -34,6 +34,8 @@ var hurt_until := 0.0
 var guard_pressed_at := -100000.0
 var guard_ready_at := 0.0
 var counter_until := -100000.0
+## 月華（0–3 格）：完美格擋得一格，滿了可放月華斬
+var lunar := 0
 var last_safe_x := 0.0
 ## 最後一次站在地面（不是棧板、霧中平台）上的 x：掉坑時回到這一側（任務 #1）
 var last_ground_x := 0.0

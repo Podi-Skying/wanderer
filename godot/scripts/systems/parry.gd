@@ -31,3 +31,25 @@ static func blocked_amount(amount: int) -> int:
 ## 追擊：counter_until 之前出的那一刀加重
 static func counter_damage(damage: int, counter_until: float, now: float) -> int:
 	return int(round(damage * COUNTER_MULT)) if now < counter_until else damage
+
+
+## ---- 月華（月下鳴鐘機制 2/6）：每次完美格擋得一格，滿三格按月華斬鍵放出前後大範圍斬 ----
+const LUNAR_MAX := 3
+## 月下鳴鐘大範圍斬 9（一般斬 1），千夜一刀約 10；取 60，約頭目一成血，不會一刀秒小怪以外的東西
+const BURST_DAMAGE := 60
+## 前後各 230 px、高 150 px（一般爪擊只往前 95 px）
+const BURST_REACH_PX := 230.0
+const BURST_HEIGHT_PX := 150.0
+
+
+static func gain_lunar(lunar: int) -> int:
+	return mini(LUNAR_MAX, lunar + 1)
+
+
+static func can_burst(lunar: int) -> bool:
+	return lunar >= LUNAR_MAX
+
+
+## 月華斬的範圍：以主角腳底為中心，前後都打
+static func burst_box(feet: Vector2) -> Rect2:
+	return Rect2(feet.x - BURST_REACH_PX, feet.y - BURST_HEIGHT_PX, BURST_REACH_PX * 2.0, BURST_HEIGHT_PX)

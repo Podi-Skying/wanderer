@@ -93,6 +93,7 @@ var deflects: Array = []
 var last_deflect_at := -100000.0
 ## 完美格擋次數、這次遊玩有沒有提示過「按住格擋只減半」
 var parry_count := 0
+var burst_count := 0
 var block_hint_shown := false
 ## 主角重擊受傷的揚塵：{"pos", "at", "dir"}
 var hurt_dusts: Array = []
@@ -803,6 +804,8 @@ func _update_world(delta_ms: float) -> void:
 	var fired_before := starfires_fired
 	if Input.is_action_just_pressed("starfire") and not locked:
 		_try_starfire()
+	if Input.is_action_just_pressed("burst") and not locked:
+		_try_burst()
 	if force_death and starfires_fired > fired_before:
 		if locked:
 			death_trace.lock_leaks += 1
@@ -843,6 +846,7 @@ func _update_presentation() -> void:
 		{"key": "V", "name": "舉燈", "icon": "lantern", "cd": 0.0, "usable": player.energy > 0.0},
 	]
 	hud.abilities = Journey.abilities
+	hud.lunar = player.lunar
 	hud.star_ratio = passive.ratio() if passive.group != "" else -1.0
 	hud.star_active = passive.is_active(now)
 	if boss.active() and boss_rebuild_at < 0.0:
@@ -1817,6 +1821,7 @@ func _hurt_fx(from_x: float, attacked: bool, heavy: bool, knockback: bool) -> vo
 func _parry(from_x: float) -> void:
 	parry_count += 1
 	player.counter_until = now + Parry.COUNTER_MS
+	player.lunar = Parry.gain_lunar(player.lunar)
 	player.guard_ready_at = now
 	player.invulnerable_until = maxf(player.invulnerable_until, now + 250.0)
 	var side := signf(from_x - player.global_position.x) if not is_nan(from_x) else float(player.facing)
@@ -1835,6 +1840,38 @@ func _parry(from_x: float) -> void:
 	elif boss.active() and absf(boss.position.x - px) < Parry.STAGGER_RANGE_PX + 120.0:
 		boss.brain.parried(now, Parry.BOSS_STAGGER_MS)
 	hud.show_banner("完美格擋　・　按 %s 追擊" % _attack_key(), now, 1240.0)
+
+
+## 月華斬：月華滿三格才放得出來，前後 230 px 內的敵人、頭目都挨 BURST_DAMAGE 並僵直；月華歸零
+func _try_burst() -> bool:
+	if not Parry.can_burst(player.lunar):
+		hud.show_hint("完美格擋三次、蓄滿三格月華才能放月華斬", now, 2000.0)
+		return false
+	player.lunar = 0
+	burst_count += 1
+	var box := Parry.burst_box(player.global_position)
+	var killed := false
+	for doll in enemies:
+		if doll.alive() and doll.hurt_box().intersects(box):
+			_hit_doll(doll, Parry.BURST_DAMAGE, "finisher")
+			_spark(box, doll.hurt_box(), "kill" if not doll.alive() else "finisher")
+			killed = killed or not doll.alive()
+			if doll.alive():
+				doll.brain.parried(now, Parry.DOLL_STAGGER_MS)
+	for moth in moths:
+		if moth.alive() and moth.hurt_box().intersects(box):
+			moth.damage(Parry.BURST_DAMAGE, now)
+			_spark(box, moth.hurt_box(), "finisher")
+	_provoke_boss(box)
+	if boss.active() and boss.hurt_box().intersects(box):
+		var result := boss.take_hit(Parry.BURST_DAMAGE, now)
+		if result.dealt > 0:
+			_spark(box, boss.hurt_box(), "boss_hit")
+			boss.brain.parried(now, Parry.BOSS_STAGGER_MS)
+	sfx.play("finisher")
+	hitstop.request(feel.hit("kill" if killed else "finisher", now).stop)
+	hud.show_banner("月華斬", now, 900.0)
+	return true
 
 
 func _guard_key() -> String:
@@ -3390,9 +3427,17 @@ func _parry_check() -> void:
 	var counter_dmg := Parry.counter_damage(base, player.counter_until, now)
 	# 過了完美時機：只算普通格擋（這裡直接用 outcome 判斷，不用真的按住鍵）
 	var late := Parry.outcome(now - Parry.WINDOW_MS - 50.0, true, now)
-	var ok := guarded and not took and player.health == hp and staggered and counter_on and counter_dmg > base and late == "block" and parry_count == 1
-	print("PARRY_TRACE %s guarded %s took %s hp %d→%d doll %s counter %s dmg %d→%d late %s" % [
-		"ok" if ok else "bad", guarded, took, hp, player.health, doll.brain.mode, counter_on, base, counter_dmg, late])
+	# 月華：這次格擋加了一格；補到三格放月華斬，月華歸零、範圍內的稻草人挨打
+	var lunar_after_parry := player.lunar
+	player.lunar = Parry.LUNAR_MAX
+	var hp_before_burst := doll.brain.health
+	var burst_ok := _try_burst() and player.lunar == 0 and (doll.brain.health < hp_before_burst or not doll.alive())
+	var empty_refused := not _try_burst()
+	var ok := guarded and not took and player.health == hp and staggered and counter_on and counter_dmg > base and late == "block" and parry_count == 1 \
+		and lunar_after_parry == 1 and burst_ok and empty_refused
+	print("PARRY_TRACE %s guarded %s took %s hp %d→%d doll %s counter %s dmg %d→%d late %s lunar %d burst %s empty_refused %s" % [
+		"ok" if ok else "bad", guarded, took, hp, player.health, doll.brain.mode, counter_on, base, counter_dmg, late,
+		lunar_after_parry, burst_ok, empty_refused])
 
 
 func _door_check_step(frame: int) -> bool:
