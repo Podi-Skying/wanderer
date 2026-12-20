@@ -140,6 +140,7 @@ func _init() -> void:
 	_run("角色圖庫（Kai 12/19）：選取條兩端不蓋名字、不碰隔壁、主視覺貼格子下緣", _test_gallery_name_highlight)
 	_run("能力圓章標名字（Kai 12/19）：每個圓章下有能力名、名字不互相碰、不碰技能欄和頭目條", _test_ability_labels)
 	_run("完美格擋（月下鳴鐘 12/20）：0.19 秒內被打不扣血、按住只減半、冷卻、追擊加重、對方僵直、R／LT 綁定、按鍵表", _test_parry)
+	_run("月華（月下鳴鐘 12/20）：完美格擋得一格、最多三格、滿了才能放月華斬、前後都打、G／右搖桿、HUD 三顆星不碰其他元件", _test_lunar)
 	_run("第三夜進城接線：--city 才進城、地形換 CityNightLevel、危險區和機關走 RoomView、頭目倒下開頭目門、自動試玩走停靠點、CITY_TRACE 驗收", _test_city_night_wiring)
 	print("")
 	print("通過 %d 項，失敗 %d 項" % [passes, failures])
@@ -5498,6 +5499,36 @@ func _test_parry() -> void:
 	var src := FileAccess.get_file_as_string("res://scripts/main.gd")
 	check(src.contains("Parry.outcome(player.guard_pressed_at, player.guard_held(), now)"), "受傷前先判斷格擋")
 	check(src.contains("Parry.counter_damage("), "揮刀時算追擊")
+
+
+func _test_lunar() -> void:
+	check(Parry.gain_lunar(0) == 1 and Parry.gain_lunar(2) == 3 and Parry.gain_lunar(3) == 3, "完美格擋得一格，最多三格")
+	check(not Parry.can_burst(2) and Parry.can_burst(3), "滿三格才能放")
+	var box := Parry.burst_box(Vector2(1000, 600))
+	check(box.has_point(Vector2(1000 - 200, 560)) and box.has_point(Vector2(1000 + 200, 560)), "月華斬前後都打得到")
+	check(box.size.x > Tuning.FEEL.melee_reach_px * 4.0, "範圍比一般爪擊大很多")
+	check(InputMap.has_action("burst"), "有月華斬動作")
+	var has_g := false
+	for ev in InputMap.action_get_events("burst"):
+		has_g = has_g or (ev is InputEventKey and (ev as InputEventKey).physical_keycode == KEY_G)
+	check(has_g, "月華斬綁 G")
+	for a in ["spirit_cast", "spirit_cycle", "starfire", "attack", "dash", "interact", "guard", "map", "pause"]:
+		for ev in InputMap.action_get_events(a):
+			check(not (ev is InputEventKey and (ev as InputEventKey).physical_keycode == KEY_G), "G 沒有和 %s 撞鍵" % a)
+	var prev := Rect2()
+	for i in Parry.LUNAR_MAX:
+		var r := Hud.lunar_rect(i)
+		check(i == 0 or not r.intersects(prev), "第 %d 顆月華不和前一顆重疊" % i)
+		check(r.position.y >= Hud.ENERGY_BAR.end.y, "月華在燈火條下面")
+		for b: Dictionary in Hud.ability_badges_for(Journey.ABILITIES.keys()):
+			check(not r.intersects(b.dest), "月華不碰能力圓章 %s" % b.id)
+		prev = r
+	var listed := false
+	for row in MenuFlow.CONTROLS:
+		listed = listed or String(row[3]) == "burst"
+	check(listed, "操作說明有月華斬")
+	var src := FileAccess.get_file_as_string("res://scripts/main.gd")
+	check(src.contains("player.lunar = Parry.gain_lunar(player.lunar)"), "完美格擋時加月華")
 
 
 func _test_boss_door() -> void:

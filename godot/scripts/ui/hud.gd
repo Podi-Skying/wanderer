@@ -26,6 +26,10 @@ var skills: Array = []
 var spirit_kit: SpiritKit
 ## 拿到的旅程能力名稱（霧行、沙行⋯）
 var abilities: Array = []
+## 月華格數（0–3），畫在燈火條右端下面三顆星（用技能欄「星火」圖示縮小，滿了亮、沒滿暗）
+var lunar := 0
+const LUNAR_ICON_SIZE := 20.0
+const LUNAR_STEP := 24.0
 ## 扣血時的延遲白條，慢慢追上現在的血量
 var _health_trail := 1.0
 var _boss_trail := 1.0
@@ -400,6 +404,12 @@ static func ability_badges_for(ids: Array) -> Array:
 			kind = "stand_in"
 		out.append({"id": id, "dest": Rect2(at - Vector2(ABILITY_SIZE, ABILITY_SIZE) / 2.0, Vector2(ABILITY_SIZE, ABILITY_SIZE)), "kind": kind})
 	return out
+
+
+## 第 i 顆月華的位置：燈火條右端下方，由右往左排
+static func lunar_rect(i: int) -> Rect2:
+	var x := ENERGY_BAR.end.x - LUNAR_ICON_SIZE - (Parry.LUNAR_MAX - 1 - i) * LUNAR_STEP
+	return Rect2(x, ENERGY_BAR.end.y + 10.0, LUNAR_ICON_SIZE, LUNAR_ICON_SIZE)
 
 
 ## 圓章下的名字（霧行、紙鳶…），沒登記的能力不標
@@ -830,6 +840,13 @@ func _draw_vitals(c: Control, font: Font) -> void:
 	# 星辰被動：右邊菱形外的小圓章（美術部 star_charm.webp）。底是暗的整顆，集氣時由下往上亮起來，發動時整顆亮、微微閃
 	if star_ratio >= 0.0 and ui.has("star_charm"):
 		_draw_star_charm(c, STAR_CHARM_AT)
+	for i in Parry.LUNAR_MAX:
+		if ui.has("skill_star"):
+			var on := i < lunar
+			c.draw_texture_rect(ui.skill_star, lunar_rect(i), false, Color(1, 1, 1, 1.0) if on else Color(0.5, 0.5, 0.56, 0.8))
+	var lunar_label_at := Vector2(lunar_rect(0).position.x - 34.0, lunar_rect(0).end.y - 4.0)
+	c.draw_string_outline(font, lunar_label_at, "月華", HORIZONTAL_ALIGNMENT_RIGHT, 30.0, ABILITY_LABEL_SIZE, SKILL_TEXT_OUTLINE, SKILL_TEXT_OUTLINE_COLOR)
+	c.draw_string(font, lunar_label_at, "月華", HORIZONTAL_ALIGNMENT_RIGHT, 30.0, ABILITY_LABEL_SIZE, Color(0.95, 0.9, 0.78, 0.95))
 	# 拿到的旅程能力：有幾個畫幾個，依序排。有圖示的在這裡畫；影偶、星潛是暫代圓章（_stand_ins 節點，tick 時擺好位置）
 	for badge in ability_badges():
 		var key := "ability_" + String(badge.id)
