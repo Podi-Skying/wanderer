@@ -1,6 +1,6 @@
 class_name Sfx
 extends Node
-## 原創即時合成音效：參數和 Phaser 版 src/game/systems/sfx.ts 對齊，不打包外部音檔。
+## 原創即時合成音效，不打包外部音檔。
 ## 每層是 [波形, 起始頻率, 結束頻率, 毫秒, 音量, 延遲毫秒]；noise 的頻率是帶通中心頻率。
 
 const SAMPLE_RATE := 44100

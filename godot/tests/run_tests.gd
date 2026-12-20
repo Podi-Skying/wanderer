@@ -1,6 +1,5 @@
 extends SceneTree
 ## 純邏輯測試。執行：godot --headless --path godot -s res://tests/run_tests.gd
-## 數字和 Phaser 版的 Vitest 測試對照，確保搬到 Godot 後行為不變。
 
 var failures := 0
 var passes := 0
