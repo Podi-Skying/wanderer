@@ -104,6 +104,14 @@ jobs:
             grep -q "DOOR_TRACE ok" "door$n.log"
           done
 
+      - name: 完美格擋（月下鳴鐘）：第一夜、第三夜（城）各找一隻稻草人，格擋不扣血、牠僵直、下一刀追擊
+        run: |
+          set -o pipefail
+          for n in 1 3; do
+            timeout 200 godot --headless --path godot --fixed-fps 60 -- --smoke-frames=900 "--night=$n" --parry-check 2>&1 | tee "parry$n.log" | grep -E "PARRY_TRACE|SCRIPT ERROR|Parse Error" || true
+            if grep -E "SCRIPT ERROR|Parse Error|Failed to load script" "parry$n.log"; then exit 1; fi
+            grep -q "PARRY_TRACE ok" "parry$n.log"
+          done
       - name: 第三夜預設進城（沒加參數）：自動試玩走完 13 個停靠點、走過 10 間以上、打倒頭目開頭目門
         run: |
           set -o pipefail

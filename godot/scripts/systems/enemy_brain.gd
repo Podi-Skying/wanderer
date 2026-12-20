@@ -99,6 +99,15 @@ func damage(amount: float, now: float) -> Dictionary:
 	return {"dealt": dealt, "blocked_by_shell": false, "killed": false}
 
 
+## 被完美格擋：打斷預備和出招，僵直 ms
+func parried(now: float, ms: float) -> bool:
+	if mode == "dead":
+		return false
+	mode = "stagger"
+	mode_ends_at = now + ms
+	return true
+
+
 ## 舉燈照著時累積照射時間，滿了碎殼並僵直 3 秒。回傳 {"broke": bool, "progress": float}
 func expose_shell(lit: bool, delta_ms: float, now: float, break_after_ms: float) -> Dictionary:
 	if not shell_intact or mode == "dead":

@@ -140,6 +140,7 @@ func _init() -> void:
 	_run("設定頁（apple-design 12/19）：操作分頁有欄名、換分頁鍵看得清楚", _test_settings_legibility)
 	_run("角色圖庫（Kai 12/19）：選取條兩端不蓋名字、不碰隔壁、主視覺貼格子下緣", _test_gallery_name_highlight)
 	_run("能力圓章標名字（Kai 12/19）：每個圓章下有能力名、名字不互相碰、不碰技能欄和頭目條", _test_ability_labels)
+	_run("完美格擋（月下鳴鐘 12/20）：0.19 秒內被打不扣血、按住只減半、冷卻、追擊加重、對方僵直、R／LT 綁定、按鍵表", _test_parry)
 	_run("第三夜進城接線：--city 才進城、地形換 CityNightLevel、危險區和機關走 RoomView、頭目倒下開頭目門、自動試玩走停靠點、CITY_TRACE 驗收", _test_city_night_wiring)
 	print("")
 	print("通過 %d 項，失敗 %d 項" % [passes, failures])
@@ -5413,7 +5414,7 @@ func _test_settings_legibility() -> void:
 	check(hy - 18.0 > float(lay.tab_y) + 30.0, "欄名在分頁列下面，不碰分頁字（%s）" % hy)
 	check(MenuScreen.settings_table_y0() - hy >= 30.0, "欄名和第一列至少隔 30")
 	check(hy - 9.0 >= 205.0, "欄名不貼分頁牌下緣（約 190）")
-	check(MenuFlow.control_row_step(MenuScreen.settings_table_y0()) >= 28.0, "表格往下讓位後列距還夠")
+	check(MenuFlow.control_row_step(MenuScreen.settings_table_y0()) >= 26.0, "表格往下讓位後列距還夠（20 號字，至少 26）")
 	check(MenuScreen.TAB_KEY_SIZE >= 18 and MenuScreen.TAB_KEY_ALPHA >= 0.85, "Q／E 換分頁鍵夠大夠亮")
 	var src := FileAccess.get_file_as_string("res://scripts/ui/menu_screen.gd")
 	check(src.count("_draw_control_header(") == 3, "設定頁和暫停操作說明共用同一個欄名函式")
@@ -5457,6 +5458,47 @@ func _test_ability_labels() -> void:
 		var r := Rect2(cx - w / 2.0, lp.y - Hud.ABILITY_LABEL_SIZE, w, Hud.ABILITY_LABEL_SIZE * 1.3)
 		check(not r.intersects(Hud.skill_bar_rect()), "%s 名字不碰技能欄" % nm)
 	check(Hud.ability_label("nothing") == "", "沒登記的能力不標")
+
+
+func _test_parry() -> void:
+	check(Parry.outcome(1000.0, false, 1000.0) == "perfect", "剛按下就被打：完美")
+	check(Parry.outcome(1000.0, false, 1000.0 + Parry.WINDOW_MS) == "perfect", "0.19 秒邊界還算完美")
+	check(Parry.outcome(1000.0, false, 1000.0 + Parry.WINDOW_MS + 1.0) == "none", "過了時機又沒按住：沒擋到")
+	check(Parry.outcome(1000.0, true, 1500.0) == "block", "按住：普通格擋")
+	check(Parry.outcome(-100000.0, false, 1000.0) == "none", "沒按過：沒擋到")
+	check(Parry.blocked_amount(10) == 5 and Parry.blocked_amount(1) == 1 and Parry.blocked_amount(15) == 8, "普通格擋傷害減半、至少 1")
+	check(Parry.counter_damage(10, 2000.0, 1999.0) == 25 and Parry.counter_damage(10, 2000.0, 2000.0) == 10, "追擊窗口內加重，過了就恢復")
+	var p := Player.new()
+	check(p.try_guard(1000.0) and p.guard_pressed_at == 1000.0, "按下格擋記時間")
+	check(not p.try_guard(1000.0 + Parry.COOLDOWN_MS - 1.0), "冷卻中不能再按")
+	check(p.try_guard(1000.0 + Parry.COOLDOWN_MS), "冷卻過了可以再按")
+	p.hurt_until = 5000.0
+	check(not p.try_guard(4000.0), "受傷硬直中不能格擋")
+	p.free()
+	var eb := EnemyBrain.new({"windup_ms": 600, "hit_stagger_ms": 200, "max_health": 30, "shelled": false})
+	eb.mode = "windup"
+	check(eb.parried(1000.0, Parry.DOLL_STAGGER_MS) and eb.mode == "stagger" and eb.mode_ends_at == 1000.0 + Parry.DOLL_STAGGER_MS, "稻草人預備中被格擋：打斷、僵直 1.12 秒")
+	eb.mode = "dead"
+	check(not eb.parried(1000.0, 500.0), "死掉的不會僵直")
+	check(InputMap.has_action("guard"), "有格擋動作")
+	var keys: Array = []
+	var pad := false
+	for ev in InputMap.action_get_events("guard"):
+		if ev is InputEventKey:
+			keys.append((ev as InputEventKey).physical_keycode)
+		if ev is InputEventJoypadMotion and (ev as InputEventJoypadMotion).axis == JOY_AXIS_TRIGGER_LEFT:
+			pad = true
+	check(keys.has(KEY_R) and pad, "格擋綁 R 和手把 LT")
+	for a in ["spirit_cast", "starfire", "attack", "dash", "interact"]:
+		for ev in InputMap.action_get_events(a):
+			check(not (ev is InputEventKey and (ev as InputEventKey).physical_keycode == KEY_R), "R 沒有和 %s 撞鍵" % a)
+	var listed := false
+	for row in MenuFlow.CONTROLS:
+		listed = listed or String(row[3]) == "guard"
+	check(listed, "操作說明有格擋這一列")
+	var src := FileAccess.get_file_as_string("res://scripts/main.gd")
+	check(src.contains("Parry.outcome(player.guard_pressed_at, player.guard_held(), now)"), "受傷前先判斷格擋")
+	check(src.contains("Parry.counter_damage("), "揮刀時算追擊")
 
 
 func _test_boss_door() -> void:

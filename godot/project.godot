@@ -113,6 +113,13 @@ map={
 ]
 }
 
+guard={
+"deadzone": 0.5,
+"events": [Object(InputEventKey,"device":-1,"physical_keycode":82)
+, Object(InputEventJoypadMotion,"device":-1,"axis":4,"axis_value":1.0)
+]
+}
+
 spirit_cast={
 "deadzone": 0.5,
 "events": [Object(InputEventKey,"device":-1,"physical_keycode":70)

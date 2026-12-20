@@ -30,6 +30,10 @@ var last_grounded_at := 0.0
 var jump_count := 0
 var jump_cut_done := false
 var hurt_until := 0.0
+## 完美格擋（Parry）：最近一次按下格擋鍵的時間、下次能按的時間、追擊（下一刀加重）到什麼時候
+var guard_pressed_at := -100000.0
+var guard_ready_at := 0.0
+var counter_until := -100000.0
 var last_safe_x := 0.0
 ## 最後一次站在地面（不是棧板、霧中平台）上的 x：掉坑時回到這一側（任務 #1）
 var last_ground_x := 0.0
@@ -140,6 +144,20 @@ func is_dashing(now: float) -> bool:
 	return now < dash_until
 
 
+## 按下格擋：冷卻中、受傷硬直中、閃避中不算
+func try_guard(now: float) -> bool:
+	if now < guard_ready_at or now < hurt_until or is_dashing(now):
+		return false
+	guard_pressed_at = now
+	guard_ready_at = now + Parry.COOLDOWN_MS
+	return true
+
+
+## 按住格擋鍵（普通格擋，傷害減半）
+func guard_held() -> bool:
+	return not input_locked and InputMap.has_action("guard") and Input.is_action_pressed("guard")
+
+
 func is_invulnerable(now: float) -> bool:
 	return now < invulnerable_until or now < dash_until - (Tuning.FEEL.dash_duration_ms - Tuning.FEEL.dash_invulnerable_ms)
 
@@ -193,6 +211,8 @@ func physics_step(now: float, delta: float) -> void:
 			jump_cut_done = true
 		if Input.is_action_just_pressed("dash"):
 			_try_dash(now, grounded, axis)
+		if Input.is_action_just_pressed("guard"):
+			try_guard(now)
 		if (Input.is_action_just_pressed("attack") or pending_attack) and now >= hurt_until and not is_dashing(now):
 			pending_attack = false
 			for event in combo.press(now):
