@@ -1,6 +1,6 @@
 class_name Traversal
 extends RefCounted
-## 探索能力對移動的影響（純邏輯，Phaser 版 src/game/systems/traversal.ts）。
+## 探索能力對移動的影響（純邏輯）。
 
 const QUICKSAND_SINK_LIMIT_PX := 70.0
 const INK_LINE_RANGE_PX := 260.0

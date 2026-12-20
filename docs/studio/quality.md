@@ -20,7 +20,7 @@
 - [ ] 美術總監審過畫面（有畫面變動時）
 - [ ] QA 驗收通過，或在報告中寫明哪些沒測到
 - [ ] 沒有新增未處理的 P0、P1
-- [ ] 文件與素材清單已更新（`docs/production-pipeline.md`、`docs/art-asset-spec.md`、Sprint 文件）
+- [ ] 文件與素材清單已更新（`docs/studio/design/balance.md`、`docs/art-asset-spec.md`、Sprint 文件）
 
 ## 三、問題分級
 

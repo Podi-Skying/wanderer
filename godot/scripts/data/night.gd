@@ -1,7 +1,6 @@
 class_name Night
 extends RefCounted
-## 七夜的關卡資料，從 res://data/nights.json 讀進來（最早從舊 Phaser 版轉出；
-## 2026-12-17 起由設計部直接改這個檔）。
+## 七夜的關卡資料，從 res://data/nights.json 讀進來（設計部直接改這個檔）。
 ## 一開始是第一夜；換夜用 Night.load_night(i)。座標都是世界座標（px），地面頂端是 600。
 
 const DATA_PATH := "res://data/nights.json"

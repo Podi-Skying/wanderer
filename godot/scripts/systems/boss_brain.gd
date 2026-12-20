@@ -1,6 +1,6 @@
 class_name BossBrain
 extends RefCounted
-## 七夜頭目共用的戰鬥流程（純邏輯）。從 Phaser 版 bossBrain.ts 搬過來。
+## 七夜頭目共用的戰鬥流程（純邏輯）。
 ## - 每一招都有預警，最短 minimum_telegraph_ms。
 ## - 第二階段長出夜殼，舉燈照滿 shell_break_ms 才碎；碎後僵直、兩倍傷害。
 ## - 第三階段的大招之後會跪下喘息。

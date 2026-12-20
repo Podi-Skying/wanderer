@@ -1,6 +1,6 @@
 class_name Journey
 extends RefCounted
-## 旅程：每打完一夜拿到一個新能力（Phaser 版 src/game/systems/journey.ts）。
+## 旅程：每打完一夜拿到一個新能力。
 ## 能力存在 static 變數，換夜重載場景時會保留。
 
 const ABILITIES := {

@@ -1,6 +1,6 @@
 class_name Tuning
 extends RefCounted
-## 手感數值。從 Phaser 版 src/game/data/actionTuning.ts 原樣搬過來，數字一樣才能比較兩版手感。
+## 手感數值。
 
 static var GRAVITY: float:
 	get: return ACTION.gravity
