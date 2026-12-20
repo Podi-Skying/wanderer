@@ -250,7 +250,10 @@ static func _floor(key: String, hard: float) -> float:
 static func max_health() -> int:
 	var base := int(Tuning.ACTION.max_health)
 	var floor_v := maxf(float(HARD_MIN_HEALTH), _floor("max_health", HARD_MIN_HEALTH))
-	return clampi(int(_effect("pride", "max_health", base)), int(floor_v), base)
+	# 規則表基於正式旅程；試玩更改基礎生命時仍扣同樣的點數。
+	var standard := int(Tuning.DEFAULT_ACTION.max_health)
+	var penalty := standard - int(_effect("pride", "max_health", standard))
+	return clampi(base - penalty, int(floor_v), base)
 
 
 ## 懶惰：地面行走倍率（只在站在地面上時乘；不低於 0.75）
@@ -269,7 +272,9 @@ static func ground_combined(terrain_mult: float) -> float:
 static func starfire_cost() -> float:
 	var base := float(Tuning.FEEL.starfire_cost)
 	var cap := minf(HARD_MAX_STARFIRE_COST, _floor("starfire_cost", HARD_MAX_STARFIRE_COST))
-	return clampf(_effect("wrath", "starfire_cost", base), base, cap)
+	var standard := float(Tuning.DEFAULT_FEEL.starfire_cost)
+	var extra := _effect("wrath", "starfire_cost", standard) - standard
+	return clampf(base + extra, base, cap)
 
 
 ## 憤怒：星火冷卻倍率（3 級 ×1.5，不超過 1.5）

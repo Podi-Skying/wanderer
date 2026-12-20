@@ -4,6 +4,14 @@
 
 《千夜旅人》（Thousand Nights Wanderer）是一款哥德童話風格的橫向卷軸動作冒險。你是提著燈的白貓旅人，走過沙城的七個夜晚，把被說書人藏起來的故事一夜一夜點亮。
 
+## 燈靈試玩版
+
+**[直接在瀏覽器玩燈靈試玩版](https://podi-skying.github.io/wanderer/godot/?demo=lantern)**
+
+Mac 安裝 Godot 4.5 後，雙擊 [Lantern Spirits.command](Lantern%20Spirits.command)，或在 Godot 開啟 [demo.tscn](godot/demo.tscn) 按 F6。這個版本只玩第一夜，進度獨立，設定與正式旅程共用。按 Q 切換燈蛾和暖燈，按 F 使用。連擊最後一段會多飛出一隻燈蛾。到燈臺按 E 補滿燈靈，普通敵人也會回來。
+
+試玩數值與教學放在 [lantern.json](godot/data/profiles/lantern.json)，修改後重開生效。[操作、設計與測試說明](docs/lantern-spirits.md) 包含新增燈靈、換數值及延長試玩範圍的做法。
+
 ## 七個夜晚
 
 | 夜 | 地點 | 守夜的頭目 | 得到的能力 |

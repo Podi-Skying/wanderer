@@ -44,6 +44,13 @@ jobs:
           timeout 180 godot --headless --path godot -s res://tests/run_tests.gd 2>&1 | tee tests.log
           if grep -E "SCRIPT ERROR|Parse Error|Failed to load script" tests.log; then exit 1; fi
 
+      - name: 燈靈試玩版全程輸入測試
+        run: |
+          set -o pipefail
+          timeout 180 godot --headless --path godot --fixed-fps 60 -s res://tests/lantern_playthrough.gd 2>&1 | tee lantern.log
+          if grep -E "SCRIPT ERROR|Parse Error|Failed to load script" lantern.log; then exit 1; fi
+          grep -q "LANTERN_OK" lantern.log
+
       - name: 標題畫面、經過標題的自動試玩、暫停檢查
         run: |
           set -o pipefail

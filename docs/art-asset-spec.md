@@ -66,3 +66,7 @@
 - 頭目：第二到第七夜各一隻
 - 等待中的圖：沙偶三視圖、影偶走路、星墜和墨鉤能力圖示
 - 能力圓章缺「影偶」（puppetThrust）、「星潛」（starDive）兩張（`assets/ui/ability_5` 燈籠、`ability_6` 書都不是）。規格同 `ability_1`–`4`：96×96、圓章外環＋圓心圖。HUD 目前用暫代圓章（ability_4 的外環＋石板底＋影偶敵人頭部／star_spark 星芒），新圖到了加進 `Hud.ABILITY_ICONS` 就換掉（2026-12-17，程式部）
+
+## 燈靈試玩版
+
+[實機畫面](art/lantern-spirits.png) 使用現有素材。燈蛾沿用 `godot/assets/enemies/lantern-moth-flap.webp` 的六格橫排振翅，以冷青色區分友軍。暖燈沿用白貓的 `cast` 動作和 `star_spark`。右上角兩個圓章分別使用 `ability_2` 和 `ability_5`。更換圓章或燈蛾動畫時，在 [試玩設定](../godot/data/profiles/lantern.json) 修改對應的 `icon`、`sheet`、`frames`、`frame_ms` 和 `scale`。

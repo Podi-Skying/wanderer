@@ -22,7 +22,7 @@ const SLIDER_EVERY_MS := 80.0
 const TITLE_GUARD_MS := 250.0
 const PAUSE_GUARD_MS := 150.0
 ## 關掉暫停後，這幾顆鍵全部放開前（最多 500 ms）遊戲和對話框都不吃（Space 同時是確認和跳躍、E 同時是確認和互動）
-const RESUME_GUARD_ACTIONS := ["jump", "attack", "interact", "ui_accept", "pause", "starfire", "dash"]
+const RESUME_GUARD_ACTIONS := ["jump", "attack", "interact", "ui_accept", "pause", "starfire", "dash", "spirit_cast", "spirit_cycle"]
 const RESUME_GUARD_MS := 500.0
 ## 暫停開關動畫（真實時間）
 const PAUSE_OPEN_MS := 120.0
@@ -143,7 +143,7 @@ static func gear_shown(ctx: Dictionary) -> bool:
 
 
 ## 回到主選單：把記憶體裡的夜晚、能力、旗標、人格換回存檔（沒存檔就全部清空），沒存到的旗標不會被帶回「繼續旅程」
-static func reload_saved(path: String = SaveGame.PATH) -> int:
+static func reload_saved(path: String = SaveGame.active_path) -> int:
 	var night := SaveGame.load_save(path)
 	if night < 0:
 		Journey.start_at(0)
@@ -156,7 +156,7 @@ static func reload_saved(path: String = SaveGame.PATH) -> int:
 
 
 ## 標題畫面按「繼續旅程」：讀檔套用、換到存檔的夜晚，main.gd 照 last_checkpoint 放主角
-static func start_continue(path: String = SaveGame.PATH) -> bool:
+static func start_continue(path: String = SaveGame.active_path) -> bool:
 	var night := SaveGame.load_save(path)
 	if night < 0:
 		return false
@@ -167,7 +167,7 @@ static func start_continue(path: String = SaveGame.PATH) -> bool:
 
 
 ## 標題畫面按「新的旅程」（確認後）：清掉存檔（設定檔不動），從第一夜開頭
-static func start_new(path: String = SaveGame.PATH) -> void:
+static func start_new(path: String = SaveGame.active_path) -> void:
 	BossOutro.new_journey(path)
 	Night.load_night(0)
 	SaveGame.last_checkpoint = -1.0
@@ -208,8 +208,14 @@ const CONTROL_TABLE_BOTTOM := 576.0
 
 
 ## 按鍵表的列距（列多了就縮，最後一列不壓到返回鈕）
-static func control_row_step(y0: float) -> float:
-	return minf(36.0, (CONTROL_TABLE_BOTTOM - y0) / maxf(1.0, CONTROLS.size() - 1.0))
+static func control_row_step(y0: float, count: int = CONTROLS.size()) -> float:
+	return minf(36.0, (CONTROL_TABLE_BOTTOM - y0) / maxf(1.0, count - 1.0))
+
+
+static func controls() -> Array:
+	if RunProfile.active.get("spirits", []).is_empty():
+		return CONTROLS
+	return CONTROLS + [["切換／使用燈靈", "Q／F", "十字鍵上／RB", "spirit_cast"]]
 
 
 ## 每個矩形和齒輪點擊區都不相交（測試用）：回傳相交的名字

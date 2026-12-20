@@ -12,6 +12,7 @@ extends RefCounted
 ## 比現在新的版本：peek 回 "newer"，不讀、不覆蓋、不刪除。
 
 const PATH := "user://save.json"
+static var active_path := PATH
 const VERSION := 3
 
 ## 讀檔後：存檔時最後點亮的燈臺位置（-1 表示從這一夜開頭走）
@@ -56,7 +57,7 @@ static func backup_path(path: String, version: int = 1) -> String:
 	return path.get_basename() + ".v%d.bak.json" % version
 
 
-static func save(night_index: int, path: String = PATH, checkpoint_x: float = -1.0) -> bool:
+static func save(night_index: int, path: String = active_path, checkpoint_x: float = -1.0) -> bool:
 	_backup_old(path)
 	var f := FileAccess.open(path, FileAccess.WRITE)
 	if f == null:
@@ -86,12 +87,12 @@ static func _backup_old(path: String) -> void:
 		f.close()
 
 
-static func exists(path: String = PATH) -> bool:
+static func exists(path: String = active_path) -> bool:
 	return FileAccess.file_exists(path)
 
 
 ## 讀檔並套用，回傳存檔裡的夜晚（0 起算）；沒有、壞掉或比較新的版本回傳 -1
-static func load_save(path: String = PATH) -> int:
+static func load_save(path: String = active_path) -> int:
 	if not FileAccess.file_exists(path):
 		return -1
 	var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
@@ -113,7 +114,7 @@ static func version_state(d: Variant) -> String:
 
 
 ## 只看不套用（標題畫面的「繼續旅程」那一行用）：{"state": "none"／"bad"／"newer"／"ok", "night", "checkpoint_x", "flags"}
-static func peek(path: String = PATH) -> Dictionary:
+static func peek(path: String = active_path) -> Dictionary:
 	if not FileAccess.file_exists(path):
 		return {"state": "none"}
 	var d: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
@@ -228,6 +229,6 @@ static func clear_progress() -> void:
 	Explore.reset()
 
 
-static func erase(path: String = PATH) -> void:
+static func erase(path: String = active_path) -> void:
 	if FileAccess.file_exists(path):
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(path))

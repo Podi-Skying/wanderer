@@ -8,6 +8,9 @@ var current := ""
 
 
 func _init() -> void:
+	_run("試玩：資料驗證、原版隔離、角色情境", _test_profile)
+	_run("試玩：燈靈切換、冷卻、打斷與次數", _test_spirit_kit)
+	_run("試玩：頭目生命改為奇數時仍能破殼", _test_boss_rounding)
 	_run("連擊：連按三下打出三段", _test_combo_chain)
 	_run("連擊：太晚按從第一段重來", _test_combo_late)
 	_run("連擊傷害 10/10/16", _test_combo_damage)
@@ -5488,3 +5491,95 @@ func _test_boss_door() -> void:
 	# 舊的「按 Space 前往下一夜」提示已經拿掉
 	var src := FileAccess.get_file_as_string("res://scripts/main.gd")
 	check(not src.contains("前往%s「%s」"), "不再顯示按 Space 前往下一夜")
+
+
+func _profile_data() -> Dictionary:
+	var demo: TitleScreen = load("res://demo.tscn").instantiate()
+	var data: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(demo.profile_path))
+	demo.free()
+	return data
+
+
+func _test_profile() -> void:
+	check(TitleScreen.wants_lantern_demo("?demo=lantern") and TitleScreen.wants_lantern_demo("?v=1&demo=lantern"), "網頁試玩入口")
+	for query in ["", "?city&night=3", "?notdemo=lantern", "?demo=../save", "?demo=lantern2"]:
+		check(not TitleScreen.wants_lantern_demo(query), "保留正式旅程 " + query)
+	var data := _profile_data()
+	var original := Night.all.duplicate(true)
+	var prepared := RunProfile.prepare(data, Night.all)
+	check(not prepared.has("error"), str(prepared.get("error", "")))
+	if prepared.has("error"):
+		return
+	check(prepared.nights.size() == 1 and prepared.nights[0].id == data.end_after, "到指定章節結束")
+	check(prepared.nights[0].boss.def.max_health == data.encounters["stone-gate-sentinel"].max_health, "依頭目 id 換生命")
+	check(prepared.nights[0].enemies[1].archetype.max_health == data.encounters["fog-straw-doll"].max_health, "同一原型的第二隻也套用")
+	check(Night.all == original and Tuning.FEEL == Tuning.DEFAULT_FEEL and SaveGame.active_path == SaveGame.PATH, "驗證不影響正式旅程")
+	var custom := data.duplicate(true)
+	custom.action.max_health = 125
+	custom.action.max_energy = 150
+	custom.feel.starfire_cost = 12
+	custom.feel.combo_damage = [13, 25]
+	custom.end_after = Night.all[1].id
+	var edited := RunProfile.prepare(custom, Night.all)
+	check(edited.get("nights", []).size() == 2, "可以用設定開放後續夜晚")
+	if edited.has("error"):
+		return
+	Tuning.ACTION = edited.action
+	Tuning.FEEL = edited.feel
+	var hero := Player.new()
+	check(hero.energy == 150 and Sins.max_health() == 125 and Sins.starfire_cost() == 12, "開場能力、能量與消耗讀設定")
+	check(Combo.damage_for(2) == 25 and Combo.is_finisher(2), "連擊長度讀設定")
+	hero.free()
+	Tuning.ACTION = Tuning.DEFAULT_ACTION
+	Tuning.FEEL = Tuning.DEFAULT_FEEL
+	for bad in [{"version": 0}, {"id": "../save"}, {"end_after": "unknown"}, {"action": {"walk_sped": 1}},
+			{"feel": {"combo_damage": []}}, {"feel": {"dash_duration_ms": 0}}, {"feel": {"combo_damage": [1, 2, 3, 4]}},
+			{"encounters": {"unknown": {}}}, {"encounters": {"stone-gate-sentinel": {"phase_two_at": 0.1}}},
+			{"spirits": [data.spirits[0], data.spirits[0]]}, {"spirits": [{"effect": "missing"}]},
+			{"combo_echo": {"spirit": "unknown", "power": 1}}, {"rest": {"respawn_enemies": 1}}]:
+		check(RunProfile.prepare(data.merged(bad, true), Night.all).has("error"), "拒絕錯誤設定 " + str(bad))
+	for binding in [["spirit_cast", KEY_F, JOY_BUTTON_RIGHT_SHOULDER], ["spirit_cycle", KEY_Q, JOY_BUTTON_DPAD_UP]]:
+		var actions := InputMap.action_get_events(binding[0])
+		check(actions.any(func(e): return e is InputEventKey and e.physical_keycode == binding[1]), "燈靈鍵盤 " + binding[0])
+		check(actions.any(func(e): return e is InputEventJoypadButton and e.button_index == binding[2]), "燈靈手把 " + binding[0])
+	var touch_rects: Array = TouchControls.rects_for("game")
+	for button in TouchControls.SPIRIT_BUTTONS:
+		var rect := Rect2(button.center - Vector2.ONE * TouchControls.HIT_SIZE / 2.0, Vector2.ONE * TouchControls.HIT_SIZE)
+		for other in touch_rects:
+			check(not rect.intersects(other), "額外觸控按鍵不重疊")
+		touch_rects.append(rect)
+
+
+func _test_spirit_kit() -> void:
+	var data := _profile_data()
+	var kit := SpiritKit.new(data.spirits, data.combo_echo)
+	var first := kit.current()
+	var initial := int(first.charges)
+	check(kit.press(0, true, true).power == first.power, "追敵")
+	kit.cycle()
+	var heal := kit.current()
+	check(kit.press(20, true, true).has("hint") and kit.channel_end < 0, "滿血不扣次數")
+	kit.press(30, true, false)
+	check(kit.advance(35, false).has("hint") and kit.remaining[heal.id] == heal.charges, "打斷不扣次數")
+	kit.cycle()
+	check(kit.press(40, true, true).is_empty() and kit.remaining[first.id] == initial - 1, "切換不會刷新冷卻")
+	for i in range(1, initial):
+		kit.press(i * first.cooldown_ms, true, true)
+	check(kit.press(initial * first.cooldown_ms, true, true).has("hint"), "次數用完")
+	check(kit.finisher().power == data.combo_echo.power and kit.remaining[first.id] == 0, "連擊追擊獨立")
+	kit.cycle()
+	kit.press(5000, true, false)
+	check(kit.advance(5000 + heal.channel_ms, true).power == heal.power, "蓄滿才回復")
+	check(kit.advance(6000, true).is_empty() and kit.remaining[heal.id] == heal.charges - 1, "一次只扣一個")
+	kit.refill()
+	check(kit.remaining[first.id] == first.charges and kit.remaining[heal.id] == heal.charges, "休息補滿")
+
+
+func _test_boss_rounding() -> void:
+	var spec := Night.STONE_GATE_BOSS.duplicate(true)
+	spec.max_health = 451
+	var boss := BossBrain.new(spec)
+	boss.awaken(0)
+	boss.step(spec.awakening_ms)
+	boss.damage(999, 2000)
+	check(boss.health == 271 and boss.phase == 2 and boss.shell_intact, "270.6 取整後仍然進入夜殼階段")

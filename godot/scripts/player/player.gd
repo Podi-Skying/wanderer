@@ -16,9 +16,10 @@ const BODY_SIZE := Vector2(30, 64)
 const DROP_MS := 300.0
 
 var facing := 1
-var health := 100
-var energy := 100.0
+var health: int = Tuning.ACTION.max_health
+var energy: float = Tuning.ACTION.max_energy
 var raised := false
+var channeling := false
 var last_raised_at := -100000.0
 var invulnerable_until := 0.0
 var dash_until := 0.0
@@ -218,7 +219,7 @@ func physics_step(now: float, delta: float) -> void:
 	if dashing:
 		velocity = Vector2(dash_direction * Tuning.dash_speed(), 0.0)
 	else:
-		velocity.y = minf(velocity.y + Tuning.GRAVITY * delta, 900.0)
+		velocity.y = minf(velocity.y + Tuning.GRAVITY * delta, Tuning.ACTION.max_fall_speed)
 		if now < hurt_until:
 			velocity.x = knock_vx(hurt_v0, now - hurt_at - delta_ms / 2.0)
 		elif now >= fling_until:
@@ -291,7 +292,7 @@ static func move_speed(grounded: bool, terrain_mult: float, passive: float, stri
 	var mult := Sins.ground_combined(terrain_mult) if grounded else terrain_mult
 	var speed: float = Tuning.ACTION.walk_speed * mult * passive
 	if striking and grounded:
-		speed *= 0.25
+		speed *= Tuning.ACTION.striking_speed_mult
 	return speed
 
 
@@ -416,7 +417,7 @@ func death_step(now: float, delta: float) -> void:
 	if hold:
 		death_air_wait = minf(PlayerDeath.AIR_WAIT_MAX_MS, death_air_wait + frame_ms)
 		t = death_t(now)
-	velocity.y = minf(velocity.y + Tuning.GRAVITY * delta, 900.0)
+	velocity.y = minf(velocity.y + Tuning.GRAVITY * delta, Tuning.ACTION.max_fall_speed)
 	if now < hurt_until:
 		# 致命那一下的擊退照樣減速（A8）
 		velocity.x = knock_vx(hurt_v0, now - hurt_at - frame_ms / 2.0)
@@ -515,7 +516,7 @@ func _update_rig(now: float, dashing: bool) -> void:
 		rig.play("jump" if velocity.y < 0.0 else "fall", now, -1.0, blend_out if blend_out > 0.0 else 120.0)
 	elif absf(velocity.x) > 20.0:
 		rig.play("run", now, -1.0, blend_out if blend_out > 0.0 else 120.0)
-	elif raised or PlayerDeath.casting(rt):
+	elif raised or channeling or PlayerDeath.casting(rt):
 		# 重生 150 ms 起舉燈一次（360 ms）再回待機
 		rig.play("cast", now, -1.0, blend_out if blend_out > 0.0 else 160.0)
 	else:

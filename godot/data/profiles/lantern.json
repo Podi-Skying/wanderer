@@ -1,0 +1,71 @@
+{
+  "version": 1,
+  "id": "lantern",
+  "subtitle": "Thousand Nights Wanderer   /   Lantern Spirits Demo",
+  "ending": "霧林邊境　・　試玩版結束",
+  "end_after": "mist-forest",
+  "action": {
+    "max_health": 100,
+    "max_energy": 100,
+    "walk_speed": 265,
+    "ending_guard_ms": 900,
+    "gravity": 1100,
+    "jump_velocity": -560,
+    "lantern_regen_per_second": 12,
+    "shell_break_light_ms": 1000
+  },
+  "feel": {
+    "combo_damage": [10, 12, 16],
+    "combo_windup_ms": 70,
+    "combo_active_ms": 90,
+    "combo_recovery_ms": 180,
+    "combo_chain_window_ms": 120,
+    "melee_reach_px": 105,
+    "melee_height_px": 84,
+    "hit_energy": 6,
+    "dash_duration_ms": 300,
+    "dash_distance_px": 150,
+    "dash_invulnerable_ms": 210,
+    "dash_cooldown_ms": 350,
+    "starfire_damage": 14,
+    "starfire_cost": 20,
+    "starfire_lifetime_ms": 900,
+    "starfire_radius_px": 10,
+    "boss_opening_gap_ms": 600,
+    "wave_speed": 600,
+    "rockfall_speed": 1250
+  },
+  "encounters": {
+    "fog-straw-doll": { "max_health": 38, "windup_ms": 580 },
+    "mist-shelled-doll": { "max_health": 60 },
+    "stone-gate-sentinel": { "max_health": 385, "shell_break_ms": 1100, "shell_regrow_ms": 6500 }
+  },
+  "hints": {
+    "mist-forest": [
+      { "x": 160, "text": "A / D 移動　・　Q 切換燈靈　・　F 使用", "pad_text": "左搖桿移動　・　↑ 切換燈靈　・　RB 使用", "touch_text": "按「換」切換燈靈　・　按「靈」使用" },
+      { "x": 520, "text": "Space 跳躍　・　按久一點跳得更高", "pad_text": "A 跳躍　・　按久一點跳得更高" },
+      { "x": 1310, "text": "Shift 閃避　・　可以穿過荊棘", "pad_text": "LB 閃避　・　可以穿過荊棘" },
+      { "x": 1910, "text": "X 提燈斬　・　連擊最後一擊帶出燈蛾", "pad_text": "X 提燈斬　・　連擊最後一擊帶出燈蛾" },
+      { "x": 2450, "text": "按住 V 舉燈　・　照出霧中的路", "pad_text": "按住 RT 舉燈　・　照出霧中的路" },
+      { "x": 3260, "text": "燈臺休息會補滿燈靈　・　敵人也會回來" },
+      { "x": 4080, "text": "舉燈照碎夜殼，再攻擊" },
+      { "x": 4940, "text": "切換到暖燈，站著不動使用，回復生命" }
+    ]
+  },
+  "rest": { "respawn_enemies": true, "refill_energy": true },
+  "spirits": [
+    {
+      "id": "wisp", "name": "燈蛾", "effect": "seek", "charges": 5, "cooldown_ms": 850,
+      "power": 32, "speed": 660, "range_px": 580, "lifetime_ms": 1300, "rise_px": 90, "rise_ms": 220,
+      "icon": "res://assets/ui/ability_2.webp",
+      "sheet": "res://assets/enemies/lantern-moth-flap.webp", "frames": 6, "frame_ms": 55, "scale": 0.52,
+      "hint": "燈蛾　・　飛向最近的敵人"
+    },
+    {
+      "id": "bloom", "name": "暖燈", "effect": "heal", "charges": 2, "cooldown_ms": 1800,
+      "power": 35, "channel_ms": 600, "icon": "res://assets/ui/ability_5.webp",
+      "hint": "暖燈　・　站著不動，回復生命"
+    }
+  ],
+  "combo_echo": { "spirit": "wisp", "power": 9 }
+}

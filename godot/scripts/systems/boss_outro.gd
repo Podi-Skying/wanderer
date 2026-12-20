@@ -52,7 +52,7 @@ static func reward_of(night_index: int) -> String:
 
 
 ## 存勝利（倒下當下）：存檔留在本夜、記下頭目已打倒、本夜能力一起給並存進去
-static func save_victory(night_index: int, _night_count: int, path: String = SaveGame.PATH) -> bool:
+static func save_victory(night_index: int, _night_count: int, path: String = SaveGame.active_path) -> bool:
 	Story.set_flag(boss_down_flag(night_index))
 	var reward := reward_of(night_index)
 	if reward != "":
@@ -64,7 +64,7 @@ static func save_victory(night_index: int, _night_count: int, path: String = Sav
 ## 最後一夜：顯示最終畫面的那一刻就清成「從第一夜重新開始」，和按 Space 一樣（new_journey）。
 ## 之前存成第一夜但旗標和人格分數都留著：不按 Space 直接關遊戲再開，村民和莫倫的對話不會出現、
 ## 結尾再選一次會重複加人格分數（Sprint 1 QA 複驗 P2）
-static func save_finished(night_index: int, night_count: int, path: String = SaveGame.PATH) -> bool:
+static func save_finished(night_index: int, night_count: int, path: String = SaveGame.active_path) -> bool:
 	if night_index >= night_count - 1:
 		new_journey(path)
 		return true
@@ -89,7 +89,7 @@ static func end_night(night_index: int) -> void:
 
 
 ## 全部清空、從第一夜重新開始：能力、故事旗標、人格分數、事件、七罪、NPC 狀態歸零，刪掉存檔（按 Space／Backspace 重來、第七夜通關都走這裡）
-static func new_journey(path: String = SaveGame.PATH) -> void:
+static func new_journey(path: String = SaveGame.active_path) -> void:
 	Journey.start_at(0)
 	SaveGame.clear_progress()
 	SaveGame.erase(path)

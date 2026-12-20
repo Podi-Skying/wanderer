@@ -25,12 +25,16 @@ func _init(definition: Dictionary) -> void:
 
 
 func phase_for_health(h: int) -> int:
-	var ratio := float(h) / float(boss_def.max_health)
-	if ratio <= boss_def.phase_three_at:
+	# 和 damage 的鎖血用同一個整數門檻，否則調整生命後可能永遠卡在第一階段。
+	if h <= roundi(boss_def.max_health * boss_def.phase_three_at):
 		return 3
-	if ratio <= boss_def.phase_two_at:
+	if h <= _phase_two_health():
 		return 2
 	return 1
+
+
+func _phase_two_health() -> int:
+	return roundi(boss_def.max_health * boss_def.phase_two_at)
 
 
 func awaken(now: float) -> void:
@@ -59,7 +63,7 @@ func step(now: float) -> Array:
 		"awakening":
 			events.append({"type": "awakened"})
 			mode = "idle"
-			mode_ends_at = now + 600.0
+			mode_ends_at = now + Tuning.FEEL.boss_opening_gap_ms
 		"roar", "stagger", "kneel", "recover":
 			mode = "idle"
 			mode_ends_at = now + boss_def.idle_gap_ms[phase - 1]
@@ -99,7 +103,7 @@ func damage(amount: float, now: float) -> Dictionary:
 		return {"dealt": 0, "blocked_by_shell": true, "events": []}
 	var multiplier: float = Tuning.FEEL.shell_break_damage_multiplier if now < vulnerable_until else 1.0
 	var dealt := roundi(amount * multiplier)
-	var phase_two_health := roundi(boss_def.max_health * boss_def.phase_two_at)
+	var phase_two_health := _phase_two_health()
 	if phase == 1 and health - dealt < phase_two_health:
 		dealt = health - phase_two_health
 	health = maxi(0, health - dealt)

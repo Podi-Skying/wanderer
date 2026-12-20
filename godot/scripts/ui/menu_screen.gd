@@ -847,7 +847,8 @@ func _draw_title_root(t: float, dim: float = 1.0, rows: bool = true) -> void:
 	var ta := _intro_alpha(t, 300.0, 400.0) * dim
 	var rise := 12.0 * (1.0 - _intro_alpha(t, 300.0, 400.0))
 	MenuArt.text(self, Vector2(900, 118 + rise), "千夜旅人", 84, Color(GOLD, ta), 0, 8, 12.0)
-	MenuArt.text(self, Vector2(900, 182 + rise), "Thousand Nights Wanderer", 18, Color(PALE, 0.7 * ta), 0, TEXT_OUTLINE)
+	var subtitle: String = RunProfile.active.get("subtitle", "Thousand Nights Wanderer")
+	MenuArt.text(self, Vector2(900, 182 + rise), subtitle, 18, Color(PALE, 0.7 * ta), 0, TEXT_OUTLINE)
 	MenuArt.draw_flourish(self, Vector2(900, 216 + rise), ta)
 	for i in items.size():
 		if not rows:
@@ -1023,9 +1024,10 @@ func _draw_control_header(y: float, a: float) -> void:
 
 
 func _draw_control_table(y0: float, a: float) -> void:
-	for i in MenuFlow.CONTROLS.size():
-		var r: Array = MenuFlow.CONTROLS[i]
-		var y := y0 + MenuFlow.control_row_step(y0) * i
+	var rows := MenuFlow.controls()
+	for i in rows.size():
+		var r: Array = rows[i]
+		var y := y0 + MenuFlow.control_row_step(y0, rows.size()) * i
 		MenuArt.text(self, Vector2(TABLE_COLS[0], y), String(r[0]), 20, Color(INFO, a), -1, TEXT_OUTLINE)
 		MenuArt.text(self, Vector2(TABLE_COLS[1], y), String(r[1]), 20, Color(PALE, a), -1, TEXT_OUTLINE)
 		MenuArt.text(self, Vector2(TABLE_COLS[2], y), String(r[2]), 20, Color(PALE, a), -1, TEXT_OUTLINE)

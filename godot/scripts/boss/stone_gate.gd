@@ -373,7 +373,7 @@ func _handle(event: Dictionary, now: float, player) -> void:
 						rock["state"] = "falling"
 						rock["damage"] = int(event.damage)
 				"mist_wave":
-					wave = {"left": position.x - 60.0, "right": position.x + 60.0, "damage": int(event.damage), "hit_done": false}
+					wave = {"left": position.x - Tuning.FEEL.wave_start_px, "right": position.x + Tuning.FEEL.wave_start_px, "damage": int(event.damage), "hit_done": false}
 				"charge":
 					charge = {"from": position.x, "to": charge_target, "start": now, "dur": 460.0, "damage": int(event.damage), "hit_done": false}
 				"volley":
@@ -414,12 +414,12 @@ func _update_rocks(now: float, delta_ms: float, player: Player) -> void:
 	for rock in rocks:
 		if rock.state != "falling" or rock.done:
 			continue
-		rock["y"] += 1400.0 * dt
+		rock["y"] += Tuning.FEEL.rockfall_speed * dt
 		if rock.y >= G - 20.0:
 			rock["done"] = true
 			impacts.append({"x": float(rock.x), "at": now, "chips": true})
 			var p := player.global_position
-			if absf(p.x - float(rock.x)) < 50.0 and p.y > G - 120.0:
+			if absf(p.x - float(rock.x)) < Tuning.FEEL.rockfall_half_width_px and p.y > G - Tuning.FEEL.rockfall_height_px:
 				hurt_player.emit(int(rock.damage), float(rock.x))
 	rocks = rocks.filter(func(r): return not r.done)
 
@@ -427,12 +427,13 @@ func _update_rocks(now: float, delta_ms: float, player: Player) -> void:
 func _update_wave(delta_ms: float, player: Player, now: float) -> void:
 	if wave == null:
 		return
-	var step := 640.0 * delta_ms / 1000.0
+	var step: float = Tuning.FEEL.wave_speed * delta_ms / 1000.0
 	wave["left"] -= step
 	wave["right"] += step
 	var p := player.global_position
-	var low := p.y > G - 70.0
-	if not wave.hit_done and low and (absf(p.x - wave.left) < 34.0 or absf(p.x - wave.right) < 34.0):
+	var low: bool = p.y > G - Tuning.FEEL.wave_height_px
+	var radius: float = Tuning.FEEL.wave_half_width_px
+	if not wave.hit_done and low and (absf(p.x - wave.left) < radius or absf(p.x - wave.right) < radius):
 		if not player.is_invulnerable(now):
 			wave["hit_done"] = true
 			hurt_player.emit(int(wave.damage), position.x)

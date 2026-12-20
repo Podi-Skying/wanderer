@@ -133,3 +133,7 @@ Beta：
   - 骨頭與動作都在 `src/game/data/catRig.json`，計算在 `src/game/systems/catRig.ts`（有測試），畫面在 `src/game/objects/CatRigView.ts`
   - 切圖與預覽：`art/scripts/parts_cut.py` → `parts_export.py` → `parts_pack.py`；`rig_preview.py` 能不開遊戲就把姿勢畫成圖，預覽在 `docs/art/white-cat-rig-poses.png`
   - 還沒用到的部件：耳朵、圍巾、兜帽背面、斗篷背面、腰帶、背包、尾巴第二節，之後做轉身、背面和披風飄動時用
+
+## 燈靈試玩版的回歸檢查
+
+更動 [試玩設定](../godot/data/profiles/lantern.json) 後，先跑邏輯測試，再跑 [全程輸入測試](../godot/tests/lantern_playthrough.gd)。它會用玩家動作通過霧橋、使用燈靈、在燈臺存讀檔、打敗石門守像，結尾回到標題。新增的 CI 步驟檢查 `LANTERN_OK`。[啟動與平衡調整](lantern-spirits.md) 列出指令和每個設定區段的用途。

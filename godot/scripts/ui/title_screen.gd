@@ -19,6 +19,8 @@ const FADE_OUT_MS := 300.0
 ## 從暫停「回到主選單」或第七夜走完回來：標題和選項直接出現，不再逐列淡入
 static var skip_intro_once := false
 
+@export_file("*.json") var profile_path := ""
+
 var layer: CanvasLayer
 var menu: MenuScreen
 var gallery: GalleryScreen
@@ -30,7 +32,21 @@ var frame := 0
 var leaving := false
 
 
+static func wants_lantern_demo(query: String) -> bool:
+	return query.trim_prefix("?").split("&", false).has("demo=lantern")
+
+
 func _ready() -> void:
+	# 只接受指定的示範入口，不能從網址傳入任意檔案路徑。回標題時沿用原本的存檔槽。
+	if OS.has_feature("web") and profile_path.is_empty() and RunProfile.active.is_empty():
+		if wants_lantern_demo(String(JavaScriptBridge.eval("window.location.search", true))):
+			get_tree().change_scene_to_file.call_deferred("res://demo.tscn")
+			return
+	var profile_error := RunProfile.start(profile_path)
+	if not profile_error.is_empty():
+		push_error(profile_error)
+		get_tree().quit(1)
+		return
 	GameSettings.ensure_loaded()
 	var test := false
 	for arg in OS.get_cmdline_user_args() + OS.get_cmdline_args():

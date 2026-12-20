@@ -2,10 +2,16 @@ class_name Tuning
 extends RefCounted
 ## 手感數值。從 Phaser 版 src/game/data/actionTuning.ts 原樣搬過來，數字一樣才能比較兩版手感。
 
-const GRAVITY := 1100.0
+static var GRAVITY: float:
+	get: return ACTION.gravity
 const GROUND_TOP := 600.0
 
-const ACTION := {
+const DEFAULT_ACTION := {
+	"gravity": 1100.0,
+	"max_fall_speed": 900.0,
+	"striking_speed_mult": 0.25,
+	"lamp_reach_px": 70.0,
+	"ending_guard_ms": 9000.0,
 	"max_health": 100,
 	"max_energy": 100,
 	"lantern_regen_per_second": 8.0,
@@ -39,7 +45,20 @@ const TALK := {
 	"mark_gap": 22.0,         # 「…」基線在 NPC 圖頂上方多遠
 }
 
-const FEEL := {
+const DEFAULT_FEEL := {
+	"melee_reach_px": 95.0,
+	"melee_height_px": 84.0,
+	"hit_energy": 6.0,
+	"starfire_lifetime_ms": 900.0,
+	"starfire_radius_px": 10.0,
+	"boss_opening_gap_ms": 600.0,
+	"rockfall_speed": 1400.0,
+	"rockfall_half_width_px": 50.0,
+	"rockfall_height_px": 120.0,
+	"wave_speed": 640.0,
+	"wave_start_px": 60.0,
+	"wave_half_width_px": 34.0,
+	"wave_height_px": 70.0,
 	"combo_damage": [10, 10, 16],
 	"combo_windup_ms": 70.0,
 	"combo_active_ms": 90.0,
@@ -93,6 +112,11 @@ const FEEL := {
 	"veiled_platform_linger_ms": 2000.0,
 	"lamp_shard_energy": 10.0,
 }
+
+
+## 一次啟動只選一份資料。標題在建立角色前套用已驗證的試玩數值。
+static var ACTION: Dictionary = DEFAULT_ACTION
+static var FEEL: Dictionary = DEFAULT_FEEL
 
 
 static func can_jump_from_ground_grace(is_grounded: bool, last_grounded_at: float, now: float) -> bool:

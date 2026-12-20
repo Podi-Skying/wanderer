@@ -23,6 +23,7 @@ var boss_name := ""
 var boss_shell := false
 ## 技能欄：每格 {"key", "name", "icon", "cd"（0 好了，1 剛用掉）, "usable"}，main.gd 每格更新
 var skills: Array = []
+var spirit_kit: SpiritKit
 ## 拿到的旅程能力名稱（霧行、沙行⋯）
 var abilities: Array = []
 ## 扣血時的延遲白條，慢慢追上現在的血量
@@ -579,6 +580,8 @@ func _draw_bars() -> void:
 		_draw_vitals(c, font)
 	if not dialogue_open:
 		_draw_skills(c, font)
+		if spirit_kit:
+			_draw_spirit(c)
 	if boss_ratio >= 0.0:
 		_draw_boss_bar(c, font)
 
@@ -907,7 +910,7 @@ static func divider_parts() -> Array:
 
 ## 這一格頭目條要畫的層（boss_ratio、_boss_trail、夜殼 boss_shell）
 func boss_layers() -> Array:
-	return bar_layers("boss_frame", boss_bar_rect(), boss_ratio, _boss_trail, BOSS_TICKS, false, boss_shell)
+	return bar_layers("boss_frame", boss_bar_rect(), boss_ratio, _boss_trail, [Night.STONE_GATE_BOSS.phase_three_at, Night.STONE_GATE_BOSS.phase_two_at], false, boss_shell)
 
 
 ## 一條長條：各層都取框圖上橫桿的直段染色（1 倍、不拉長，長了就一段段接），最後套上框
@@ -1097,6 +1100,30 @@ func _draw_skills(c: Control, font: Font) -> void:
 		var nm := String(skill.get("name", ""))
 		c.draw_string_outline(font, np, nm, HORIZONTAL_ALIGNMENT_CENTER, size + 16.0, SKILL_NAME_SIZE, SKILL_TEXT_OUTLINE, SKILL_TEXT_OUTLINE_COLOR)
 		c.draw_string(font, np, nm, HORIZONTAL_ALIGNMENT_CENTER, size + 16.0, SKILL_NAME_SIZE, Color(0.95, 0.9, 0.78))
+
+
+## 燈靈靠齒輪左側；冷卻沿用技能圖由下往上回亮，暖燈蓄力時也顯示進度。
+func _draw_spirit(c: Control) -> void:
+	var spec := spirit_kit.current()
+	var charges: int = spirit_kit.remaining[spec.id]
+	var cd: float = (spirit_kit.ready_at[spec.id] - _now) / spec.cooldown_ms
+	if spirit_kit.channel_end >= 0.0:
+		cd = (spirit_kit.channel_end - _now) / spec.channel_ms
+	var icon := MenuArt.load_path(spec.icon)
+	var r := Rect2(946, 19, 54, 54)
+	var parts := skill_icon_parts(r, icon.get_size(), cd, charges > 0)
+	if parts.dim:
+		c.draw_texture_rect(icon, r, false, SKILL_DIM)
+	if not parts.bright.is_empty():
+		c.draw_texture_rect_region(icon, parts.bright.dest, parts.bright.src)
+	var label := "%s   %d / %d" % [spec.name, charges, spec.charges]
+	MenuArt.text(c, Vector2(1014, 33), label, 21, Color(1, 0.9, 0.69), -1)
+	var keys := "Q 切換   F 使用"
+	if touch_mode:
+		keys = "換 切換   靈 使用"
+	elif not Input.get_connected_joypads().is_empty():
+		keys = "↑ 切換   RB 使用"
+	MenuArt.text(c, Vector2(1014, 62), keys, 15, Color(0.84, 0.86, 0.82), -1)
 
 
 ## 頭目血條的位置（底部中間）

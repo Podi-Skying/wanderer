@@ -35,6 +35,7 @@ var feel := HitFeel.new()
 var passive := StarPassive.new()
 var level: NightLevel
 var player: Player
+var spirits: SpiritController
 var camera: Camera2D
 var hud: Hud
 var sfx: Sfx
@@ -330,16 +331,7 @@ func _ready() -> void:
 		_build_background()
 		level = NightLevel.new()
 	add_child(level)
-	for spawn in Night.ENEMY_SPAWNS:
-		var doll := StrawDoll.new()
-		doll.setup(spawn)
-		add_child(doll)
-		enemies.append(doll)
-	for at in Night.MOTH_SPAWNS:
-		var moth := LanternMoth.new()
-		moth.setup(at)
-		add_child(moth)
-		moths.append(moth)
+	_spawn_enemies()
 	boss = StoneGate.new()
 	add_child(boss)
 	boss.hurt_player.connect(_on_boss_hurt_player)
@@ -355,6 +347,10 @@ func _ready() -> void:
 	if resumed and saved_cp > Night.HERO_START_X and saved_cp < Night.ARENA_LEFT:
 		checkpoint_x = saved_cp
 		player.position.x = checkpoint_x
+		for stand in Night.LAMP_STANDS:
+			if is_equal_approx(stand.x, checkpoint_x):
+				level.light_lamp(stand.id)
+				break
 	if city:
 		var world := city_map.world_rect()
 		player.x_min = world.position.x + 20.0
@@ -442,7 +438,13 @@ func _ready() -> void:
 	# 讀檔接結尾時不放這一夜的標題（對話時橫幅暫停，會等到結局畫面才冒出來）
 	if not plan.outro:
 		hud.show_banner("%s　%s" % [Night.def.ordinal, Night.def.area], 0.0, 3200.0)
-	# 「從第一夜重新開始」改在標題的「新的旅程」（覆蓋存檔前會確認），夜晚裡不再有 Backspace 重來
+	if not RunProfile.active.get("spirits", []).is_empty():
+		spirits = SpiritController.new(player, RunProfile.active)
+		add_child(spirits)
+		spirits.struck.connect(_on_spirit_hit)
+		spirits.hint.connect(func(text): hud.show_hint(text, now, 1800.0))
+		spirits.cue.connect(_on_sfx_cue)
+		hud.spirit_kit = spirits.kit
 	hud.gear_pressed.connect(_on_gear_pressed)
 	Input.joy_connection_changed.connect(_on_joy_changed)
 	get_tree().process_frame.connect(_pause_check_tick)
@@ -465,6 +467,49 @@ func _ready() -> void:
 			city_flags["boss_down"] = true
 	if plan.outro:
 		_resume_outro()
+
+
+func _spawn_enemies() -> void:
+	for spawn in Night.ENEMY_SPAWNS:
+		var doll := StrawDoll.new()
+		doll.setup(spawn)
+		add_child(doll)
+		enemies.append(doll)
+	for at in Night.MOTH_SPAWNS:
+		var moth := LanternMoth.new()
+		moth.setup(at)
+		add_child(moth)
+		moths.append(moth)
+
+
+func _rest_at_lamp() -> void:
+	if spirits:
+		spirits.refill()
+	var rest: Dictionary = RunProfile.active.get("rest", {})
+	if rest.get("refill_energy", false):
+		player.energy = Tuning.ACTION.max_energy
+	if rest.get("respawn_enemies", false):
+		for enemy in enemies + moths:
+			enemy.queue_free()
+		enemies.clear()
+		moths.clear()
+		for shot in starfires:
+			shot.node.queue_free()
+		starfires.clear()
+		_spawn_enemies()
+
+
+func _on_spirit_hit(target: Node2D, power: int, at: Vector2) -> void:
+	if target is StrawDoll:
+		if not _hit_doll(target, power, "starfire"):
+			return
+	elif target is LanternMoth:
+		target.damage(power, now)
+	elif target is StoneGate:
+		if target.take_hit(power, now).dealt == 0:
+			return
+	sparks.append({"pos": at, "at": now, "rot": now * 0.01})
+	sfx.play("hit")
 
 
 ## 讀檔接結尾：頭目已經倒了（不生成、不鎖競技場），石門亮著，接著播本夜結尾對話
@@ -676,7 +721,7 @@ func _physics_process(delta: float) -> void:
 		hud.tick(now)
 		level.tick_time(now)
 		# 結局字幕跑完才接受重新開始，免得連按攻擊的人一打倒頭目就被重開
-		var can_restart := now - finished_at > 9000.0 and smoke_total == 0
+		var can_restart: bool = now - finished_at > Tuning.ACTION.ending_guard_ms and smoke_total == 0
 		if can_restart and (Input.is_action_just_pressed("interact") or Input.is_action_just_pressed("jump")):
 			if Night.index >= Night.count() - 1:
 				# 第七夜走完：回到標題（存檔已在 save_finished 清掉，標題只剩「新的旅程」）
@@ -702,6 +747,8 @@ func _physics_process(delta: float) -> void:
 	player.passive_speed = passive.speed_mult(now)
 	if frozen:
 		player.buffer_input_while_frozen(now)
+		if spirits and not _actions_locked():
+			spirits.buffer_input()
 	else:
 		player.physics_step(now, delta)
 		_update_world(delta_ms)
@@ -740,6 +787,8 @@ func _update_world(delta_ms: float) -> void:
 	# 頭目戰中倒下：舊的頭目停在原地，等鏡頭平移完重建（A5）
 	if boss_rebuild_at < 0.0:
 		_update_boss(delta_ms)
+	if spirits and not player.dying and not dialogue_box.is_open():
+		spirits.tick(now, delta_ms, _actions_locked() or talk_pending != "", enemies, moths, boss)
 	var fired_before := starfires_fired
 	if Input.is_action_just_pressed("starfire") and not locked:
 		_try_starfire()
@@ -825,7 +874,9 @@ func _check_hints(p: Vector2) -> void:
 			shown_hints[i] = true
 			var text := String(hint.text)
 			if _touch_enabled():
-				text = TouchControls.touch_hint_text(text)
+				text = hint.get("touch_text", TouchControls.touch_hint_text(text))
+			elif not Input.get_connected_joypads().is_empty():
+				text = hint.get("pad_text", text)
 			hud.show_hint(text, now)
 
 
@@ -1195,7 +1246,8 @@ func _auto_pause() -> void:
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and is_inside_tree() and hud != null:
-		_auto_pause()
+		# 視窗通知仍在走訪子節點，此時直接建立暫停層會失敗。
+		_auto_pause.call_deferred()
 
 
 func _dim_layer(layer: CanvasLayer, k: float) -> void:
@@ -1348,7 +1400,7 @@ func _actions_locked() -> bool:
 ## 腳邊有沒有還沒點亮的燈臺（和 _check_lamps 同一個距離、同一層樓）
 func _unlit_lamp_near(p: Vector2) -> bool:
 	for stand in Night.LAMP_STANDS:
-		if absf(p.x - stand.x) <= 70.0 and CityNight.same_floor(stand, p) and not level.lit_lamps.has(stand.id):
+		if absf(p.x - stand.x) <= Tuning.ACTION.lamp_reach_px and CityNight.same_floor(stand, p) and not level.lit_lamps.has(stand.id):
 			return true
 	return false
 
@@ -1357,7 +1409,7 @@ func _check_lamps(p: Vector2, locked: bool = false) -> void:
 	var x := p.x
 	for stand in Night.LAMP_STANDS:
 		# 城市的燈臺有 y：要在同一層樓
-		if absf(x - stand.x) > 70.0 or not CityNight.same_floor(stand, p):
+		if absf(x - stand.x) > Tuning.ACTION.lamp_reach_px or not CityNight.same_floor(stand, p):
 			if lamp_pending == String(stand.id):
 				lamp_pending = ""
 			continue
@@ -1369,6 +1421,8 @@ func _check_lamps(p: Vector2, locked: bool = false) -> void:
 		elif lamp_pending == String(stand.id) and player.is_on_floor() and not locked:
 			lamp_pending = ""
 			want = true
+		if level.lit_lamps.has(stand.id) and spirits:
+			hud.show_hint("互動　・　燈臺休息" if _touch_enabled() else "E　・　燈臺休息", now, 300.0)
 		if not level.lit_lamps.has(stand.id):
 			hud.show_hint("互動　・　點亮燈臺" if _touch_enabled() else "E 點亮燈臺", now, 300.0)
 			if want:
@@ -1377,7 +1431,8 @@ func _check_lamps(p: Vector2, locked: bool = false) -> void:
 				if city:
 					(city_trace.lamps as Array).append(String(stand.id))
 				checkpoint_x = stand.x
-				SaveGame.save(Night.index, SaveGame.PATH, checkpoint_x)
+				SaveGame.save(Night.index, SaveGame.active_path, checkpoint_x)
+				_rest_at_lamp()
 				_passive_fired(passive.feed("lamp", now))
 				wrath_gain_at_lamp = Sins.night_gain("wrath", Night.index)
 				var changes := Sins.refresh_levels()
@@ -1386,6 +1441,10 @@ func _check_lamps(p: Vector2, locked: bool = false) -> void:
 				hud.show_banner(stand.name, now)
 				hud.say(stand.lines + _sin_change_lines(changes) + _lamp_sin_hints(String(stand.id)), now)
 		elif want:
+			if not RunProfile.active.is_empty():
+				checkpoint_x = stand.x
+				SaveGame.save(Night.index, SaveGame.active_path, checkpoint_x)
+			_rest_at_lamp()
 			sfx.play("recover")
 			var rest := _lamp_rest(String(stand.id))
 			var changes := Sins.refresh_levels()
@@ -1519,15 +1578,18 @@ func _on_player_jumped() -> void:
 
 
 func _on_hit_window(step: int) -> void:
-	var reach := 95.0
+	var reach: float = Tuning.FEEL.melee_reach_px
+	var height: float = Tuning.FEEL.melee_height_px
 	var p := player.global_position
-	var box := Rect2(p.x if player.facing > 0 else p.x - reach, p.y - 84.0, reach, 84.0)
+	var box := Rect2(p.x if player.facing > 0 else p.x - reach, p.y - height, reach, height)
 	var strike := passive.strike_mult()
 	var damage := int(round(Combo.damage_for(step) * strike))
 	var finisher := Combo.is_finisher(step)
 	var heavy := finisher or strike > 1.0
 	# 打擊感事件：連段 1–2 段 light、第 3 段（或看穿弱點）finisher；打倒小怪 kill；打中頭目 boss_hit；被夜殼彈開 boss_shell
 	var ev := "finisher" if heavy else "light"
+	if finisher and spirits:
+		spirits.finisher(now)
 	var landed := false
 	var killed := false
 	var boss_dealt := false
@@ -1560,7 +1622,7 @@ func _on_hit_window(step: int) -> void:
 		hitstop.request(feel.hit("boss_shell", now).stop)
 	if landed:
 		sfx.play("finisher" if finisher else "hit")
-		player.energy = minf(Tuning.ACTION.max_energy, player.energy + 6.0)
+		player.energy = minf(Tuning.ACTION.max_energy, player.energy + Tuning.FEEL.hit_energy)
 		if killed:
 			ev = "kill"
 		elif boss_dealt and not heavy:
@@ -1578,7 +1640,7 @@ func _on_hit_window(step: int) -> void:
 func _hit_doll(doll: StrawDoll, damage: int, ev: String) -> bool:
 	var result: Dictionary = doll.brain.damage(damage, now)
 	if result.blocked_by_shell:
-		hud.show_banner("打不動　・　舉燈照它 1.2 秒", now, 1200.0)
+		hud.show_banner("打不動　・　舉燈照它 %s 秒" % str(Tuning.ACTION.shell_break_light_ms / 1000.0), now, 1200.0)
 		return false
 	var fe := "kill" if result.killed else ev
 	var fl: Array = HitFeel.flash_of(fe)
@@ -1639,7 +1701,8 @@ func _update_starfires(delta_ms: float) -> void:
 		node.position.x += float(shot.vx) * delta_ms / 1000.0
 		if node.light != null:
 			node.light.energy = Lighting.starfire_energy(node.position, level.lit_lamp_points(), player.lantern_point())
-		var box := Rect2(node.position.x - 10.0, node.position.y - 10.0, 20.0, 20.0)
+		var radius: float = Tuning.FEEL.starfire_radius_px
+		var box := Rect2(node.position - Vector2.ONE * radius, Vector2.ONE * radius * 2.0)
 		var hit := false
 		for doll in enemies:
 			if not hit and doll.alive() and doll.hurt_box().intersects(box):
@@ -1663,7 +1726,7 @@ func _update_starfires(delta_ms: float) -> void:
 				_spark(box, boss.hurt_box(), "starfire")
 				feel.hit("starfire", now)
 			hit = true
-		if hit or now - float(shot.born) > 900.0:
+		if hit or now - float(shot.born) > Tuning.FEEL.starfire_lifetime_ms:
 			node.queue_free()
 		else:
 			keep.append(shot)
@@ -1889,10 +1952,13 @@ func _finish_night() -> void:
 		hud.show_banner("%s　完" % Night.def.ordinal, now, 3000.0)
 	else:
 		var title_prompt := "點右下「繼續」回到標題" if _touch_enabled() else "按 Space 回到標題"
-		hud.show_center("%s　完\n\n千夜旅人走完了七夜　・　%s" % [Night.def.ordinal, title_prompt])
+		var closing: String = RunProfile.active.get("ending", "千夜旅人走完了七夜")
+		hud.show_center("%s　完\n\n%s　・　%s" % [Night.def.ordinal, closing, title_prompt])
 
 
 func _on_player_down() -> void:
+	if spirits:
+		spirits.clear_casts()
 	smoke_stats["downs"] += 1
 	feel.stop_rumble()
 	# 致命那一下頓 140 ms（一般受傷 80），讓玩家知道這是最後一下（A1）
@@ -1950,6 +2016,8 @@ func _respawn_now() -> void:
 		boss_rebuild_at = PlayerDeath.boss_rebuild_at(now)
 	Sins.refresh_levels()
 	player.respawn(_safe_x(checkpoint_x), now)
+	if spirits:
+		spirits.refill()
 	respawned_at = now
 	# 保險：空中倒下等很久時也一樣，重生那一刻「燈火熄了……」一定已經收起來（QA3-11）
 	if hud.banner_text() == DEATH_BANNER:

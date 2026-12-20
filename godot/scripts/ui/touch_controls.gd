@@ -21,6 +21,10 @@ const SKILL_ICONS := {
 	"dash": "res://assets/ui/skill_3.webp",
 	"lantern": "res://assets/ui/skill_4.webp",
 }
+const SPIRIT_BUTTONS := [
+	{"id": "cycle", "label": "換", "action": "spirit_cycle", "icon": "", "center": Vector2(944, 486), "size": 58.0},
+	{"id": "cast", "label": "靈", "action": "spirit_cast", "icon": "", "center": Vector2(944, 572), "size": 60.0},
+]
 const GAME_BUTTONS := [
 	{"id": "left", "label": "◀", "action": "move_left", "icon": "", "center": Vector2(56, 536), "size": 60.0},
 	{"id": "right", "label": "▶", "action": "move_right", "icon": "", "center": Vector2(136, 536), "size": 60.0},
@@ -53,7 +57,7 @@ func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_enabled = DisplayServer.is_touchscreen_available() or OS.get_cmdline_user_args().has("--touch-ui")
 	_insets = _read_safe_insets()
-	_build_group("game", GAME_BUTTONS)
+	_build_group("game", buttons_for("game"))
 	_build_group("dialogue", DIALOGUE_BUTTONS)
 	_build_group("ending", ENDING_BUTTONS)
 	_apply_mode()
@@ -272,7 +276,7 @@ func mode() -> String:
 static func buttons_for(group: String) -> Array:
 	match group:
 		"game":
-			return GAME_BUTTONS
+			return GAME_BUTTONS if RunProfile.active.get("spirits", []).is_empty() else GAME_BUTTONS + SPIRIT_BUTTONS
 		"dialogue":
 			return DIALOGUE_BUTTONS
 		"ending":

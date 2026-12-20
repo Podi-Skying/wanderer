@@ -113,6 +113,20 @@ map={
 ]
 }
 
+spirit_cast={
+"deadzone": 0.5,
+"events": [Object(InputEventKey,"device":-1,"physical_keycode":70)
+, Object(InputEventJoypadButton,"device":-1,"button_index":10)
+]
+}
+
+spirit_cycle={
+"deadzone": 0.5,
+"events": [Object(InputEventKey,"device":-1,"physical_keycode":81)
+, Object(InputEventJoypadButton,"device":-1,"button_index":11)
+]
+}
+
 [physics]
 
 common/physics_ticks_per_second=60
