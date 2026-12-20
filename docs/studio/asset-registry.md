@@ -69,3 +69,4 @@
 | CHR-rosalie-hitstates-v01 | 圖庫：被打反應（羅莎莉亞） | ChatGPT | 已匯入 | Mac 下載/千夜旅人/00_收件匣/角色圖庫-ChatGPT-1219/（未上傳雲端） | godot/assets/gallery/rosalie/CHR-rosalie-hitstates-v01.webp | ChatGPT 自定稿（Kai 12/19 不挑圖） |
 
 註：角色圖庫原 PNG（62 張約 150 MB）只留 Kai Mac，不放 `art/source/gallery/`（規格第 7 節的例外，避免 repo 太大）。被淘汰的版本在同資料夾 `作廢/`。
+| ITEM-bellheart-idle-v01 | 場景道具：鈴心（月下鳴鐘機制 3/6，高處撿取） | ChatGPT | 已匯入 | Mac 下載/千夜旅人/00_收件匣/鈴心-ChatGPT-1220/（未上傳雲端） | godot/assets/fx/bellheart.webp（原圖裁透明邊 art/source/godot-assets/fx/bellheart.png） | ChatGPT 12/20 對話「鈴心道具插畫」，附遊戲截圖對畫風 |

@@ -1,0 +1,12 @@
+{
+ "_note": "鈴心（月下鳴鐘機制 3/6）：藏在高處的三枚鈴心。前兩枚各回 heal 點生命，集滿三枚生命上限加 max_bonus 並回滿。night 從 1 起算；x、y 是平台面（腳踩的高度），圖浮在上方 float_px。",
+ "heal": 20,
+ "max_bonus": 20,
+ "reach_px": 70,
+ "float_px": 64,
+ "hearts": [
+  {"id": "n1_mist_high", "night": 1, "x": 3960, "y": 360},
+  {"id": "n2_road_high", "night": 2, "x": 3380, "y": 470},
+  {"id": "n5_well_high", "night": 5, "x": 1080, "y": 380}
+ ]
+}

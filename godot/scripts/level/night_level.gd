@@ -179,10 +179,25 @@ func _draw() -> void:
 		var size := Vector2(float(meta.w), float(meta.h)) * LAMP_ART_SCALE
 		var top_left := Vector2(float(stand.x) - float(meta.base_x) * LAMP_ART_SCALE, G + 4.0 - float(meta.base_y) * LAMP_ART_SCALE)
 		draw_texture_rect(tex, Rect2(top_left, size), false)
+	_draw_bellhearts()
 	# 競技場的石牆：石柱圖，朝競技場那一側的柱邊對齊碰撞牆內側
 	if arena_wall.get_collision_layer_value(1):
 		FxArt.draw_at(self, "arena_pillar", "base_center", Vector2(pillar_x(), G + 4.0), PILLAR_SCALE, GATE_TINT)
 	_draw_stone_gate()
+
+
+## 鈴心（月下鳴鐘機制 3/6）：還沒撿的浮在平台上方，慢慢上下飄。沒有圖就不畫（不畫幾何圖形代替）。
+const BELLHEART_SCALE := 0.09
+const BELLHEART_BOB_PX := 6.0
+
+
+func _draw_bellhearts() -> void:
+	if not FxArt.has("bellheart"):
+		return
+	for h in BellHeart.waiting(Night.index):
+		var bob := sin(thorns_now / 520.0 + float(h.x)) * BELLHEART_BOB_PX
+		var at := Vector2(float(h.x), float(h.y) - BellHeart.float_px() + bob)
+		FxArt.draw(self, "bellheart", FxArt.anchor("bellheart"), at, BELLHEART_SCALE)
 
 
 ## 荊棘圖的縮放：伸出版圖案寬 1004，縮到荊棘列的寬度

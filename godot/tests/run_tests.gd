@@ -140,6 +140,7 @@ func _init() -> void:
 	_run("角色圖庫（Kai 12/19）：選取條兩端不蓋名字、不碰隔壁、主視覺貼格子下緣", _test_gallery_name_highlight)
 	_run("能力圓章標名字（Kai 12/19）：每個圓章下有能力名、名字不互相碰、不碰技能欄和頭目條", _test_ability_labels)
 	_run("完美格擋（月下鳴鐘 12/20）：0.19 秒內被打不扣血、按住只減半、冷卻、追擊加重、對方僵直、R／LT 綁定、按鍵表", _test_parry)
+	_run("鈴心（月下鳴鐘 12/20）：三枚放在平台上、前兩枚回血、集滿上限提高、不重複撿、存讀檔保留、舊存檔沒這欄當空的", _test_bellheart)
 	_run("月華（月下鳴鐘 12/20）：完美格擋得一格、最多三格、滿了才能放月華斬、前後都打、G／右搖桿、HUD 三顆星不碰其他元件", _test_lunar)
 	_run("第三夜進城接線：--city 才進城、地形換 CityNightLevel、危險區和機關走 RoomView、頭目倒下開頭目門、自動試玩走停靠點、CITY_TRACE 驗收", _test_city_night_wiring)
 	print("")
@@ -5655,3 +5656,42 @@ func _test_boss_rounding() -> void:
 	boss.step(spec.awakening_ms)
 	boss.damage(999, 2000)
 	check(boss.health == 271 and boss.phase == 2 and boss.shell_intact, "270.6 取整後仍然進入夜殼階段")
+
+
+func _test_bellheart() -> void:
+	var saved_got: Array = BellHeart.got.duplicate()
+	BellHeart.reset()
+	check(BellHeart.total() == 3, "一共三枚鈴心")
+	var nights := {}
+	for h in BellHeart.all():
+		var ni := int(h.night) - 1
+		nights[ni] = true
+		var on_ledge := false
+		Night.load_night(ni)
+		for l in Night.LEDGES:
+			on_ledge = on_ledge or (float(h.x) >= float(l.x) and float(h.x) <= float(l.x) + float(l.width) and is_equal_approx(float(h.y), float(l.y)))
+		check(on_ledge, "鈴心 %s 放在第 %d 夜的平台上" % [h.id, ni + 1])
+		check(float(h.y) < 600.0 - 100.0, "鈴心 %s 在高處" % h.id)
+		check(BellHeart.touching(ni, Vector2(float(h.x), 600.0)).is_empty(), "站在地面上碰不到 %s" % h.id)
+		check(BellHeart.touching(ni, Vector2(float(h.x), float(h.y))).get("id", "") == h.id, "站上平台就碰得到 %s" % h.id)
+	Night.load_night(0)
+	check(nights.size() == 3, "三枚分在三夜")
+	var base := Sins.max_health()
+	var ids: Array = BellHeart.all().map(func(h): return String(h.id))
+	check(BellHeart.collect(ids[0]) == "heal" and BellHeart.collect(ids[0]) == "", "第一枚回血，撿過不能再撿")
+	check(BellHeart.collect("nope") == "", "沒有的 id 不算")
+	check(BellHeart.collect(ids[1]) == "heal" and Sins.max_health() == base, "前兩枚不加上限")
+	var snap := SaveGame.snapshot(1)
+	check((snap.bellhearts as Array).size() == 2, "存檔記下撿過的兩枚")
+	check(BellHeart.collect(ids[2]) == "max" and Sins.max_health() == base + BellHeart.max_bonus(), "第三枚生命上限提高")
+	check(BellHeart.waiting(int(BellHeart.all()[2].night) - 1).is_empty(), "撿過的不再出現")
+	BellHeart.reset()
+	BellHeart.from_dict(snap.bellhearts)
+	check(BellHeart.count() == 2, "讀檔還原兩枚")
+	BellHeart.from_dict(null)
+	check(BellHeart.count() == 0, "舊存檔沒有這欄就是零枚")
+	BellHeart.from_dict(["nope", ids[0], ids[0]])
+	check(BellHeart.count() == 1, "壞掉、重複的 id 不算")
+	var lunar_left := Hud.lunar_rect(0).position.x - 34.0 - 30.0
+	check(Hud.bellheart_label_at().x + 80.0 < lunar_left, "鈴心字不碰月華字")
+	BellHeart.got = saved_got

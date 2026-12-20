@@ -28,6 +28,9 @@ var spirit_kit: SpiritKit
 var abilities: Array = []
 ## 月華格數（0–3），畫在燈火條右端下面三顆星（用技能欄「星火」圖示縮小，滿了亮、沒滿暗）
 var lunar := 0
+## 鈴心：撿到幾枚／共幾枚（撿到第一枚後才顯示）
+var bellhearts := 0
+var bellheart_total := 3
 const LUNAR_ICON_SIZE := 20.0
 const LUNAR_STEP := 24.0
 ## 扣血時的延遲白條，慢慢追上現在的血量
@@ -407,6 +410,11 @@ static func ability_badges_for(ids: Array) -> Array:
 
 
 ## 第 i 顆月華的位置：燈火條右端下方，由右往左排
+## 鈴心字的位置：和月華同一列，貼著生命條左端
+static func bellheart_label_at() -> Vector2:
+	return Vector2(ENERGY_BAR.position.x, lunar_rect(0).end.y - 4.0)
+
+
 static func lunar_rect(i: int) -> Rect2:
 	var x := ENERGY_BAR.end.x - LUNAR_ICON_SIZE - (Parry.LUNAR_MAX - 1 - i) * LUNAR_STEP
 	return Rect2(x, ENERGY_BAR.end.y + 10.0, LUNAR_ICON_SIZE, LUNAR_ICON_SIZE)
@@ -847,6 +855,11 @@ func _draw_vitals(c: Control, font: Font) -> void:
 	var lunar_label_at := Vector2(lunar_rect(0).position.x - 34.0, lunar_rect(0).end.y - 4.0)
 	c.draw_string_outline(font, lunar_label_at, "月華", HORIZONTAL_ALIGNMENT_RIGHT, 30.0, ABILITY_LABEL_SIZE, SKILL_TEXT_OUTLINE, SKILL_TEXT_OUTLINE_COLOR)
 	c.draw_string(font, lunar_label_at, "月華", HORIZONTAL_ALIGNMENT_RIGHT, 30.0, ABILITY_LABEL_SIZE, Color(0.95, 0.9, 0.78, 0.95))
+	if bellhearts > 0:
+		var bell_text := "鈴心 %d／%d" % [bellhearts, bellheart_total]
+		var bell_at := bellheart_label_at()
+		c.draw_string_outline(font, bell_at, bell_text, HORIZONTAL_ALIGNMENT_LEFT, -1, ABILITY_LABEL_SIZE, SKILL_TEXT_OUTLINE, SKILL_TEXT_OUTLINE_COLOR)
+		c.draw_string(font, bell_at, bell_text, HORIZONTAL_ALIGNMENT_LEFT, -1, ABILITY_LABEL_SIZE, Color(1.0, 0.86, 0.6, 0.95))
 	# 拿到的旅程能力：有幾個畫幾個，依序排。有圖示的在這裡畫；影偶、星潛是暫代圓章（_stand_ins 節點，tick 時擺好位置）
 	for badge in ability_badges():
 		var key := "ability_" + String(badge.id)

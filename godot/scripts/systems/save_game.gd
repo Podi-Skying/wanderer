@@ -9,6 +9,7 @@ extends RefCounted
 ## 第 3 版（房間制地圖，Kai 12/18）：加 explore（每個區域去過的房間）。
 ## 第 2 版自動轉換：照進度補上去過的房間（前面幾夜全部、這一夜到存檔的燈臺為止），其他欄位不動；
 ## 第一次以第 3 版寫檔前把原檔複製成 <檔名>.v2.bak.json。第 1 版先轉第 2 版再轉第 3 版（備份照舊是 .v1.bak.json）。
+## 鈴心（12/20）：加 bellhearts（撿過的鈴心 id），沒有這欄就當空的，版本不變。
 ## 比現在新的版本：peek 回 "newer"，不讀、不覆蓋、不刪除。
 
 const PATH := "user://save.json"
@@ -49,6 +50,7 @@ static func snapshot(night_index: int, checkpoint_x: float = -1.0) -> Dictionary
 		"sins": Sins.to_dict(),
 		"npcs": NpcState.to_dict(),
 		"explore": Explore.to_dict(),
+		"bellhearts": BellHeart.to_dict(),
 	}
 
 
@@ -216,6 +218,8 @@ static func apply(d: Variant) -> int:
 	Sins.from_dict(data.get("sins", {}))
 	NpcState.from_dict(data.get("npcs", {}))
 	Explore.from_dict(data.get("explore", {}))
+	# 鈴心（12/20 加）：舊存檔沒有這欄就是一枚都沒撿，不用升版本
+	BellHeart.from_dict(data.get("bellhearts", []))
 	return night
 
 
@@ -227,6 +231,7 @@ static func clear_progress() -> void:
 	Sins.reset()
 	NpcState.reset()
 	Explore.reset()
+	BellHeart.reset()
 
 
 static func erase(path: String = active_path) -> void:

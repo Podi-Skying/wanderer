@@ -112,6 +112,14 @@ jobs:
             if grep -E "SCRIPT ERROR|Parse Error|Failed to load script" "parry$n.log"; then exit 1; fi
             grep -q "PARRY_TRACE ok" "parry$n.log"
           done
+      - name: 鈴心（月下鳴鐘）：第一、二、五夜各走到平台上的鈴心，撿到、回血、不再出現
+        run: |
+          set -o pipefail
+          for n in 1 2 5; do
+            timeout 200 godot --headless --path godot --fixed-fps 60 -- --smoke-frames=140 "--night=$n" --bellheart-check 2>&1 | tee "bell$n.log" | grep -E "BELLHEART_TRACE|SCRIPT ERROR|Parse Error" || true
+            if grep -E "SCRIPT ERROR|Parse Error|Failed to load script" "bell$n.log"; then exit 1; fi
+            grep -q "BELLHEART_TRACE ok" "bell$n.log"
+          done
       - name: 第三夜預設進城（沒加參數）：自動試玩走完 13 個停靠點、走過 10 間以上、打倒頭目開頭目門
         run: |
           set -o pipefail

@@ -94,6 +94,7 @@ var last_deflect_at := -100000.0
 ## 完美格擋次數、這次遊玩有沒有提示過「按住格擋只減半」
 var parry_count := 0
 var burst_count := 0
+var bellheart_count := 0
 var block_hint_shown := false
 ## 主角重擊受傷的揚塵：{"pos", "at", "dir"}
 var hurt_dusts: Array = []
@@ -180,8 +181,11 @@ const BACK_HINT_REACH := 140.0
 const DOOR_CHECK_ARG := "--door-check"
 var door_check := false
 ## 完美格擋檢查（--parry-check，配 --smoke-frames）：自動試玩中途找一隻稻草人，按格擋後被打 → 不扣血、對方僵直、下一刀是追擊
+const BELLHEART_CHECK_ARG := "--bellheart-check"
 const PARRY_CHECK_ARG := "--parry-check"
 var parry_check := false
+var bellheart_check := false
+var bellheart_trace := {}
 var parry_checked := false
 static var door_trace := {"stage": 0, "went": [], "back_x": -1.0, "peaceful": false, "woke": false}
 var city_arg := false
@@ -299,6 +303,8 @@ func _ready() -> void:
 			door_check = true
 		elif arg == PARRY_CHECK_ARG:
 			parry_check = true
+		elif arg == BELLHEART_CHECK_ARG:
+			bellheart_check = true
 	GameSettings.ensure_loaded()
 	sfx = Sfx.new()
 	add_child(sfx)
@@ -689,6 +695,8 @@ func _physics_process(delta: float) -> void:
 		if door_check:
 			if _door_check_step(smoke_total - smoke_frames):
 				return
+		elif bellheart_check:
+			_bellheart_check_step(smoke_total - smoke_frames)
 		else:
 			_autopilot(smoke_total - smoke_frames)
 			if parry_check and not parry_checked and smoke_total - smoke_frames >= 60:
@@ -750,7 +758,7 @@ func _physics_process(delta: float) -> void:
 		if not frozen:
 			_step_death(delta)
 		# 倒下中 _update_presentation 不跑：生命條在這裡跟上（致命那一下若在這一格之前才扣，條要變空）
-		hud.health_ratio = float(player.health) / float(Tuning.ACTION.max_health)
+		hud.health_ratio = float(player.health) / float(Tuning.ACTION.max_health + BellHeart.bonus())
 		hud.tick(now)
 		return
 	if boss_rebuild_at >= 0.0 and now >= boss_rebuild_at:
@@ -789,6 +797,7 @@ func _update_world(delta_ms: float) -> void:
 			_check_triggers(p.x)
 	_update_talk_pending()
 	_check_lamps(p, locked)
+	_check_bellhearts(p)
 	_check_doors(p, locked)
 	_check_thorns(p)
 	_update_traversal(delta_ms)
@@ -837,7 +846,7 @@ func _update_presentation() -> void:
 	sparks = sparks.filter(func(sp): return now - float(sp.at) < float(sp.get("ms", SPARK_MS)))
 	spark_layer.queue_redraw()
 	_ward_presentation()
-	hud.health_ratio = float(player.health) / float(Tuning.ACTION.max_health)
+	hud.health_ratio = float(player.health) / float(Tuning.ACTION.max_health + BellHeart.bonus())
 	hud.energy_ratio = player.energy / float(Tuning.ACTION.max_energy)
 	hud.skills = [
 		{"key": "X", "name": "爪擊", "icon": "claw", "cd": 0.0, "usable": true},
@@ -847,6 +856,8 @@ func _update_presentation() -> void:
 	]
 	hud.abilities = Journey.abilities
 	hud.lunar = player.lunar
+	hud.bellhearts = BellHeart.count()
+	hud.bellheart_total = BellHeart.total()
 	hud.star_ratio = passive.ratio() if passive.group != "" else -1.0
 	hud.star_active = passive.is_active(now)
 	if boss.active() and boss_rebuild_at < 0.0:
@@ -1410,6 +1421,29 @@ func _safe_x(x: float, same_segment: bool = false) -> float:
 ## 星火、E 互動、開對話現在鎖住了嗎（倒下中、重生後前 350 ms）
 func _actions_locked() -> bool:
 	return PlayerDeath.actions_locked(player.dying, player.input_locked, now - player.respawned_at)
+
+
+## 鈴心（月下鳴鐘機制 3/6）：碰到就撿，前兩枚回生命，第三枚上限提高並回滿；撿了馬上存檔（死掉也保留）
+func _check_bellhearts(p: Vector2) -> void:
+	var h := BellHeart.touching(Night.index, p)
+	if h.is_empty():
+		return
+	var kind := BellHeart.collect(String(h.id))
+	if kind == "":
+		return
+	bellheart_count += 1
+	if kind == "max":
+		player.health = Sins.max_health()
+		hud.show_banner("三枚鈴心齊聚　・　生命上限提升", now)
+	else:
+		player.health = mini(Sins.max_health(), player.health + BellHeart.heal())
+		hud.show_banner("拾得鈴心　・　%d／%d" % [BellHeart.count(), BellHeart.total()], now)
+		if BellHeart.count() == 1:
+			hud.say(["高處藏著古鐘遺落的鈴心。集滿三枚，生命上限會提高。"], now)
+	sfx.play("shard", 1.0)
+	sparks.append({"pos": Vector2(float(h.x), float(h.y) - BellHeart.float_px()), "at": now, "rot": now * 0.01})
+	SaveGame.save(Night.index, SaveGame.active_path, checkpoint_x)
+	level.queue_redraw()
 
 
 ## 腳邊有沒有還沒點亮的燈臺（和 _check_lamps 同一個距離、同一層樓）
@@ -3404,6 +3438,34 @@ func _provoke_boss(box: Rect2) -> void:
 ## --door-check 每一格；回傳 true 表示已經印完結果要結束
 ## 完美格擋檢查：找最近一隻活著的稻草人，站到牠旁邊、按格擋，馬上被牠打 → 檢查不扣血、牠僵直；
 ## 接著按住格擋過了完美時機再被打 → 只扣一半；最後揮第一刀看追擊加重
+## --bellheart-check：把主角放到這一夜鈴心旁的平台上（截圖），再走過去撿，印 BELLHEART_TRACE
+func _bellheart_check_step(frame: int) -> void:
+	var wait := BellHeart.waiting(Night.index)
+	if frame == 60:
+		BellHeart.reset()
+		wait = BellHeart.waiting(Night.index)
+		if wait.is_empty():
+			print("BELLHEART_TRACE none night %d" % (Night.index + 1))
+			return
+		var h: Dictionary = wait[0]
+		bellheart_trace = {"id": String(h.id), "hp_before": 0, "count_before": BellHeart.count()}
+		player.global_position = Vector2(float(h.x) - 160.0, float(h.y) - 4.0)
+		player.velocity = Vector2.ZERO
+		player.health = 50
+	elif frame == 90 and not bellheart_trace.is_empty():
+		_pause_shot("bellheart")
+		bellheart_trace.hp_before = player.health
+		var h: Dictionary = BellHeart.waiting(Night.index)[0] if not BellHeart.waiting(Night.index).is_empty() else {}
+		if not h.is_empty():
+			player.global_position = Vector2(float(h.x), float(h.y) - 4.0)
+			player.velocity = Vector2.ZERO
+	elif frame == 110 and not bellheart_trace.is_empty():
+		var ok := BellHeart.count() == int(bellheart_trace.count_before) + 1 and player.health == mini(Sins.max_health(), int(bellheart_trace.hp_before) + BellHeart.heal()) \
+			and BellHeart.waiting(Night.index).filter(func(x): return String(x.id) == String(bellheart_trace.id)).is_empty()
+		print("BELLHEART_TRACE %s id %s count %d hp %d->%d" % ["ok" if ok else "bad", bellheart_trace.id, BellHeart.count(), bellheart_trace.hp_before, player.health])
+		_pause_shot("bellheart_got")
+
+
 func _parry_check() -> void:
 	var doll: StrawDoll = null
 	for d in enemies:
