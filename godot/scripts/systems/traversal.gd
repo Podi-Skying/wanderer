@@ -12,6 +12,14 @@ static func can_air_dash(grounded: bool, air_dash_used: bool, has_mist_step: boo
 	return has_mist_step and not air_dash_used
 
 
+## 掉坑、碰危險區後的提示（月下鳴鐘機制 4/6）：教長按跳高；有「霧行」才提空中閃避
+static func fall_hint(has_mist_step: bool, touch: bool) -> String:
+	var jump := "長按跳躍可以跳得更高" if touch else "長按 Space 跳得更高"
+	if not has_mist_step:
+		return jump
+	return jump + ("　・　空中也能閃避一次" if touch else "　・　空中按 Shift 閃避")
+
+
 static func max_jumps(has_paper_kite: bool) -> int:
 	return 2 if has_paper_kite else 1
 

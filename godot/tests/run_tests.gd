@@ -140,6 +140,7 @@ func _init() -> void:
 	_run("角色圖庫（Kai 12/19）：選取條兩端不蓋名字、不碰隔壁、主視覺貼格子下緣", _test_gallery_name_highlight)
 	_run("能力圓章標名字（Kai 12/19）：每個圓章下有能力名、名字不互相碰、不碰技能欄和頭目條", _test_ability_labels)
 	_run("完美格擋（月下鳴鐘 12/20）：0.19 秒內被打不扣血、按住只減半、冷卻、追擊加重、對方僵直、R／LT 綁定、按鍵表", _test_parry)
+	_run("掉坑提示（月下鳴鐘 12/20）：教長按跳高，有霧行才提空中閃避，觸控不寫鍵名", _test_fall_hint)
 	_run("鈴心（月下鳴鐘 12/20）：三枚放在平台上、前兩枚回血、集滿上限提高、不重複撿、存讀檔保留、舊存檔沒這欄當空的", _test_bellheart)
 	_run("月華（月下鳴鐘 12/20）：完美格擋得一格、最多三格、滿了才能放月華斬、前後都打、G／右搖桿、HUD 三顆星不碰其他元件", _test_lunar)
 	_run("第三夜進城接線：--city 才進城、地形換 CityNightLevel、危險區和機關走 RoomView、頭目倒下開頭目門、自動試玩走停靠點、CITY_TRACE 驗收", _test_city_night_wiring)
@@ -5695,3 +5696,14 @@ func _test_bellheart() -> void:
 	var lunar_left := Hud.lunar_rect(0).position.x - 34.0 - 30.0
 	check(Hud.bellheart_label_at().x + 80.0 < lunar_left, "鈴心字不碰月華字")
 	BellHeart.got = saved_got
+
+
+func _test_fall_hint() -> void:
+	var k := Traversal.fall_hint(false, false)
+	check(k.contains("長按") and k.contains("Space") and not k.contains("閃避"), "沒霧行：只教長按跳高")
+	var km := Traversal.fall_hint(true, false)
+	check(km.contains("Shift") and km.contains("閃避"), "有霧行：加空中閃避")
+	var t := Traversal.fall_hint(true, true)
+	check(not t.contains("Space") and not t.contains("Shift") and t.contains("閃避"), "觸控不寫鍵盤鍵名")
+	var src := FileAccess.get_file_as_string("res://scripts/main.gd")
+	check(src.count("_fall_hint()") >= 3, "直線關卡掉坑和城市的坑都會提示")
