@@ -91,6 +91,9 @@ var ward_glow: PointLight2D
 ## 無敵中擋下攻擊的閃光：{"pos"（世界座標）, "at"}；最近一次的時間（300 ms 內最多一次）
 var deflects: Array = []
 var last_deflect_at := -100000.0
+## 完美格擋次數、這次遊玩有沒有提示過「按住格擋只減半」
+var parry_count := 0
+var block_hint_shown := false
 ## 主角重擊受傷的揚塵：{"pos", "at", "dir"}
 var hurt_dusts: Array = []
 const HURT_SPARK_SCALE := 0.13
@@ -175,6 +178,10 @@ const BACK_HINT_REACH := 140.0
 ## 開發用 --door-check（配 --night=N）：第 N 夜打完 → 進門到下一夜 → 走回第 N 夜門前 → 打頭目才開戰，印 DOOR_TRACE
 const DOOR_CHECK_ARG := "--door-check"
 var door_check := false
+## 完美格擋檢查（--parry-check，配 --smoke-frames）：自動試玩中途找一隻稻草人，按格擋後被打 → 不扣血、對方僵直、下一刀是追擊
+const PARRY_CHECK_ARG := "--parry-check"
+var parry_check := false
+var parry_checked := false
 static var door_trace := {"stage": 0, "went": [], "back_x": -1.0, "peaceful": false, "woke": false}
 var city_arg := false
 var line_arg := false
@@ -289,6 +296,8 @@ func _ready() -> void:
 			line_arg = true
 		elif arg == DOOR_CHECK_ARG:
 			door_check = true
+		elif arg == PARRY_CHECK_ARG:
+			parry_check = true
 	GameSettings.ensure_loaded()
 	sfx = Sfx.new()
 	add_child(sfx)
@@ -681,6 +690,8 @@ func _physics_process(delta: float) -> void:
 				return
 		else:
 			_autopilot(smoke_total - smoke_frames)
+			if parry_check and not parry_checked and smoke_total - smoke_frames >= 60:
+				_parry_check()
 		_trace_shell(smoke_total - smoke_frames, "自動試玩")
 		pc_frame = smoke_total - smoke_frames
 		_pause_check_trigger(pc_frame)
@@ -1583,7 +1594,11 @@ func _on_hit_window(step: int) -> void:
 	var p := player.global_position
 	var box := Rect2(p.x if player.facing > 0 else p.x - reach, p.y - height, reach, height)
 	var strike := passive.strike_mult()
-	var damage := int(round(Combo.damage_for(step) * strike))
+	var damage := Parry.counter_damage(int(round(Combo.damage_for(step) * strike)), player.counter_until, now)
+	var counter := now < player.counter_until
+	player.counter_until = -100000.0
+	if counter:
+		strike = maxf(strike, 1.01)
 	var finisher := Combo.is_finisher(step)
 	var heavy := finisher or strike > 1.0
 	# 打擊感事件：連段 1–2 段 light、第 3 段（或看穿弱點）finisher；打倒小怪 kill；打中頭目 boss_hit；被夜殼彈開 boss_shell
@@ -1751,6 +1766,17 @@ func _hurt_player(amount: int, from_x: float, ignore_invulnerable: bool = false,
 		if player.is_dashing(now):
 			_passive_fired(passive.dodge(player.dash_until, now))
 		return false
+	# 完美格擋（月下鳴鐘）：按下格擋鍵 0.19 秒內被打到不扣血、對方僵直、接著可以追擊；按住格擋只減半
+	if attacked:
+		match Parry.outcome(player.guard_pressed_at, player.guard_held(), now):
+			"perfect":
+				_parry(from_x)
+				return false
+			"block":
+				amount = Parry.blocked_amount(amount)
+				if not block_hint_shown:
+					block_hint_shown = true
+					hud.show_hint("格擋減傷　・　刀落前一瞬間再按 %s 可以無傷化解" % _guard_key(), now, 2600.0)
 	var taken := passive.incoming(amount, now)
 	if taken.absorbed:
 		player.invulnerable_until = now + 700.0
@@ -1785,6 +1811,38 @@ func _hurt_fx(from_x: float, attacked: bool, heavy: bool, knockback: bool) -> vo
 		var dir := signf(player.hurt_v0) if player.hurt_v0 != 0.0 else -float(player.facing)
 		var foot := player.global_position + Vector2(player.rig.bone_local("bootB").x if player.rig else 0.0, 2.0)
 		hurt_dusts.append({"pos": foot + Vector2(dir * 8.0, 0.0), "at": now, "dir": dir})
+
+
+## 完美格擋：火花、頓幀、離最近的那隻（範圍內）僵直往後彈，接著 COUNTER_MS 內下一刀是追擊
+func _parry(from_x: float) -> void:
+	parry_count += 1
+	player.counter_until = now + Parry.COUNTER_MS
+	player.guard_ready_at = now
+	player.invulnerable_until = maxf(player.invulnerable_until, now + 250.0)
+	var side := signf(from_x - player.global_position.x) if not is_nan(from_x) else float(player.facing)
+	deflects.append({"pos": player.global_position + Vector2(side * 18.0, -54.0), "at": now})
+	hitstop.request(feel.hit("block", now).stop)
+	sfx.play("hit")
+	var px := player.global_position.x
+	var nearest: StrawDoll = null
+	for doll in enemies:
+		if doll.alive() and absf(doll.position.x - px) < Parry.STAGGER_RANGE_PX:
+			if nearest == null or absf(doll.position.x - px) < absf(nearest.position.x - px):
+				nearest = doll
+	if nearest != null and nearest.brain.parried(now, Parry.DOLL_STAGGER_MS):
+		var kn: Array = HitFeel.knock_of("block")
+		nearest.knock(signf(nearest.position.x - px), float(kn[0]) * 1.6, float(kn[1]))
+	elif boss.active() and absf(boss.position.x - px) < Parry.STAGGER_RANGE_PX + 120.0:
+		boss.brain.parried(now, Parry.BOSS_STAGGER_MS)
+	hud.show_banner("完美格擋　・　按 %s 追擊" % _attack_key(), now, 1240.0)
+
+
+func _guard_key() -> String:
+	return "格擋" if hud.touch_mode else "R"
+
+
+func _attack_key() -> String:
+	return "攻擊" if hud.touch_mode else "X"
 
 
 ## 復活無敵中擋下攻擊：接觸點閃一下、光環亮一下；300 ms 內最多一次
@@ -3307,6 +3365,36 @@ func _provoke_boss(box: Rect2) -> void:
 
 
 ## --door-check 每一格；回傳 true 表示已經印完結果要結束
+## 完美格擋檢查：找最近一隻活著的稻草人，站到牠旁邊、按格擋，馬上被牠打 → 檢查不扣血、牠僵直；
+## 接著按住格擋過了完美時機再被打 → 只扣一半；最後揮第一刀看追擊加重
+func _parry_check() -> void:
+	var doll: StrawDoll = null
+	for d in enemies:
+		if d.alive() and (doll == null or absf(d.position.x - player.global_position.x) < absf(doll.position.x - player.global_position.x)):
+			doll = d
+	if doll == null:
+		return
+	parry_checked = true
+	player.global_position = Vector2(doll.position.x - 60.0, player.global_position.y)
+	player.invulnerable_until = 0.0
+	player.respawned_at = -100000.0
+	player.dash_until = 0.0
+	player.guard_ready_at = 0.0
+	player.hurt_until = 0.0
+	var hp := player.health
+	var guarded := player.try_guard(now)
+	var took := _hurt_player(10, doll.position.x, false, 1)
+	var staggered := doll.brain.mode == "stagger"
+	var counter_on := now < player.counter_until
+	var base := Combo.damage_for(0)
+	var counter_dmg := Parry.counter_damage(base, player.counter_until, now)
+	# 過了完美時機：只算普通格擋（這裡直接用 outcome 判斷，不用真的按住鍵）
+	var late := Parry.outcome(now - Parry.WINDOW_MS - 50.0, true, now)
+	var ok := guarded and not took and player.health == hp and staggered and counter_on and counter_dmg > base and late == "block" and parry_count == 1
+	print("PARRY_TRACE %s guarded %s took %s hp %d→%d doll %s counter %s dmg %d→%d late %s" % [
+		"ok" if ok else "bad", guarded, took, hp, player.health, doll.brain.mode, counter_on, base, counter_dmg, late])
+
+
 func _door_check_step(frame: int) -> bool:
 	var tr := door_trace
 	if int(tr.stage) == 0:

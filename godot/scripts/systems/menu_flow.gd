@@ -22,7 +22,7 @@ const SLIDER_EVERY_MS := 80.0
 const TITLE_GUARD_MS := 250.0
 const PAUSE_GUARD_MS := 150.0
 ## 關掉暫停後，這幾顆鍵全部放開前（最多 500 ms）遊戲和對話框都不吃（Space 同時是確認和跳躍、E 同時是確認和互動）
-const RESUME_GUARD_ACTIONS := ["jump", "attack", "interact", "ui_accept", "pause", "starfire", "dash", "spirit_cast", "spirit_cycle"]
+const RESUME_GUARD_ACTIONS := ["jump", "attack", "interact", "ui_accept", "pause", "starfire", "dash", "guard", "spirit_cast", "spirit_cycle"]
 const RESUME_GUARD_MS := 500.0
 ## 暫停開關動畫（真實時間）
 const PAUSE_OPEN_MS := 120.0
@@ -189,6 +189,7 @@ const CONTROLS := [
 	["爪擊", "X、J", "X", "attack"],
 	["星火", "C、K", "Y", "starfire"],
 	["閃避", "Shift", "LB", "dash"],
+	["格擋（對方出刀前按）", "R", "LT", "guard"],
 	["舉燈", "按住 V、L", "按住 RT", "raise_lantern"],
 	["開始對話、點亮燈臺、墨線", "E", "B", "interact"],
 	["對話下一句", "Enter、點一下對話框", "A", ""],
@@ -200,7 +201,7 @@ const CONTROLS := [
 ## 按鍵表裡寫的鍵盤鍵，對到 input_map 的實體鍵碼（測試：表格寫的鍵都真的綁在那個動作上）
 const CONTROL_KEYS := {
 	"move_left": [KEY_A, KEY_LEFT], "jump": [KEY_SPACE, KEY_W, KEY_UP], "attack": [KEY_X, KEY_J],
-	"starfire": [KEY_C, KEY_K], "dash": [KEY_SHIFT], "raise_lantern": [KEY_V, KEY_L], "interact": [KEY_E],
+	"starfire": [KEY_C, KEY_K], "dash": [KEY_SHIFT], "guard": [KEY_R], "raise_lantern": [KEY_V, KEY_L], "interact": [KEY_E],
 	"pause": [KEY_ESCAPE, KEY_P], "look_down": [KEY_S, KEY_DOWN], "map": [KEY_TAB, KEY_M],
 }
 ## 按鍵表最後一列不低於這裡（下面是返回鈕 616）；列多時列距縮小，最多 36
