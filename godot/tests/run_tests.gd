@@ -23,6 +23,7 @@ func _init() -> void:
 	_run("頭目：招式依序並有預警", _test_boss_pattern)
 	_run("頭目：第三階段大招後跪下", _test_boss_kneel)
 	_run("頭目：打倒", _test_boss_defeat)
+	_run("頭目：半血狂怒（月下鳴鐘 12/20）：預警變短但不低於最短預警、近身招連斬兩刀、被格擋就不補刀", _test_boss_enrage)
 	_run("跳躍：土狼時間、緩衝、放開削減", _test_jump_helpers)
 	_run("燈火半徑", _test_lantern_radius)
 	_run("荊棘與沙文平台", _test_level_rules)
@@ -5707,3 +5708,48 @@ func _test_fall_hint() -> void:
 	check(not t.contains("Space") and not t.contains("Shift") and t.contains("閃避"), "觸控不寫鍵盤鍵名")
 	var src := FileAccess.get_file_as_string("res://scripts/main.gd")
 	check(src.count("_fall_hint()") >= 3, "直線關卡掉坑和城市的坑都會提示")
+func _test_boss_enrage() -> void:
+	var boss := _awake_boss()
+	var calm_slam := boss.windup_ms("slam", 2)
+	boss.damage(180, 2000.0)
+	boss.shell_intact = false
+	var r: Dictionary = boss.damage(40, 2100.0)
+	check(not boss.enraged and r.events.filter(func(e): return e.type == "enrage").is_empty(), "還沒到一半不狂怒（%d）" % boss.health)
+	r = boss.damage(10, 2150.0)
+	check(boss.enraged and not r.events.filter(func(e): return e.type == "enrage").is_empty(), "降到一半以下狂怒（%d）" % boss.health)
+	r = boss.damage(10, 2160.0)
+	check(r.events.filter(func(e): return e.type == "enrage").is_empty(), "狂怒只觸發一次")
+	check(boss.windup_ms("slam", 2) < calm_slam and boss.windup_ms("slam", 2) >= Tuning.FEEL.minimum_telegraph_ms, "狂怒預警變短、不低於最短預警")
+	var log: Array = []
+	var t := 2200.0
+	while t < 20000.0 and log.size() < 8:
+		t += 16.0
+		for e in boss.step(t):
+			if e.type == "telegraph":
+				check(float(e.duration_ms) >= Tuning.FEEL.minimum_telegraph_ms, "連斬也有預警")
+				log.append(("again_" if e.get("followup", false) else "tele_") + String(e.attack))
+			elif e.type == "strike":
+				log.append("hit_" + String(e.attack))
+	check(log.slice(0, 4) == ["tele_slam", "hit_slam", "again_slam", "hit_slam"], "震地連斬兩刀，得到 %s" % [log])
+	check(log.size() > 4 and log[4] == "tele_mist_wave", "連斬只補一刀，接著照順序出下一招（%s）" % [log])
+	check(not log.has("again_mist_wave") and not log.has("again_rockfall"), "遠程招不連斬")
+	# 補刀預警時被完美格擋：不再補刀
+	var b2 := _awake_boss()
+	b2.damage(180, 2000.0)
+	b2.shell_intact = false
+	b2.damage(60, 2100.0)
+	t = 2200.0
+	var struck := false
+	while t < 20000.0 and not struck:
+		t += 16.0
+		for e in b2.step(t):
+			struck = struck or e.type == "strike"
+	check(b2.followup == "slam", "第一刀後排好補刀")
+	b2.parried(t, 800.0)
+	var again := false
+	var t_end := t + 3000.0
+	while t < t_end:
+		t += 16.0
+		for e in b2.step(t):
+			again = again or (e.type == "telegraph" and e.get("followup", false))
+	check(not again, "被格擋就不補刀")

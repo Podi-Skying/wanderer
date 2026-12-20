@@ -9,6 +9,8 @@ signal hurt_player(amount: int, from_x: float)
 signal announce(text: String)
 signal awakened
 signal phase_changed(phase: int)
+## 半血狂怒（月下鳴鐘機制 5/6）
+signal enraged
 signal defeated
 ## 倒下落地那一下（#33 A1）：main 照這個頓幀、震鏡頭
 signal fall_impact(hitstop_ms: float, shake_px: float, shake_ms: float)
@@ -380,6 +382,10 @@ func _handle(event: Dictionary, now: float, player) -> void:
 					for i in volley_marks.size():
 						shots.append({"from": position.x, "to": float(volley_marks[i]), "start": now + i * 70.0, "damage": int(event.damage), "done": false})
 					volley_marks.clear()
+		"enrage":
+			announce.emit("%s陷入狂怒　・　留意連斬" % brain.boss_def.name)
+			cue.emit("slam")
+			enraged.emit()
 		"phase":
 			charge = null
 			volley_marks.clear()

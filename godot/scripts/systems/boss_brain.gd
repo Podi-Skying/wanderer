@@ -5,6 +5,8 @@ extends RefCounted
 ## - 第二階段長出夜殼，舉燈照滿 shell_break_ms 才碎；碎後僵直、兩倍傷害。
 ## - 第三階段的大招之後會跪下喘息。
 ## - 第一階段的傷害停在第二階段門檻，不讓一擊跳過夜殼。
+## - 半血狂怒（月下鳴鐘機制 5/6）：生命降到 ENRAGE_AT 以下，出招預警變短、空檔變短，
+##   近身招（COMBO_ATTACKS）打完隔一下再補一刀（連斬），補刀一樣有預警。
 
 var boss_def: Dictionary
 var mode := "dormant"   # dormant / awakening / idle / windup / recover / kneel / stagger / roar / defeated
@@ -17,6 +19,18 @@ var shell_intact := false
 var shell_exposure_ms := 0.0
 var shell_regrow_at := 0.0
 var vulnerable_until := 0.0
+var enraged := false
+## 連斬：這一刀打完要補的招（空字串＝不補）
+var followup := ""
+var _is_followup := false
+
+const ENRAGE_AT := 0.5
+const ENRAGE_WINDUP_MULT := 0.75
+const ENRAGE_GAP_MULT := 0.7
+## 連斬第二刀：前一刀收招後隔多久開始預警、預警是原本的幾倍（不短於最短預警）
+const COMBO_GAP_MS := 280.0
+const COMBO_WINDUP_MULT := 0.6
+const COMBO_ATTACKS := ["slam", "charge"]
 
 
 func _init(definition: Dictionary) -> void:
@@ -44,7 +58,19 @@ func awaken(now: float) -> void:
 
 
 func windup_ms(attack_name: String, p: int) -> float:
-	return maxf(Tuning.FEEL.minimum_telegraph_ms, boss_def.attacks[attack_name].windup_ms[p - 1])
+	var base: float = boss_def.attacks[attack_name].windup_ms[p - 1]
+	if enraged:
+		base *= ENRAGE_WINDUP_MULT
+	return maxf(Tuning.FEEL.minimum_telegraph_ms, base)
+
+
+func _idle_gap() -> float:
+	return float(boss_def.idle_gap_ms[phase - 1]) * (ENRAGE_GAP_MULT if enraged else 1.0)
+
+
+## 狂怒的生命門檻（boss_def 可用 enrage_at 覆寫）
+func enrage_health() -> int:
+	return roundi(boss_def.max_health * float(boss_def.get("enrage_at", ENRAGE_AT)))
 
 
 func step(now: float) -> Array:
@@ -64,9 +90,22 @@ func step(now: float) -> Array:
 			events.append({"type": "awakened"})
 			mode = "idle"
 			mode_ends_at = now + Tuning.FEEL.boss_opening_gap_ms
+		"recover" when followup != "":
+			# 連斬第二刀：同一招再預警一次（較短，但不短於最短預警）
+			var again := followup
+			followup = ""
+			var dur := maxf(Tuning.FEEL.minimum_telegraph_ms, windup_ms(again, phase) * COMBO_WINDUP_MULT)
+			events.append({"type": "telegraph", "attack": again, "duration_ms": dur,
+				"count": boss_def.attacks[again].count[phase - 1], "followup": true})
+			mode = "windup"
+			mode_ends_at = now + dur
+			attack = again
 		"roar", "stagger", "kneel", "recover":
+			# 被打斷（僵直、轉階段）就不補刀
+			followup = ""
+			_is_followup = false
 			mode = "idle"
-			mode_ends_at = now + boss_def.idle_gap_ms[phase - 1]
+			mode_ends_at = now + _idle_gap()
 		"idle":
 			var pattern: Array = boss_def.patterns[phase - 1]
 			var next_attack: String = pattern[pattern_index % pattern.size()]
@@ -80,6 +119,8 @@ func step(now: float) -> Array:
 		"windup":
 			var used: String = attack if attack != "" else boss_def.patterns[0][0]
 			var spec: Dictionary = boss_def.attacks[used]
+			var second := _is_followup
+			_is_followup = false
 			events.append({
 				"type": "strike", "attack": used, "damage": spec.damage[phase - 1],
 				"reach": spec.reach, "count": spec.count[phase - 1],
@@ -89,6 +130,11 @@ func step(now: float) -> Array:
 				events.append({"type": "kneel", "duration_ms": boss_def.kneel_ms})
 				mode = "kneel"
 				mode_ends_at = now + boss_def.recover_ms + boss_def.kneel_ms
+			elif enraged and not second and COMBO_ATTACKS.has(used):
+				followup = used
+				_is_followup = true
+				mode = "recover"
+				mode_ends_at = now + COMBO_GAP_MS
 			else:
 				mode = "recover"
 				mode_ends_at = now + boss_def.recover_ms
@@ -114,8 +160,13 @@ func damage(amount: float, now: float) -> Dictionary:
 		attack = ""
 		shell_intact = false
 		return {"dealt": dealt, "blocked_by_shell": false, "events": events}
+	if not enraged and health <= enrage_health():
+		enraged = true
+		events.append({"type": "enrage"})
 	var new_phase := phase_for_health(health)
 	if new_phase != phase:
+		followup = ""
+		_is_followup = false
 		events.append({"type": "phase", "phase": new_phase})
 		phase = new_phase
 		pattern_index = 0
@@ -140,6 +191,8 @@ func parried(now: float, ms: float) -> bool:
 		return false
 	mode = "stagger"
 	attack = ""
+	followup = ""
+	_is_followup = false
 	mode_ends_at = now + ms
 	return true
 

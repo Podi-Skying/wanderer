@@ -95,6 +95,7 @@ var last_deflect_at := -100000.0
 var parry_count := 0
 var burst_count := 0
 var bellheart_count := 0
+var boss_enraged_count := 0
 var block_hint_shown := false
 ## 這一夜掉坑提示講過幾次（最多 FALL_HINT_TIMES 次，月下鳴鐘機制 4/6）
 var fall_hints := 0
@@ -356,6 +357,7 @@ func _ready() -> void:
 	boss.hurt_player.connect(_on_boss_hurt_player)
 	boss.announce.connect(func(text): hud.show_banner(text, now))
 	boss.phase_changed.connect(_on_boss_phase)
+	boss.enraged.connect(_on_boss_enraged)
 	boss.defeated.connect(_on_boss_defeated)
 	boss.fall_impact.connect(_on_boss_fall_impact)
 	boss.cue.connect(_on_sfx_cue)
@@ -728,7 +730,7 @@ func _physics_process(delta: float) -> void:
 				_print_city_trace(killed)
 			print("SMOKE_OK player at ", player.global_position, " health ", player.health,
 				" max_x ", smoke_stats.max_x, " downs ", smoke_stats.downs, " dolls_down ", killed,
-				" boss ", boss.brain.mode, " boss_hp ", boss.brain.health, " finished ", finished)
+				" boss ", boss.brain.mode, " boss_hp ", boss.brain.health, " enraged ", boss_enraged_count, " finished ", finished)
 			get_tree().quit(0)
 			return
 	# 頭上的「…」：對話中（和走去站位時）收起來
@@ -2038,6 +2040,12 @@ func _on_boss_phase(phase: int) -> void:
 		hud.say([Night.BOSS_LINES.phase_three], now)
 
 
+## 半血狂怒：和轉階段一樣全場凝住一下（字幕由頭目的 announce 出）
+func _on_boss_enraged() -> void:
+	hitstop.request(feel.hit("boss_phase", now).stop)
+	boss_enraged_count += 1
+
+
 func _on_boss_defeated() -> void:
 	# 倒下當下就存勝利：崩落動畫和結尾對話途中關掉遊戲也不會丟掉（任務 #14）
 	sfx.play("bossDown")
@@ -2185,6 +2193,7 @@ func _rebuild_boss() -> void:
 	boss.hurt_player.connect(_on_boss_hurt_player)
 	boss.announce.connect(func(text): hud.show_banner(text, now))
 	boss.phase_changed.connect(_on_boss_phase)
+	boss.enraged.connect(_on_boss_enraged)
 	boss.defeated.connect(_on_boss_defeated)
 	boss.fall_impact.connect(_on_boss_fall_impact)
 	boss.cue.connect(_on_sfx_cue)
