@@ -253,7 +253,8 @@ static func max_health() -> int:
 	# 規則表基於正式旅程；試玩更改基礎生命時仍扣同樣的點數。
 	var standard := int(Tuning.DEFAULT_ACTION.max_health)
 	var penalty := standard - int(_effect("pride", "max_health", standard))
-	return clampi(base - penalty, int(floor_v), base)
+	# 鈴心集滿三枚：上限再加（月下鳴鐘機制 3/6）
+	return clampi(base - penalty, int(floor_v), base) + BellHeart.bonus()
 
 
 ## 懶惰：地面行走倍率（只在站在地面上時乘；不低於 0.75）

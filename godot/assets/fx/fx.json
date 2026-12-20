@@ -503,5 +503,21 @@
    156
   ],
   "source": "incoming/sprint2/07-terrain-particles.png 第 6 格，乘墨藍 (0.55, 0.68, 0.75)、對比 +15%、alpha ×0.7"
+ },
+ "bellheart": {
+  "w": 729,
+  "h": 812,
+  "center": [
+   326,
+   406
+  ],
+  "source": "ITEM-bellheart-idle-v01.png",
+  "source_box": [
+   323,
+   223,
+   1052,
+   1035
+  ],
+  "mode": "solid"
  }
 }
