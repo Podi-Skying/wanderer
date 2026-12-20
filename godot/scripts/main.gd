@@ -96,6 +96,9 @@ var parry_count := 0
 var burst_count := 0
 var bellheart_count := 0
 var block_hint_shown := false
+## 這一夜掉坑提示講過幾次（最多 FALL_HINT_TIMES 次，月下鳴鐘機制 4/6）
+var fall_hints := 0
+const FALL_HINT_TIMES := 2
 ## 主角重擊受傷的揚塵：{"pos", "at", "dir"}
 var hurt_dusts: Array = []
 const HURT_SPARK_SCALE := 0.13
@@ -786,6 +789,7 @@ func _update_world(delta_ms: float) -> void:
 		player.velocity = Vector2.ZERO
 		# 沒有攻擊者：from_x 給 NAN，不水平擊退（以前用自己的 x，恆往右推，可能推回缺口；QA3-04）
 		_hurt_player(Tuning.ACTION.fall_damage, NAN, true)
+		_fall_hint()
 	var locked := _actions_locked()
 	if force_death:
 		_probe_lock(locked)
@@ -1129,6 +1133,15 @@ func _track_room(p: Vector2) -> void:
 		Explore.see(rooms.area, id)
 
 
+## 掉坑回到安全點後：前兩次提醒長按跳高（有霧行再提空中閃避）。還活著才講
+func _fall_hint() -> void:
+	if fall_hints >= FALL_HINT_TIMES or player.health <= 0:
+		return
+	fall_hints += 1
+	# 用字幕行（hud.say）：提示列會被門口、燈臺的提示每格蓋掉
+	hud.say([Traversal.fall_hint(Journey.has("mistStep"), _touch_enabled())], now)
+
+
 ## 城市：危險區（碰到回最後站穩的安全點、扣血）、機關（頭目門、鐵柵、活門、裂牆）
 func _city_rules() -> void:
 	var kind := view.check_hazards(player, now)
@@ -1137,6 +1150,8 @@ func _city_rules() -> void:
 		player.global_position = view.safe_pos + Vector2(0.0, -2.0)
 		player.velocity = Vector2.ZERO
 		_hurt_player(RoomMap.HAZARD_DAMAGE, NAN, true)
+		if kind == "pit":
+			_fall_hint()
 	for m in view.update_mechs(level, player, now, city_flags, Input.is_action_just_pressed("interact")):
 		(city_trace.opened as Array).append(String(m.id))
 
