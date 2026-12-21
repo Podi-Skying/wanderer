@@ -120,6 +120,12 @@ jobs:
             if grep -E "SCRIPT ERROR|Parse Error|Failed to load script" "bell$n.log"; then exit 1; fi
             grep -q "BELLHEART_TRACE ok" "bell$n.log"
           done
+      - name: 敲鐘結局（月下鳴鐘）：第七夜結尾走到暮鐘按 E，出 Arrow 劇本的結局卡
+        run: |
+          set -o pipefail
+          timeout 200 godot --headless --path godot --fixed-fps 60 -- --smoke-frames=600 --night=7 --bell-check 2>&1 | tee bell7.log | grep -E "BELL_TRACE|SCRIPT ERROR|Parse Error" || true
+          if grep -E "SCRIPT ERROR|Parse Error|Failed to load script" bell7.log; then exit 1; fi
+          grep -q "BELL_TRACE ok" bell7.log
       - name: 第三夜預設進城（沒加參數）：自動試玩走完 13 個停靠點、走過 10 間以上、打倒頭目開頭目門
         run: |
           set -o pipefail

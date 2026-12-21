@@ -70,3 +70,4 @@
 
 註：角色圖庫原 PNG（62 張約 150 MB）只留 Kai Mac，不放 `art/source/gallery/`（規格第 7 節的例外，避免 repo 太大）。被淘汰的版本在同資料夾 `作廢/`。
 | ITEM-bellheart-idle-v01 | 場景道具：鈴心（月下鳴鐘機制 3/6，高處撿取） | ChatGPT | 已匯入 | Mac 下載/千夜旅人/00_收件匣/鈴心-ChatGPT-1220/（未上傳雲端） | godot/assets/fx/bellheart.webp（原圖裁透明邊 art/source/godot-assets/fx/bellheart.png） | ChatGPT 12/20 對話「鈴心道具插畫」，附遊戲截圖對畫風 |
+| PROP-evebell-idle-v01 | 場景物件：暮鐘（第七夜結尾敲鐘，月下鳴鐘機制 6/6） | ChatGPT | 已匯入 | Mac 下載/千夜旅人/00_收件匣/暮鐘-ChatGPT-1221/（未上傳雲端） | godot/assets/fx/evebell.webp（原圖裁透明邊 art/source/godot-assets/fx/evebell.png） | ChatGPT 12/21 對話「鈴心道具插畫」續畫，和鈴心同一設計語言 |
