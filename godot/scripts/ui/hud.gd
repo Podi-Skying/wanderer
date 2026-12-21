@@ -529,6 +529,10 @@ func show_center(text: String) -> void:
 	_center.text = text
 
 
+func center_text() -> String:
+	return _center.text
+
+
 func tick(now: float) -> void:
 	var dt := maxf(0.0, now - _now)
 	_now = now

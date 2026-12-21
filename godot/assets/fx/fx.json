@@ -519,5 +519,29 @@
    1035
   ],
   "mode": "solid"
+ },
+ "evebell": {
+  "w": 946,
+  "h": 1123,
+  "center": [
+   473,
+   561
+  ],
+  "base_center": [
+   473,
+   1115
+  ],
+  "bell_center": [
+   471,
+   489
+  ],
+  "source": "PROP-evebell-idle-v01.png",
+  "source_box": [
+   41,
+   211,
+   987,
+   1334
+  ],
+  "mode": "solid"
  }
 }

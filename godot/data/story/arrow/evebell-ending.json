@@ -1,0 +1,118 @@
+{
+	"title": "千夜旅人：暮鐘結局（第七夜）",
+	"entry": 1,
+	"meta": {
+		"chapter": 0,
+		"authors": {
+			"0": [
+				"千夜旅人工作室",
+				7
+			]
+		},
+		"last_save": "2026-12-21T00:40:00Z",
+		"editor": "3.1.0",
+		"offline": true,
+		"remote": {}
+	},
+	"resources": {
+		"scenes": {
+			"0": {
+				"name": "暮鐘結局",
+				"entry": 1,
+				"map": {
+					"1": {
+						"offset": [
+							100,
+							100
+						],
+						"io": [
+							[
+								1,
+								0,
+								2,
+								0
+							]
+						]
+					},
+					"2": {
+						"offset": [
+							300,
+							100
+						],
+						"io": [
+							[
+								2,
+								0,
+								5,
+								0
+							],
+							[
+								2,
+								1,
+								4,
+								0
+							]
+						]
+					},
+					"4": {
+						"offset": [
+							560,
+							40
+						]
+					},
+					"5": {
+						"offset": [
+							560,
+							200
+						]
+					}
+				}
+			}
+		},
+		"nodes": {
+			"1": {
+				"type": "entry",
+				"name": "evebell_start",
+				"data": {
+					"plaque": "敲響暮鐘"
+				}
+			},
+			"2": {
+				"type": "condition",
+				"name": "evebell_all_hearts",
+				"data": {
+					"variable": 3,
+					"operator": "gte",
+					"with": [
+						0,
+						3
+					]
+				}
+			},
+			"4": {
+				"type": "content",
+				"name": "evebell_ending_hearts",
+				"data": {
+					"title": "暮鐘已響",
+					"content": "三枚鈴心應聲而鳴。白貓循著回音，找到了回家的橋。"
+				}
+			},
+			"5": {
+				"type": "content",
+				"name": "evebell_ending",
+				"data": {
+					"title": "暮鐘已響",
+					"content": "古鐘再次響起。夜霧散了，不眠的宮殿一盞一盞亮起了燈。"
+				}
+			}
+		},
+		"variables": {
+			"3": {
+				"name": "bellhearts",
+				"type": "num",
+				"init": 0
+			}
+		},
+		"characters": {}
+	}
+}

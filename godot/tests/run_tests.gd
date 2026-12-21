@@ -89,7 +89,7 @@ func _init() -> void:
 	_run("白貓骨架：頭和兜帽畫在披肩前、頭不朝天、燈籠不倒立、站姿兩腳分開、後手臂垂下、靴底貼地、後側顏色（美術 sprint3-art-cat A1–A10）", _test_cat_rig_art)
 	_run("白貓提燈放大：燈高約頭高 0.7 倍、所有動作不蓋臉不拖地、光心在燈芯（美術 sprint3-art-lantern-menu 1.3、1.4）", _test_lantern_size)
 	_run("設定：存在 user://、讀回來一樣、壞檔和超出範圍用預設、震動閃爍字幕係數（menus.md 3）", _test_settings_store)
-	_run("音效：24 組即時合成、16 位元單聲道、輸出非空且決定性一致，音訊匯流排可用", _test_sfx)
+	_run("音效：25 組即時合成（12/21 加暮鐘）、16 位元單聲道、輸出非空且決定性一致，音訊匯流排可用", _test_sfx)
 	_run("觸控：76 px 命中區在畫面內、照安全區整組內縮、不蓋 HUD／對話面板、動作與字型齊全", _test_touch_controls)
 	_run("觸控確認：一次觸控只推進一句，不綁 ui_accept", _test_touch_confirm_once)
 	_run("音量試聽：聲音分頁已開放、音效滑桿 160 ms 內只響一次", _test_volume_preview)
@@ -142,6 +142,7 @@ func _init() -> void:
 	_run("能力圓章標名字（Kai 12/19）：每個圓章下有能力名、名字不互相碰、不碰技能欄和頭目條", _test_ability_labels)
 	_run("完美格擋（月下鳴鐘 12/20）：0.19 秒內被打不扣血、按住只減半、冷卻、追擊加重、對方僵直、R／LT 綁定、按鍵表", _test_parry)
 	_run("掉坑提示（月下鳴鐘 12/20）：教長按跳高，有霧行才提空中閃避，觸控不寫鍵名", _test_fall_hint)
+	_run("敲鐘結局（月下鳴鐘 12/21）：只在第七夜、Arrow 劇本照鈴心數分支、鐘不出世界也不壓頭目", _test_evebell)
 	_run("鈴心（月下鳴鐘 12/20）：三枚放在平台上、前兩枚回血、集滿上限提高、不重複撿、存讀檔保留、舊存檔沒這欄當空的", _test_bellheart)
 	_run("月華（月下鳴鐘 12/20）：完美格擋得一格、最多三格、滿了才能放月華斬、前後都打、G／右搖桿、HUD 三顆星不碰其他元件", _test_lunar)
 	_run("第三夜進城接線：--city 才進城、地形換 CityNightLevel、危險區和機關走 RoomView、頭目倒下開頭目門、自動試玩走停靠點、CITY_TRACE 驗收", _test_city_night_wiring)
@@ -4708,7 +4709,7 @@ func _test_city_hazards_mechs() -> void:
 
 func _test_sfx() -> void:
 	var ids := Sfx.ids()
-	check(ids.size() == 24, "應有 24 組音效，得到 %d" % ids.size())
+	check(ids.size() == 25, "應有 25 組音效，得到 %d" % ids.size())
 	for needed in ["jump", "swing", "hit", "lamp", "telegraph", "slam", "bossDown", "menu", "sand", "splash"]:
 		check(ids.has(needed), "缺少音效 %s" % needed)
 	for id in ids:
@@ -5753,3 +5754,25 @@ func _test_boss_enrage() -> void:
 		for e in b2.step(t):
 			again = again or (e.type == "telegraph" and e.get("followup", false))
 	check(not again, "被格擋就不補刀")
+
+
+func _test_evebell() -> void:
+	check(EveBell.here(6) and not EveBell.here(5) and not EveBell.here(0), "暮鐘只在第七夜")
+	var proj := ArrowStory.load_project("res://data/story/arrow/evebell-ending.json")
+	check(not proj.is_empty() and proj.has("resources") and proj.resources.has("scenes"), "Arrow 劇本讀得到（v3 專案格式）")
+	var full := ArrowStory.play(proj, {"bellhearts": 3})
+	var plain := ArrowStory.play(proj, {"bellhearts": 2})
+	var none := ArrowStory.play(proj, {})
+	check(full.size() == 1 and String(full[0].content).contains("鈴心"), "集滿三枚走鈴心結局")
+	check(plain.size() == 1 and not String(plain[0].content).contains("鈴心") and plain == none, "不滿三枚、沒給值都走一般結局")
+	var e := EveBell.ending(3, 3)
+	check(e.title == "暮鐘已響" and e.score == "鈴心 3／3" and (e.body as Array).size() == 1, "結局卡標題、內文、鈴心數")
+	Night.load_night(6)
+	var k := NightLevel.EVEBELL_SCALE
+	var w := float(FxArt.meta("evebell").w) * k
+	var base := FxArt.anchor("evebell", "base_center") * k
+	var left := EveBell.x() - base.x
+	check(left + w <= Night.WIDTH and left >= 0.0, "暮鐘整座在世界裡")
+	check(left - float(Night.def.boss_x) >= 200.0, "暮鐘離頭目夠遠（%.0f）" % (left - float(Night.def.boss_x)))
+	check(FxArt.display_size("evebell", k).y > 250.0, "暮鐘比白貓高很多")
+	Night.load_night(0)

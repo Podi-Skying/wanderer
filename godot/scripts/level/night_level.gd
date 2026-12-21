@@ -253,6 +253,10 @@ static func gate_art_span(exit_x: float, world_width: float, key: String = "") -
 
 ## 頭目身後的門：背景層（比頭目先畫、壓暗），打倒頭目後發光版在同一個位置交叉淡入（兩張同尺寸同錨點）
 func _draw_stone_gate() -> void:
+	# 第七夜：門的位置換成暮鐘（月下鳴鐘機制 6/6），不畫石門
+	if EveBell.here(Night.index):
+		_draw_evebell()
+		return
 	var key := gate_key()
 	var k := gate_scale(key)
 	var tint := gate_tint(key)
@@ -262,6 +266,15 @@ func _draw_stone_gate() -> void:
 		FxArt.draw_at(self, key, "base_center", at, k, tint)
 	if lit > 0.0:
 		FxArt.draw_at(self, key + "_lit", "base_center", at, k, Color(tint, lit))
+
+
+## 暮鐘：底部石柱腳對齊地面線
+const EVEBELL_SCALE := 0.3
+
+
+func _draw_evebell() -> void:
+	if FxArt.has("evebell"):
+		FxArt.draw_at(self, "evebell", "base_center", Vector2(EveBell.x(), G + 4.0), EVEBELL_SCALE)
 
 
 ## 相加層：燈臺的呼吸光、墨鉤的光暈

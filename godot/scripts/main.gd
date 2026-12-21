@@ -96,6 +96,9 @@ var parry_count := 0
 var burst_count := 0
 var bellheart_count := 0
 var boss_enraged_count := 0
+## 敲鐘結局（第七夜）：頭目倒下、結尾走完後等白貓去敲暮鐘
+var bell_waiting := false
+var bell_rung := false
 var block_hint_shown := false
 ## 這一夜掉坑提示講過幾次（最多 FALL_HINT_TIMES 次，月下鳴鐘機制 4/6）
 var fall_hints := 0
@@ -186,9 +189,11 @@ const DOOR_CHECK_ARG := "--door-check"
 var door_check := false
 ## 完美格擋檢查（--parry-check，配 --smoke-frames）：自動試玩中途找一隻稻草人，按格擋後被打 → 不扣血、對方僵直、下一刀是追擊
 const BELLHEART_CHECK_ARG := "--bellheart-check"
+const BELL_CHECK_ARG := "--bell-check"
 const PARRY_CHECK_ARG := "--parry-check"
 var parry_check := false
 var bellheart_check := false
+var bell_check := false
 var bellheart_trace := {}
 var parry_checked := false
 static var door_trace := {"stage": 0, "went": [], "back_x": -1.0, "peaceful": false, "woke": false}
@@ -309,6 +314,8 @@ func _ready() -> void:
 			parry_check = true
 		elif arg == BELLHEART_CHECK_ARG:
 			bellheart_check = true
+		elif arg == BELL_CHECK_ARG:
+			bell_check = true
 	GameSettings.ensure_loaded()
 	sfx = Sfx.new()
 	add_child(sfx)
@@ -702,6 +709,8 @@ func _physics_process(delta: float) -> void:
 				return
 		elif bellheart_check:
 			_bellheart_check_step(smoke_total - smoke_frames)
+		elif bell_check:
+			_bell_check_step(smoke_total - smoke_frames)
 		else:
 			_autopilot(smoke_total - smoke_frames)
 			if parry_check and not parry_checked and smoke_total - smoke_frames >= 60:
@@ -730,7 +739,7 @@ func _physics_process(delta: float) -> void:
 				_print_city_trace(killed)
 			print("SMOKE_OK player at ", player.global_position, " health ", player.health,
 				" max_x ", smoke_stats.max_x, " downs ", smoke_stats.downs, " dolls_down ", killed,
-				" boss ", boss.brain.mode, " boss_hp ", boss.brain.health, " enraged ", boss_enraged_count, " finished ", finished)
+				" boss ", boss.brain.mode, " boss_hp ", boss.brain.health, " enraged ", boss_enraged_count, " bell ", bell_rung, " finished ", finished)
 			get_tree().quit(0)
 			return
 	# 頭上的「…」：對話中（和走去站位時）收起來
@@ -805,6 +814,7 @@ func _update_world(delta_ms: float) -> void:
 	_check_lamps(p, locked)
 	_check_bellhearts(p)
 	_check_doors(p, locked)
+	_check_bell(p, locked)
 	_check_thorns(p)
 	_update_traversal(delta_ms)
 	_update_enemies(delta_ms)
@@ -2102,10 +2112,41 @@ func _finish_night() -> void:
 	if Night.index < Night.count() - 1:
 		# 不停住、不按 Space：白貓自己走進頭目身後的門（Kai 12/19）
 		hud.show_banner("%s　完" % Night.def.ordinal, now, 3000.0)
+	elif EveBell.here(Night.index) and not bell_rung:
+		# 敲鐘結局（月下鳴鐘機制 6/6，Kai 12/21）：還沒結束，白貓要自己走去敲暮鐘
+		finished = false
+		bell_waiting = true
+		hud.show_banner("封印已解　・　向右走，敲響暮鐘", now, 4000.0)
 	else:
 		var title_prompt := "點右下「繼續」回到標題" if _touch_enabled() else "按 Space 回到標題"
 		var closing: String = RunProfile.active.get("ending", "千夜旅人走完了七夜")
 		hud.show_center("%s　完\n\n%s　・　%s" % [Night.def.ordinal, closing, title_prompt])
+
+
+## 暮鐘前：提示按 E，站在地上按下就敲鐘
+func _check_bell(p: Vector2, locked: bool) -> void:
+	if not bell_waiting or player.dying or not EveBell.near(p, G):
+		return
+	hud.show_hint("互動　・　敲響暮鐘" if _touch_enabled() else "E　敲響暮鐘", now, 300.0)
+	if player.is_on_floor() and not locked and Input.is_action_just_pressed("interact"):
+		_ring_bell()
+
+
+## 敲鐘：鐘聲、震一下，出結局卡（文字來自 Arrow 劇本；集滿三枚鈴心是另一句）
+func _ring_bell() -> void:
+	bell_waiting = false
+	bell_rung = true
+	sfx.play("bell")
+	feel.request_shake(now, 6.0, 420.0, "linear", 1.0, 0.5)
+	finished = true
+	finished_at = now
+	var e := EveBell.ending(BellHeart.count(), BellHeart.total())
+	var title_prompt := "點右下「繼續」回到標題" if _touch_enabled() else "按 Space 回到標題"
+	var closing: String = RunProfile.active.get("ending", "千夜旅人走完了七夜")
+	# 「封印已解」橫幅和提示列收掉，不和結局卡疊在一起
+	hud.show_banner("", now, 0.0)
+	hud.show_hint("", now, 0.0)
+	hud.show_center("%s\n\n%s\n%s　・　%s\n%s" % [e.title, "\n".join(e.body), e.score, closing, title_prompt])
 
 
 func _on_player_down() -> void:
@@ -2312,6 +2353,15 @@ func _autopilot(frame: int) -> void:
 	smoke_stats["max_x"] = maxf(smoke_stats.max_x, x)
 	if finished:
 		Input.action_release("move_right")
+		return
+	if bell_waiting:
+		# 第七夜結尾：走到暮鐘前敲鐘
+		if EveBell.near(player.global_position, G):
+			Input.action_release("move_right")
+			if frame % 20 == 0 and player.is_on_floor():
+				Input.action_press("interact")
+		else:
+			Input.action_press("move_right")
 		return
 	if force_death:
 		_death_autopilot(frame)
@@ -3488,6 +3538,27 @@ func _bellheart_check_step(frame: int) -> void:
 			and BellHeart.waiting(Night.index).filter(func(x): return String(x.id) == String(bellheart_trace.id)).is_empty()
 		print("BELLHEART_TRACE %s id %s count %d hp %d->%d" % ["ok" if ok else "bad", bellheart_trace.id, BellHeart.count(), bellheart_trace.hp_before, player.health])
 		_pause_shot("bellheart_got")
+
+
+## --bell-check（第七夜）：當作頭目已打倒、結尾走完，把白貓放到暮鐘左邊，自動走過去敲，印 BELL_TRACE
+func _bell_check_step(frame: int) -> void:
+	if frame == 30:
+		if not EveBell.here(Night.index):
+			print("BELL_TRACE none night %d" % (Night.index + 1))
+			return
+		arena_locked = false
+		player.global_position = Vector2(EveBell.x() - 420.0, G - 4.0)
+		player.velocity = Vector2.ZERO
+		_finish_night()
+		print("BELL_TRACE waiting %s finished %s" % [bell_waiting, finished])
+		_pause_shot("bell_start")
+	elif frame > 30 and not bell_rung:
+		_autopilot(frame)
+	elif bell_rung and frame % 60 == 0:
+		var ok := finished and String(hud.center_text()).contains("暮鐘已響") and String(hud.center_text()).contains("鈴心")
+		print("BELL_TRACE %s rung %s text %s" % ["ok" if ok else "bad", bell_rung, String(hud.center_text()).replace("\n", " / ")])
+		_pause_shot("bell_end")
+		bell_check = false
 
 
 func _parry_check() -> void:
