@@ -8,7 +8,7 @@
 
 **[直接在瀏覽器玩燈靈試玩版](https://podi-skying.github.io/wanderer/godot/?demo=lantern)**
 
-Mac 安裝 Godot 4.5 後，雙擊 [Lantern Spirits.command](Lantern%20Spirits.command)，或在 Godot 開啟 [demo.tscn](godot/demo.tscn) 按 F6。這個版本只玩第一夜，進度獨立，設定與正式旅程共用。按 Q 切換燈蛾和暖燈，按 F 使用。連擊最後一段會多飛出一隻燈蛾。到燈臺按 E 補滿燈靈，普通敵人也會回來。
+Mac 安裝 Godot 4.6 後，雙擊 [Lantern Spirits.command](Lantern%20Spirits.command)，或在 Godot 開啟 [demo.tscn](godot/demo.tscn) 按 F6。這個版本只玩第一夜，進度獨立，設定與正式旅程共用。按 Q 切換燈蛾和暖燈，按 F 使用。連擊最後一段會多飛出一隻燈蛾。到燈臺按 E 補滿燈靈，普通敵人也會回來。
 
 試玩數值與教學放在 [lantern.json](godot/data/profiles/lantern.json)，修改後重開生效。[操作、設計與測試說明](docs/lantern-spirits.md) 包含新增燈靈、換數值及延長試玩範圍的做法。
 
@@ -48,7 +48,7 @@ Mac 安裝 Godot 4.5 後，雙擊 [Lantern Spirits.command](Lantern%20Spirits.co
 
 ## 自己在電腦上跑
 
-需要 [Godot 4.5.1](https://godotengine.org/download/archive/4.5.1-stable/)（和 CI 同版本，避免匯入檔跑掉）。
+需要 [Godot 4.6](https://godotengine.org/download/archive/4.6-stable/)（和 CI 同版本，避免匯入檔跑掉）。
 
 ```sh
 godot --path godot            # 直接開遊戲
@@ -75,7 +75,7 @@ godot --headless --path godot --fixed-fps 60 -- --smoke-frames=1500 --force-deat
 ## 專案結構
 
 ```text
-godot/                    遊戲本體（Godot 4.5，GDScript）
+godot/                    遊戲本體（Godot 4.6，GDScript）
   scripts/main.gd         每一夜的總指揮
   scripts/systems/        頭目、敵人、七罪、事件、存檔、音效、選單流程
   scripts/player/ · enemies/ · boss/ · level/ · ui/

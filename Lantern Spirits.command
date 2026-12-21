@@ -11,5 +11,5 @@ for engine in "${candidates[@]}"; do
     exec "$engine" --path "$project" res://demo.tscn "$@"
   fi
 done
-print -u2 'Godot 4.5 is required. Set GODOT_BIN to the path of the Godot executable.'
+print -u2 'Godot 4.6 is required. Set GODOT_BIN to the path of the Godot executable.'
 exit 1

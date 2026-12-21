@@ -2,7 +2,7 @@
 
 Play the first night of *Thousand Nights Wanderer* as the white cat. Cross the broken forest path with your lantern, reach the stone gate, and bring down its guardian. The game keeps the project's Traditional Chinese dialogue and menus.
 
-On macOS, double-click [Lantern Spirits.command](../Lantern%20Spirits.command) and choose **新的旅程** for a new journey or **繼續旅程** to continue. The launcher uses Godot on your Mac and reads the current project files. Set `GODOT_BIN` to select a particular Godot executable. In Godot 4.5, open [the project](../godot/project.godot), open [demo.tscn](../godot/demo.tscn), and press **F6**. F5 starts the regular campaign.
+On macOS, double-click [Lantern Spirits.command](../Lantern%20Spirits.command) and choose **新的旅程** for a new journey or **繼續旅程** to continue. The launcher uses Godot on your Mac and reads the current project files. Set `GODOT_BIN` to select a particular Godot executable. In Godot 4.6, open [the project](../godot/project.godot), open [demo.tscn](../godot/demo.tscn), and press **F6**. F5 starts the regular campaign.
 
 ![The lantern moth rises above the white cat before diving at a straw doll](art/lantern-spirits.png)
 
@@ -63,7 +63,7 @@ The demo uses `user://profile_lantern.json` and the campaign uses `user://save.j
 
 [SpiritKit](../godot/scripts/systems/spirit_kit.gd) owns charge counts, cooldowns, channel completion and switching. [SpiritController](../godot/scripts/level/spirit_controller.gd) reads input, applies healing and coordinates [moth flight](../godot/scripts/level/lantern_spirit.gd). Hits go through existing enemy and boss damage handlers. To add another effect type, extend the kit's validation and activation, implement its world effect in the controller, and add tests for interruption and charge consumption. Input bindings live in the Godot Input Map.
 
-Run these from the repository root using Godot 4.5.1.
+Run these from the repository root using Godot 4.6.
 
 ```sh
 godot --headless --path godot --import

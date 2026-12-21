@@ -102,7 +102,7 @@ Summer、Gemini、ChatGPT 沒辦法直接看到這個專案的對話，所以用
 
 | 項目 | 內容 |
 |---|---|
-| 引擎 | Godot 4.5（GDScript），專案在 `godot/`，開 `godot/project.godot` |
+| 引擎 | Godot 4.6（GDScript），專案在 `godot/`，開 `godot/project.godot` |
 | 類型 | 2D 橫向卷軸動作 RPG，房間制連通大地圖（類銀河惡魔城） |
 | 程式 | `godot/scripts/`（`systems/`、`player/`、`enemies/`、`boss/`、`level/`、`ui/`、`data/`） |
 | 測試 | `godot/tests/run_tests.gd`（邏輯測試）＋CI 七夜自動試玩、死亡、暫停、路線檢查、截圖 |
