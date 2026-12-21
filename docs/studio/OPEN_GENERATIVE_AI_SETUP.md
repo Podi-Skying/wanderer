@@ -3,7 +3,7 @@
 Kai 2026-12-18 提供。目標是零 API 費用，在本機用 AI 生成遊戲圖片，並實驗用 AI 生成角色動作參考。
 
 - **設備**：Apple Silicon MacBook（實測 2026-12-18：Apple M4、16 GB 統一記憶體、arm64、macOS 27.2.1、磁碟可用約 463 GB）
-- **遊戲引擎**：Godot 4.5（CI 用 4.5.1）
+- **遊戲引擎**：Godot 4.6（CI 用 4.6）
 - **角色**：白貓主角，已有 19 個骨架部件；待支援 idle、run、jump、fall、dodge、三段攻擊、lantern cast、hurt
 - **原則**：先驗證免費本地圖片生成，再測影片生成。不預設這台 Mac 跑得動大型影片模型，不使用付費 API
 
@@ -23,7 +23,7 @@ MacBook（Apple Silicon，16 GB）
 │   └── 嘗試相容的本地影片模型
 │       └── 圖片轉影片、角色動作參考
 │
-├── Godot 4.5
+├── Godot 4.6
 │   ├── Skeleton2D / Bone2D
 │   ├── AnimationPlayer
 │   └── 正式遊戲角色動畫
@@ -169,7 +169,7 @@ ComfyUI/
 - **TI2V-5B**：先讀官方 GitHub 的執行說明，確認有沒有明確支援 Apple Silicon 的流程、量化與記憶體需求、能不能完全用本地權重。確認前不下載整套模型。官方只給 CUDA 流程時，不要把 Linux／NVIDIA 指令硬搬到 Mac。
 - **退出條件**：找不到官方或社群驗證過的 Apple Silicon＋16 GB 流程，就停在這一步，動作參考改用真貓影片或手繪草稿。
 
-## 8. 把 AI 動作參考整合進 Godot 4.5
+## 8. 把 AI 動作參考整合進 Godot 4.6
 
 AI 影片只當動畫參考，不直接當遊戲角色。
 

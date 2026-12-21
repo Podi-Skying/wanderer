@@ -4881,7 +4881,7 @@ func _test_webp_policy() -> void:
 	check(not touch.contains(".png\""), "觸控按鈕用 .webp")
 	var project := FileAccess.get_file_as_string("res://project.godot")
 	check(project.contains("[importer_defaults]") and project.contains("\"mipmaps/generate\": true") and not project.contains("\"compress/mode\": 1"), "project.godot 匯入預設開 mipmaps、不預設有損（有損等 Kai 決定）")
-	check(project.contains("pointing/emulate_mouse_from_touch=true"), "觸控模擬滑鼠已開啟")
+	check(bool(ProjectSettings.get_setting("input_devices/pointing/emulate_mouse_from_touch", true)) and not project.contains("emulate_mouse_from_touch=false"), "觸控模擬滑鼠已開啟（預設值 true，編輯器不會寫進檔案）")
 
 
 func _test_hit_feel_spec() -> void:
